@@ -6,12 +6,15 @@
 // share the store seat exists for) and derives the call material from the
 // session snapshot — no data of its own.
 
-import { Fragment } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { CodeBlock } from '@gyaani/dsh-client-ui-primitives'
 import { shallowEqual } from '@gyaani/dsh-client-runtime/client'
 import type { ConversationSnapshot, RunningToolCall, ToolCallBlock, ToolResultNode } from '@gyaani/dsh-client-runtime/client'
+import type { CloudStagedFile } from '@gyaani/dsh-client-connection/client'
+import type { TodoItem } from '@gyaani/dsh-tool-todo/client'
 import type { DetailsSlotProps } from '../contract/slots.ts'
 import { findToolCall } from '../chat/tool-node-reader.ts'
+import { ContextMeter } from './ContextMeter.tsx'
 import { FilePreview } from './FilePreview.tsx'
 import css from './DetailsPanel.module.css'
 
@@ -70,15 +73,124 @@ function previewTitle(path: string): string {
   return at === -1 ? path : path.slice(at + 1)
 }
 
+/** Return the user-facing filename without exposing the staging directory. */
+function fileLabel(destination: string): string {
+  const slash = destination.lastIndexOf('/')
+  return slash === -1 ? destination : destination.slice(slash + 1)
+}
+
+/** Workspace file list backed by the durable cloud staging manifest. */
+function WorkspaceFiles({
+  listWorkspaceFiles, openFile,
+}: {
+  listWorkspaceFiles: () => Promise<readonly CloudStagedFile[]>
+  openFile: (path: string) => void
+}) {
+  const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [files, setFiles] = useState<readonly CloudStagedFile[]>([])
+
+  useEffect(() => {
+    let cancelled = false
+    listWorkspaceFiles().then((next) => {
+      if (cancelled) return
+      setFiles([...next].sort((a, b) => a.destination.localeCompare(b.destination)))
+      setPhase('ready')
+    }).catch(() => {
+      if (!cancelled) setPhase('error')
+    })
+    return () => { cancelled = true }
+  }, [listWorkspaceFiles])
+
+  if (phase === 'loading') return <div className={css.muted}>Loading files…</div>
+  if (phase === 'error') return <div className={css.fileError} role="alert">Workspace files could not be loaded.</div>
+  if (files.length === 0) return <div className={css.muted}>No downloaded files are available yet.</div>
+  return (
+    <ul className={css.fileList}>
+      {files.map(file => (
+        <li key={file.destination}>
+          <button
+            className={css.file}
+            type="button"
+            title={file.destination}
+            onClick={() => { openFile(`.dsh-cloud/${file.destination}`) }}
+          >
+            <span className={css.fileName}>{fileLabel(file.destination)}</span>
+            <span className={css.fileAction}>Open</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** Return the compact status copy shown at the top of the workspace panel. */
+function progressLabel(todos: readonly TodoItem[]): string {
+  if (todos.length === 0) return 'No active checklist'
+  const complete = todos.filter(todo => todo.status === 'completed').length
+  return `${complete} of ${todos.length} tasks complete`
+}
+
+/** Workspace overview displayed when no tool output or file preview is selected. */
+function WorkspaceOverview({
+  todos, sessionCwd, openFile, listWorkspaceFiles, useProjection, t,
+}: {
+  todos: readonly TodoItem[]
+  sessionCwd: string | undefined
+  openFile: (path: string) => void
+  listWorkspaceFiles: () => Promise<readonly CloudStagedFile[]>
+  useProjection: DetailsSlotProps['useProjection']
+  t: DetailsSlotProps['t']
+}) {
+  return (
+    <div className={css.overview}>
+      <section className={css.overviewSection} aria-labelledby="workspace-progress">
+        <div className={css.overviewLabel} id="workspace-progress">Progress</div>
+        <div className={css.progressSummary}>{progressLabel(todos)}</div>
+        {todos.length > 0 && (
+          <ul className={css.todoList}>
+            {todos.map(todo => (
+              <li className={css.todo} data-status={todo.status} key={todo.content}>
+                <span className={css.todoMark} aria-hidden />
+                <span>{todo.content}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <section className={css.overviewSection} aria-labelledby="workspace-folder">
+        <div className={css.overviewLabel} id="workspace-folder">Working folder</div>
+        {sessionCwd === undefined
+          ? <div className={css.muted}>No workspace folder is available for this session.</div>
+          : (
+            <button className={css.folder} type="button" onClick={() => { openFile(sessionCwd) }}>
+              <span className={css.folderPath}>{sessionCwd}</span>
+              <span className={css.folderAction}>Open</span>
+            </button>
+          )}
+      </section>
+      <section className={css.overviewSection} aria-labelledby="workspace-files">
+        <div className={css.overviewLabel} id="workspace-files">Files in workspace</div>
+        <WorkspaceFiles listWorkspaceFiles={listWorkspaceFiles} openFile={openFile} />
+      </section>
+      <section className={css.overviewSection} aria-labelledby="workspace-context">
+        <div className={css.overviewLabel} id="workspace-context">Token meter</div>
+        <ContextMeter useProjection={useProjection} t={t} variant="panel" />
+      </section>
+    </div>
+  )
+}
+
 export function DetailsPanel({
   useSession,
   useSessions,
+  useProjection,
   sessionId,
   useStore,
   renderSlot,
   closeDetails,
   readFile,
   openFile,
+  listWorkspaceFiles,
   t,
 }: DetailsPanelProps) {
   const selection = useStore(s => s.selection)
@@ -86,6 +198,7 @@ export function DetailsPanel({
   // Session workspace root: an omitted or relative terminal cwd resolves
   // against it, which the pure presenter cannot see.
   const sessionCwd = useSessions(list => list.byId[sessionId]?.cwd)
+  const todos = useProjection('todos') ?? []
   const callId = selection?.callId
   // materialFor builds a fresh wrapper; shallowEqual short-circuits on its
   // stable members (result node reference rides the snapshot's structural sharing).
@@ -99,7 +212,7 @@ export function DetailsPanel({
         <div className={css.title}>
           {previewFile !== null
             ? previewTitle(previewFile)
-            : selection === null ? t('details.title') : material?.name ?? selection.toolName ?? t('details.title')}
+            : selection === null ? 'Workspace' : material?.name ?? selection.toolName ?? t('details.title')}
         </div>
         <button
           type="button" className={css.close} aria-label={t('details.close')}
@@ -114,7 +227,14 @@ export function DetailsPanel({
         {previewFile !== null
           ? <FilePreview path={previewFile} readFile={readFile} openFile={openFile} t={t} />
           : selection === null || callId === undefined
-            ? <div className={css.empty}>{t('details.empty')}</div>
+            ? <WorkspaceOverview
+                todos={todos}
+                sessionCwd={sessionCwd}
+                openFile={openFile}
+                listWorkspaceFiles={listWorkspaceFiles}
+                useProjection={useProjection}
+                t={t}
+              />
             : material === null
               ? <div className={css.empty}>{t('details.notInWindow')}</div>
               : (

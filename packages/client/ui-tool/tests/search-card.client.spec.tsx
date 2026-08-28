@@ -411,6 +411,7 @@ describe('DetailsPanel Output section (search)', () => {
         closeDetails={vi.fn()}
         readFile={vi.fn()}
         openFile={vi.fn()}
+        listWorkspaceFiles={async () => []}
         t={t}
       />,
     )

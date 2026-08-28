@@ -241,6 +241,7 @@ describe('DetailsPanel web Output section', () => {
         closeDetails={vi.fn()}
         readFile={vi.fn()}
         openFile={vi.fn()}
+        listWorkspaceFiles={async () => []}
         t={t}
       />,
     )

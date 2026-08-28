@@ -10,6 +10,9 @@
  */
 import type { HostObservable } from '@gyaani/dsh-client-ui-slots'
 import type { ClientContext } from '@gyaani/dsh-client-runtime/client'
+import type { IApiClient } from '@gyaani/dsh-client-connection/client'
+import type { InputTriggerServiceContract } from '@gyaani/dsh-client-ui-input-trigger/client'
+import { cloudFileReference, cloudFileReferenceSource } from './cloud-file-reference.ts'
 // Type-only: pulls the locale plugin's Context merge (ctx.locale).
 import type {} from '@gyaani/dsh-client-locale/client'
 import type { WorkspaceBrowserInjected, WorkspacePickerInjected } from './contract/slots.ts'
@@ -23,6 +26,13 @@ export type {
   WorkspaceBrowserInjected, WorkspaceBrowserProps, WorkspacePickerInjected, WorkspacePickerProps,
 } from './contract/slots.ts'
 export type { WorkspaceKey } from './locales.ts'
+
+declare module '@gyaani/cordis' {
+  interface Context {
+    /** Shared browser API client supplied by the connection plugin. */
+    connection: { api: IApiClient }
+  }
+}
 
 declare module '@gyaani/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -42,7 +52,7 @@ const NS = 'workspace'
  * provides a waitable service. apply therefore depends on each slot
  * declaration through `slots.inject()` instead of assuming order.
  */
-export const inject = ['slots', 'sessions', 'workspaces', 'locale']
+export const inject = ['slots', 'sessions', 'workspaces', 'locale', 'connection', 'conversation', 'inputTriggers']
 
 /**
  * Register the browser and picker once their slot declarations are on the
@@ -52,6 +62,8 @@ export const inject = ['slots', 'sessions', 'workspaces', 'locale']
  */
 export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-workspace: dictionaries')
+  const inputTriggers = ctx.get('inputTriggers') as InputTriggerServiceContract
+  ctx.effect(() => inputTriggers.registerSource(cloudFileReferenceSource), 'ui-workspace: cloud-file reference source')
 
   const searchSessions: WorkspaceBrowserInjected['searchSessions'] = async (query, signal) => {
     const result = await ctx.sessions.search(query, signal)
@@ -99,6 +111,11 @@ export function apply(ctx: ClientContext): void {
       await ctx.workspaces.insertSessionBefore(workspaceId, sessionId, beforeSessionId)
     },
     createWorkspace: input => ctx.workspaces.create(input),
+    cloud: ctx.connection.api,
+    addCloudFileReference: (sessionId, label, path) => ctx.conversation.input.appendReference(
+      sessionId,
+      cloudFileReference(label, path),
+    ),
     hooks: { directoryFlow: browserFlowSource },
   })
   const pickerInjected = (): WorkspacePickerInjected => ({

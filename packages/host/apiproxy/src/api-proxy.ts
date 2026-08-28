@@ -35,12 +35,23 @@ import {
 } from '@gyaani/dsh-agent-presets'
 import type { PresetBearingSession } from '@gyaani/dsh-agent-presets'
 import type {} from '@gyaani/dsh-tools'
+// Type-only: resolves the agent-scoped browser transfer service when a preset
+// mounts the cloud tool consumer.
+import type {} from '@gyaani/dsh-tool-blob'
+import type { CloudWorkspaceService } from '@gyaani/dsh-tool-blob'
+
+declare module '@gyaani/cordis' {
+  interface Context {
+    /** Browser-facing cloud transfer service supplied inside an agent preset. */
+    cloudWorkspace: CloudWorkspaceService
+  }
+}
 import type {
   ApiProxy, ConfigurableProviderView, CredentialView, GoalRef, HistoryEntry, HostFileContents, HostFrame,
   ModelCatalogFailure, ModelProviderGroup,
   ModelReasoning, MuxFrame, PromptContentPart, QuestionResponsePayload, SessionListMetadata, SessionProjectionsBlock, SessionSearchItem,
   QueuedInboxItem, SessionSummary, SettingsNamespaceView, SubagentAddress, JobView, ToolEventView,
-  WorkspaceId, WorkspaceView,
+  CloudEntry, WorkspaceId, WorkspaceView,
 } from './api/index.ts'
 import { HOST_READ_FILE_MAX_BYTES } from './api/index.ts'
 import { savePromptDocuments } from './document-prompt.ts'
@@ -1839,6 +1850,22 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
     return err(request, { code: 'internal', message: String(error), details })
   }
 
+  /** Resolve the cloud transfer service mounted in this particular agent preset's isolated realm. */
+  function cloudWorkspaceFor(agent: Agent): NonNullable<ReturnType<typeof ctx.get<'cloudWorkspace'>>> | { error: RpcError } {
+    const presets = ctx.get('agentPresets')
+    const cloudWorkspace = presets?.serviceFor(agent, 'cloudWorkspace') ?? ctx.get('cloudWorkspace')
+    if (cloudWorkspace === undefined) {
+      return {
+        error: {
+          code: 'internal',
+          message: 'cloud files are unavailable for this session; select an agent preset that mounts Azure Blob storage and @gyaani/dsh-tool-blob',
+          details: {},
+        },
+      }
+    }
+    return cloudWorkspace
+  }
+
   /** Resolve a session's agent, apply one goal mutation, and acknowledge with the new CAS ref. */
   async function mutateGoal(
     request: RpcRequest<{ sessionId: SessionId }>,
@@ -3552,6 +3579,70 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
             message: error instanceof Error ? error.message : String(error),
             details: { settingsNs, ...baseURL === undefined ? {} : { baseURL } },
           })
+        }
+      },
+    },
+
+    cloud: {
+      async staged(request) {
+        const found = await agentFor(request.payload.sessionId)
+        if ('error' in found) return err(request, found.error)
+        const cloudWorkspace = cloudWorkspaceFor(found.agent)
+        if ('error' in cloudWorkspace) return err(request, cloudWorkspace.error)
+        try {
+          const files = await cloudWorkspace.staged(found.agent.session.header.cwd)
+          return ok(request, { files: [...files] })
+        } catch (error: unknown) {
+          return err(request, { code: 'internal', message: `cloud staged-file listing failed: ${error instanceof Error ? error.message : String(error)}`, details: {} })
+        }
+      },
+
+      async list(request, signal) {
+        if (signal !== undefined && isAborted(signal)) return err(request, { code: 'cancelled', message: 'cloud listing was aborted', details: {} })
+        const found = await agentFor(request.payload.sessionId)
+        if ('error' in found) return err(request, found.error)
+        const cloudWorkspace = cloudWorkspaceFor(found.agent)
+        if ('error' in cloudWorkspace) return err(request, cloudWorkspace.error)
+        try {
+          const page = await cloudWorkspace.list({
+            ...(request.payload.path === undefined ? {} : { path: request.payload.path }),
+            ...(request.payload.maxResults === undefined ? {} : { maxResults: request.payload.maxResults }),
+            ...(request.payload.continuationToken === undefined ? {} : { continuationToken: request.payload.continuationToken }),
+          }, signal)
+          if (signal !== undefined && isAborted(signal)) return err(request, { code: 'cancelled', message: 'cloud listing was aborted', details: {} })
+          const entries: CloudEntry[] = page.entries.map(entry => ({
+            kind: entry.kind,
+            path: entry.path,
+            ...(entry.size === undefined ? {} : { size: entry.size }),
+            ...(entry.lastModified === undefined ? {} : { lastModified: entry.lastModified }),
+          }))
+          return ok(request, {
+            entries,
+            ...(page.continuationToken === undefined ? {} : { continuationToken: page.continuationToken }),
+          })
+        } catch (error: unknown) {
+          if (signal !== undefined && isAborted(signal)) return err(request, { code: 'cancelled', message: 'cloud listing was aborted', details: {} })
+          return err(request, { code: 'internal', message: `cloud listing failed: ${error instanceof Error ? error.message : String(error)}`, details: {} })
+        }
+      },
+
+      async download(request, signal) {
+        if (signal !== undefined && isAborted(signal)) return err(request, { code: 'cancelled', message: 'cloud download was aborted', details: {} })
+        const found = await agentFor(request.payload.sessionId)
+        if ('error' in found) return err(request, found.error)
+        const cloudWorkspace = cloudWorkspaceFor(found.agent)
+        if ('error' in cloudWorkspace) return err(request, cloudWorkspace.error)
+        try {
+          const outcome = await cloudWorkspace.download(found.agent.session.header.cwd, request.payload.path, signal)
+          if (signal !== undefined && isAborted(signal)) return err(request, { code: 'cancelled', message: 'cloud download was aborted', details: {} })
+          return ok(request, {
+            files: [...outcome.files],
+            totalBytes: outcome.totalBytes,
+            ...(outcome.truncated === undefined ? {} : { truncated: true }),
+          })
+        } catch (error: unknown) {
+          if (signal !== undefined && isAborted(signal)) return err(request, { code: 'cancelled', message: 'cloud download was aborted', details: {} })
+          return err(request, { code: 'internal', message: `cloud download failed: ${error instanceof Error ? error.message : String(error)}`, details: {} })
         }
       },
     },

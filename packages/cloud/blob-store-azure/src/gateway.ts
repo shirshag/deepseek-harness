@@ -8,7 +8,7 @@
 
 import { createHmac } from 'node:crypto'
 import { BlobStoreError } from '@gyaani/dsh-blob-store'
-import { parseListBlobsResponse, type RawListPage } from './xml.ts'
+import { parseListBlobsResponse, unescapeXml, type RawListPage } from './xml.ts'
 
 /** Version stamp sent with every request; SAS tokens own their own api-version. */
 export const AZURE_BLOB_API_VERSION = '2023-11-03'
@@ -116,7 +116,7 @@ export async function listBlobsPage(
     headers: authenticatedHeaders(endpoint, 'GET', requestUrl(endpoint, params.toString())),
     signal: signal ?? null,
   }))
-  requireStatus(response, 'list')
+  await requireStatus(response, 'list')
   return parseListBlobsResponse(await response.text())
 }
 
@@ -139,7 +139,7 @@ export async function downloadBlob(
     headers: authenticatedHeaders(endpoint, 'GET', objectRequestUrl(endpoint, objectQuery(key))),
     signal: signal ?? null,
   }))
-  requireStatus(response, 'read')
+  await requireStatus(response, 'read')
   return { data: new Uint8Array(await response.arrayBuffer()), etag: response.headers.get('ETag') ?? '' }
 }
 
@@ -163,7 +163,7 @@ export async function statBlob(
     signal: signal ?? null,
   }))
   if (response.status === 404) return { exists: false }
-  requireStatus(response, 'probe')
+  await requireStatus(response, 'probe')
   const etag = response.headers.get('ETag')
   return { exists: true, ...(etag !== null ? { etag } : {}) }
 }
@@ -200,7 +200,7 @@ export async function uploadBlob(
     body: data as unknown as BodyInit,
     signal: signal ?? null,
   }))
-  requireStatus(response, 'write')
+  await requireStatus(response, 'write')
   return { etag: response.headers.get('ETag') ?? '' }
 }
 
@@ -315,11 +315,37 @@ async function perform(operation: string, signal: AbortSignal | undefined, actio
 }
 
 /** Map a non-success status onto the shared error taxonomy. */
-function requireStatus(response: Response, operation: string): void {
+async function requireStatus(response: Response, operation: string): Promise<void> {
   if (response.ok) return
+  const diagnostic = await azureDiagnostic(response)
   const detail = `${operation}: Azure Blob service responded ${response.status} ${response.statusText}.`
-  if (response.status === 404) throw new BlobStoreError(detail, 'BLOB_NOT_FOUND')
-  if (response.status === 403) throw new BlobStoreError(detail, 'BLOB_ACCESS_DENIED')
-  if (response.status === 412) throw new BlobStoreError(detail, 'BLOB_CONFLICT')
-  throw new BlobStoreError(detail, 'BLOB_PROVIDER_ERROR')
+    + (diagnostic.azureErrorCode === undefined ? '' : ` Azure error code: ${diagnostic.azureErrorCode}.`)
+  const options = { cause: diagnostic }
+  if (response.status === 404) throw new BlobStoreError(detail, 'BLOB_NOT_FOUND', options)
+  if (response.status === 403) throw new BlobStoreError(detail, 'BLOB_ACCESS_DENIED', options)
+  if (response.status === 412) throw new BlobStoreError(detail, 'BLOB_CONFLICT', options)
+  throw new BlobStoreError(detail, 'BLOB_PROVIDER_ERROR', options)
+}
+
+/** Azure's safe diagnostic fields retained as an error cause for local troubleshooting tools. */
+interface AzureDiagnostic {
+  /** Stable Azure error code when the response provides one. */
+  readonly azureErrorCode?: string
+  /** Azure's explanation of an authentication mismatch, when it provides one. */
+  readonly authenticationErrorDetail?: string
+}
+
+/** Read non-secret Azure error metadata, limiting server-provided text to a diagnostic-sized value. */
+async function azureDiagnostic(response: Response): Promise<AzureDiagnostic> {
+  const azureErrorCode = response.headers.get('x-ms-error-code') ?? undefined
+  if (azureErrorCode !== 'AuthenticationFailed') {
+    return azureErrorCode === undefined ? {} : { azureErrorCode }
+  }
+  const body = await response.text()
+  const match = /<AuthenticationErrorDetail>([\s\S]*?)<\/AuthenticationErrorDetail>/.exec(body)
+  const authenticationErrorDetail = match?.[1] === undefined ? undefined : unescapeXml(match[1]).trim().slice(0, 4096)
+  return {
+    azureErrorCode,
+    ...(authenticationErrorDetail === undefined || authenticationErrorDetail === '' ? {} : { authenticationErrorDetail }),
+  }
 }

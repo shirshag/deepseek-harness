@@ -107,6 +107,29 @@
 - id: tool-goal
   name: '@gyaani/dsh-tool-goal'
 
+# Cloud storage stays agent-scoped: the provider resolves credentials from the
+# host environment for each operation, while the UI and tools receive only
+# directory entries and staged workspace files. A deployment opts in by setting
+# both AZURE_STORAGE_CONNECTION_STRING and AZURE_CONTAINER_NAME before launch.
+- id: cloud-storage
+  name: cordis:group
+  group: true
+  disabled: !!js process.env.AZURE_CONTAINER_NAME === undefined
+  isolate:
+    blobStore: true
+    cloudWorkspace: true
+  config:
+    - id: blob-store
+      name: '@gyaani/dsh-blob-store'
+
+    - id: blob-store-azure
+      name: '@gyaani/dsh-blob-store-azure'
+      config:
+        containerName: !!js process.env.AZURE_CONTAINER_NAME
+
+    - id: tool-blob
+      name: '@gyaani/dsh-tool-blob'
+
 # ── plan mode ───────────────────────────────────────────────────────────────
 
 # Plan state is per-agent by nature, so an entry-local realm is not a

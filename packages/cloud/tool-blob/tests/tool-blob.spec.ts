@@ -262,6 +262,24 @@ describe('cloud_ls argument passthrough', () => {
 })
 
 describe('cloud_pull', () => {
+  it('stages a browser-selected document through the shared workspace service', async () => {
+    const { ctx, provider, workdir } = await boot()
+    provider.put('reports/summary.txt', 'browser payload')
+
+    const outcome = await ctx.cloudWorkspace.download(workdir, 'reports/summary.txt')
+
+    expect(outcome).toMatchObject({
+      files: [{ source: 'reports/summary.txt', destination: 'reports/summary.txt' }],
+      totalBytes: 15,
+    })
+    expect(readFileSync(join(workdir, '.dsh-cloud/reports/summary.txt'), 'utf8')).toBe('browser payload')
+    const manifest = JSON.parse(readFileSync(join(workdir, '.dsh-cloud/manifest.json'), 'utf8')) as toolBlob.Manifest
+    expect(manifest.entries['reports/summary.txt']?.blob).toBe('reports/summary.txt')
+    await expect(ctx.cloudWorkspace.staged(workdir)).resolves.toEqual([
+      { source: 'reports/summary.txt', destination: 'reports/summary.txt' },
+    ])
+  })
+
   it('stages a single blob under the workspace and records the manifest', async () => {
     const { ctx, provider, workdir } = await boot()
     provider.put('docs/report.txt', 'payload')

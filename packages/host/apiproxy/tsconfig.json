@@ -51,6 +51,9 @@
       "path": "../../core/tools"
     },
     {
+      "path": "../../cloud/tool-blob"
+    },
+    {
       "path": "../../session/session-persistence"
     },
     {

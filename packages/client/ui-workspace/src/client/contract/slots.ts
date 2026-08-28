@@ -30,6 +30,7 @@ import type {} from '@gyaani/dsh-client-ui-conversation/client'
 import type {
   SessionId, SessionSearchResultItem, WorkspaceId, WorkspaceView,
 } from '@gyaani/dsh-client-runtime/client'
+import type { IApiClient } from '@gyaani/dsh-client-connection/client'
 import type { createWorkspaceViewStore } from '../stores.ts'
 
 /**
@@ -135,6 +136,10 @@ export type WorkspaceBrowserInjected = DirectoryPickingInjected & {
   insertSessionBefore: (workspaceId: WorkspaceId, sessionId: SessionId, beforeSessionId?: SessionId) => Promise<void>
   /** Adopt a picked host directory as a real Workspace before targeting a Session. */
   createWorkspace: (input: { path: string }) => Promise<WorkspaceView>
+  /** Cloud file listing and workspace staging methods from the shared host API. */
+  cloud: Pick<IApiClient, 'cloud'>
+  /** Append a staged cloud file as a structured reference in one session's draft. */
+  addCloudFileReference: (sessionId: SessionId, label: string, path: string) => boolean
 }
 
 /** Full browser props: shell owner share + viewing store + injected actions + the locale seat. */

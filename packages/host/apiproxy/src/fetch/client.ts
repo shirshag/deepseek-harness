@@ -68,6 +68,7 @@ import {
   subagentListValueSchema,
   subagentPromptValueSchema,
 } from '../api/subagents.schema.ts'
+import { cloudDownloadValueSchema, cloudListValueSchema, cloudStagedValueSchema } from '../api/cloud.schema.ts'
 
 /**
  * Client consumption face of the contract (shape a): same domain tree as ApiProxy, but unary
@@ -163,6 +164,11 @@ export interface IApiClient {
     models(payload: RequestPayload<'llm.models'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'llm.models'>>>
     discoverModels(payload: RequestPayload<'llm.discoverModels'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'llm.discoverModels'>>>
   }
+  cloud: {
+    list(payload: RequestPayload<'cloud.list'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'cloud.list'>>>
+    download(payload: RequestPayload<'cloud.download'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'cloud.download'>>>
+    staged(payload: RequestPayload<'cloud.staged'>): Promise<RpcResponse<ResponseValue<'cloud.staged'>>>
+  }
   /** client-response passthrough (rpcId is a backfill of the server-request's id — never minted here). */
   respond(message: ClientResponse, signal?: AbortSignal): Promise<RpcReceipt>
 }
@@ -225,6 +231,9 @@ const UNARY_VALUE_SCHEMAS: { [K in keyof RpcMethodMap]: z.ZodType<Wire<ResponseV
   'llm.providers': llmProvidersValueSchema,
   'llm.models': llmModelsValueSchema,
   'llm.discoverModels': llmDiscoverModelsValueSchema,
+  'cloud.list': cloudListValueSchema,
+  'cloud.download': cloudDownloadValueSchema,
+  'cloud.staged': cloudStagedValueSchema,
 }
 
 /** Default timeout for bounded unary calls (rpc-compare 2026-07-19: a hung host must not leave callers pending forever). */
@@ -502,6 +511,12 @@ export abstract class AbstractApiClient implements IApiClient {
     providers: (payload, signal) => this.callUnary('llm.providers', payload, signal),
     models: (payload, signal) => this.callUnary('llm.models', payload, signal),
     discoverModels: (payload, signal) => this.callUnary('llm.discoverModels', payload, signal),
+  }
+
+  readonly cloud: IApiClient['cloud'] = {
+    list: (payload, signal) => this.callUnary('cloud.list', payload, signal),
+    download: (payload, signal) => this.callUnary('cloud.download', payload, signal),
+    staged: payload => this.callUnary('cloud.staged', payload),
   }
 
   readonly events: IApiClient['events'] = {

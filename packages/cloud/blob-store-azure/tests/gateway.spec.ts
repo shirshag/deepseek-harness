@@ -124,6 +124,28 @@ describe('listBlobsPage', () => {
       .toThrow(expect.objectContaining({ code }))
   })
 
+  it('includes Azure\'s safe error code in a failed request diagnostic', async () => {
+    const { impl } = fetchReturning(httpResponse(403, '', { 'x-ms-error-code': 'AuthenticationFailed' }))
+
+    await expect(listBlobsPage(impl, ENDPOINT, '', undefined, undefined)).rejects
+      .toThrow('Azure error code: AuthenticationFailed.')
+  })
+
+  it('retains Azure\'s authentication explanation for the local diagnostic script', async () => {
+    const { impl } = fetchReturning(httpResponse(
+      403,
+      '<Error><AuthenticationErrorDetail>Server used a different canonical string.</AuthenticationErrorDetail></Error>',
+      { 'x-ms-error-code': 'AuthenticationFailed' },
+    ))
+
+    await expect(listBlobsPage(impl, ENDPOINT, '', undefined, undefined)).rejects.toMatchObject({
+      cause: {
+        azureErrorCode: 'AuthenticationFailed',
+        authenticationErrorDetail: 'Server used a different canonical string.',
+      },
+    })
+  })
+
   it('wraps transport failures as BLOB_PROVIDER_ERROR with the cause chained', async () => {
     const failure = new TypeError('network down')
     const { impl } = fetchReturning(failure)

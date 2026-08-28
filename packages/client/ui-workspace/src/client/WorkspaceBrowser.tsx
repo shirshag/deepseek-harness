@@ -13,7 +13,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
 import {
   Button, IconCloseFill14, IconPersonalizationOutline16,
-  IconProjectAddOutline16, IconSearchOutline16, Menu, Modal, Tooltip,
+  IconFolderOpenOutline16, IconProjectAddOutline16, IconSearchOutline16, Menu, Modal, Tooltip,
 } from '@gyaani/dsh-client-ui-primitives'
 import type {
   SessionId, SessionListState, SessionSearchResultItem, WorkspaceId, WorkspaceView,
@@ -24,6 +24,7 @@ import { deriveFlat, deriveGroups, deriveSearchResults, UNGROUPED_KEY } from './
 import { ProjectRowItem, SearchResultItem, SessionNodeItem } from './rows/Rows.tsx'
 import { FLAT_SESSION_ORDER_KEY } from './stores.ts'
 import { WorkspacePickFlow } from './WorkspacePicker.tsx'
+import { CloudFilesDialog } from './CloudFilesDialog.tsx'
 import css from './WorkspaceBrowser.module.css'
 
 /**
@@ -755,6 +756,8 @@ export function WorkspaceBrowser({
   archiveSession,
   insertSessionBefore,
   createWorkspace,
+  cloud,
+  addCloudFileReference,
   searchSessions,
   searchResultLimit,
   useDirectoryFlow,
@@ -764,6 +767,7 @@ export function WorkspaceBrowser({
   const workspaces = useWorkspaces(state => state.items)
   const workspacePhase = useWorkspaces(state => state.phase)
   const archivedSessionIds = useWorkspaces(state => state.archivedSessionIds)
+  const currentSessionId = useSessions(state => state.current)
   // Live occupancy of this surface's directory-flow hole (the same source the
   // flow reads): a composition without a picking affordance can add nothing.
   const directoryFlowAvailable = useDirectoryFlow(occupied => occupied)
@@ -796,6 +800,7 @@ export function WorkspaceBrowser({
   // Section-header ＋ opens the picker menu (same popover in wide and rail
   // states; the menu anchors on this button).
   const [wsPickerOpen, setWsPickerOpen] = useState(false)
+  const [cloudFilesOpen, setCloudFilesOpen] = useState(false)
   const wsPlusRef = useRef<HTMLButtonElement>(null)
   const composingRef = useRef(false)
 
@@ -1047,6 +1052,17 @@ export function WorkspaceBrowser({
               t={t}
             />
           )}
+          <Tooltip label={currentSessionId === undefined ? 'Open a session to browse cloud files' : 'Cloud files'} side="bottom" delayMs={500}>
+            <button
+              type="button"
+              className={css.iconButton}
+              aria-label="Cloud files"
+              disabled={currentSessionId === undefined}
+              onClick={() => { setCloudFilesOpen(true) }}
+            >
+              <IconFolderOpenOutline16 size={wide ? 16 : 18} />
+            </button>
+          </Tooltip>
           {/* Adding is the button's one action, so a composition with no
               picking affordance has nothing to offer here: the region hides the
               button rather than leaving a dead one in the header. */}
@@ -1257,6 +1273,14 @@ export function WorkspaceBrowser({
         {deleting && <div className={css.deleteStatus} role="status">{t('delete.pending')}</div>}
         {deleteError !== null && <div className={css.renameError} role="alert">{deleteError}</div>}
       </Modal>
+      <CloudFilesDialog
+        open={cloudFilesOpen}
+        onClose={() => { setCloudFilesOpen(false) }}
+        sessionId={currentSessionId}
+        api={cloud}
+        onAddToMessage={(file) => currentSessionId !== undefined
+          && addCloudFileReference(currentSessionId, file.label, `.dsh-cloud/${file.destination}`)}
+      />
     </div>
   )
 }

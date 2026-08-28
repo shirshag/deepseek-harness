@@ -15,6 +15,7 @@ import type { CredentialsApi } from './credentials.ts'
 import type { LlmApi } from './llm.ts'
 import type { SubagentsApi } from './subagents.ts'
 import type { RpcResponse } from './rpc.ts'
+import type { CloudApi } from './cloud.ts'
 
 /**
  * Method name → method signature. Signatures are the single source of truth; payload/value
@@ -75,6 +76,9 @@ export interface RpcMethodMap {
   'llm.providers': LlmApi['providers']
   'llm.models': LlmApi['models']
   'llm.discoverModels': LlmApi['discoverModels']
+  'cloud.list': CloudApi['list']
+  'cloud.download': CloudApi['download']
+  'cloud.staged': CloudApi['staged']
 }
 
 /** Business request payload of method K (reaches through the RpcRequest narrow form to payload). */
