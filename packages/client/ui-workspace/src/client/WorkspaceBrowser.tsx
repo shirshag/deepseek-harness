@@ -1052,11 +1052,11 @@ export function WorkspaceBrowser({
               t={t}
             />
           )}
-          <Tooltip label={currentSessionId === undefined ? 'Open a session to browse cloud files' : 'Cloud files'} side="bottom" delayMs={500}>
+          <Tooltip label={currentSessionId === undefined ? 'Open a session to browse the Knowledge Base' : 'Knowledge Base'} side="bottom" delayMs={500}>
             <button
               type="button"
               className={css.iconButton}
-              aria-label="Cloud files"
+              aria-label="Knowledge Base"
               disabled={currentSessionId === undefined}
               onClick={() => { setCloudFilesOpen(true) }}
             >

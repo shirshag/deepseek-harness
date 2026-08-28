@@ -126,7 +126,7 @@ describe('WorkspaceBrowser', () => {
     const b = mount({
       useSessions: hook(sessionState([summary('active', 1)], { current: sid('active') })),
     })
-    fireEvent.click(screen.getByLabelText('Cloud files'))
+    fireEvent.click(screen.getByLabelText('Knowledge Base'))
     await screen.findByText('summary.pdf')
     expect(screen.getByText('2 KB')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Download' }))
@@ -143,7 +143,7 @@ describe('WorkspaceBrowser', () => {
       useSessions: hook(sessionState([summary('active', 1)], { current: sid('active') })),
       addCloudFileReference: vi.fn(() => false),
     })
-    fireEvent.click(screen.getByLabelText('Cloud files'))
+    fireEvent.click(screen.getByLabelText('Knowledge Base'))
     await screen.findByText('summary.pdf')
     fireEvent.click(screen.getByRole('button', { name: 'Download' }))
     await screen.findByText('Available in this workspace')
@@ -155,13 +155,13 @@ describe('WorkspaceBrowser', () => {
     const b = mount({
       useSessions: hook(sessionState([summary('active', 1)], { current: sid('active') })),
     }, [{ source: 'reports/summary.pdf', destination: 'reports/summary.pdf' }])
-    fireEvent.click(screen.getByLabelText('Cloud files'))
+    fireEvent.click(screen.getByLabelText('Knowledge Base'))
     await screen.findByText('Available in this workspace')
     await screen.findByText('Available in this workspace')
     expect(screen.getAllByText('summary.pdf')).toHaveLength(2)
     expect(b.cloudStaged).toHaveBeenCalledWith({ sessionId: sid('active') })
     fireEvent.click(screen.getByRole('button', { name: 'Done' }))
-    fireEvent.click(screen.getByLabelText('Cloud files'))
+    fireEvent.click(screen.getByLabelText('Knowledge Base'))
     await screen.findByText('Available in this workspace')
     expect(screen.getAllByText('summary.pdf')).toHaveLength(2)
   })
