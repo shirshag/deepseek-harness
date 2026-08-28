@@ -82,14 +82,14 @@ export function CloudFilesDialog({
   useEffect(() => {
     if (!open || sessionId === undefined) return
     let cancelled = false
-    api.cloud.staged({ sessionId }).then(response => {
+    api.cloud.staged({ sessionId }).then((response) => {
       if (cancelled) return
       const result = response.result
       if (!result.ok) {
         setError(result.error.message)
         return
       }
-      setReadyFiles(current => {
+      setReadyFiles((current) => {
         const staged = result.value.files.map(file => ({ ...file, label: basename(file.destination) }))
         return [...current, ...staged.filter(file => !current.some(candidate => candidate.destination === file.destination))]
       })
@@ -160,7 +160,7 @@ export function CloudFilesDialog({
       const response = await api.cloud.download({ sessionId, path: entry.path })
       const result = response.result
       if (!result.ok) throw new Error(result.error.message)
-      setReadyFiles(current => {
+      setReadyFiles((current) => {
         const next = [...current]
         for (const file of result.value.files) {
           if (next.some(candidate => candidate.destination === file.destination)) continue
@@ -258,7 +258,7 @@ export function CloudFilesDialog({
             <span>Available in this workspace</span>
             <span>Downloaded files stay available after you close this dialog.</span>
           </div>
-          {readyFiles.map(file => {
+          {readyFiles.map((file) => {
             const added = addedDestinations.includes(file.destination)
             return (
               <div className={css.readyFile} key={file.destination}>

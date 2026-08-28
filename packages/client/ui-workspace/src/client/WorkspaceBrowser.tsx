@@ -1278,7 +1278,7 @@ export function WorkspaceBrowser({
         onClose={() => { setCloudFilesOpen(false) }}
         sessionId={currentSessionId}
         api={cloud}
-        onAddToMessage={(file) => currentSessionId !== undefined
+        onAddToMessage={file => currentSessionId !== undefined
           && addCloudFileReference(currentSessionId, file.label, `.dsh-cloud/${file.destination}`)}
       />
     </div>
