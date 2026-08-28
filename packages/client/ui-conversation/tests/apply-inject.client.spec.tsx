@@ -47,7 +47,7 @@ function sessionFakeFor() {
 
 async function bench() {
   const runtime = await SlotTestRuntime.create()
-  runtime.provide('connection', { api: { settings: {} }, isLoopback: false })
+  runtime.provide('connection', { api: { settings: {} }, isLoopback: false } as never)
   // The plugin injects both; these specs exercise no settings path.
   runtime.provide('remote', { $on: () => () => {} })
   runtime.provide('settingsScope', { bind: () => stubSettingsScope().scope } as never)
@@ -351,13 +351,13 @@ describe('conversation slot inject API', () => {
 })
 
 describe('details inject API', () => {
-  it('details injects the read/open/close face; selection rides the shared store instead', async () => {
+  it('details injects the read/open/close/file-list face; selection rides the shared store instead', async () => {
     const b = await bench()
     const entry = b.entryOf('details')
     const instance = b.runtime.storeOf('details', ROOT) as ChatInstance
     const injected = (entry.inject as unknown as (sessionId: SessionId, actions: ChatActions) => DetailsInjected)(
       ROOT, instance.actions)
-    expect(Object.keys(injected)).toEqual(['closeDetails', 'readFile', 'openFile'])
+    expect(Object.keys(injected)).toEqual(['closeDetails', 'readFile', 'openFile', 'listWorkspaceFiles'])
     // closeDetails retires the preview target before closing the panel.
     instance.actions.setPreviewFile('/proj/out.md')
     injected.closeDetails()

@@ -33,8 +33,10 @@
     "client": {
       "inject": [
         "@gyaani/dsh-client-locale",
+        "@gyaani/dsh-client-connection",
         "@gyaani/dsh-client-runtime",
         "@gyaani/dsh-client-ui-conversation",
+        "@gyaani/dsh-client-ui-input-trigger",
         "@gyaani/dsh-client-ui-sidebar"
       ],
       "platform": "web"
@@ -50,18 +52,22 @@
   },
   "peerDependencies": {
     "@gyaani/dsh-client-locale": "workspace:^",
+    "@gyaani/dsh-client-connection": "workspace:^",
     "@gyaani/dsh-client-runtime": "workspace:^",
     "@gyaani/dsh-client-ui-primitives": "workspace:^",
     "@gyaani/dsh-client-ui-slots": "workspace:^",
+    "@gyaani/dsh-client-ui-input-trigger": "workspace:^",
     "@gyaani/dsh-invariants": "workspace:^",
     "@gyaani/cordis": "workspace:^",
     "react": "^18.2.0"
   },
   "devDependencies": {
     "@gyaani/dsh-client-locale": "workspace:^",
+    "@gyaani/dsh-client-connection": "workspace:^",
     "@gyaani/dsh-client-runtime": "workspace:^",
     "@gyaani/dsh-client-test-runtime": "workspace:^",
     "@gyaani/dsh-client-ui-conversation": "workspace:^",
+    "@gyaani/dsh-client-ui-input-trigger": "workspace:^",
     "@gyaani/dsh-client-ui-primitives": "workspace:^",
     "@gyaani/dsh-client-ui-sidebar": "workspace:^",
     "@gyaani/dsh-client-ui-slots": "workspace:^",

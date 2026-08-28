@@ -58,8 +58,27 @@ function dragData(): Pick<DataTransfer, 'effectAllowed' | 'dropEffect' | 'setDat
   return { effectAllowed: 'uninitialized', dropEffect: 'none', setData: vi.fn() }
 }
 
-function mount(overrides: Partial<WorkspaceBrowserProps> = {}) {
+function mount(
+  overrides: Partial<WorkspaceBrowserProps> = {},
+  stagedFiles: readonly { source: string; destination: string }[] = [],
+) {
   const store = createWorkspaceViewStore().create()
+  const cloudList = vi.fn(async () => ({
+    result: {
+      ok: true as const,
+      value: {
+        entries: [
+          { kind: 'prefix' as const, path: 'reports/' },
+          { kind: 'blob' as const, path: 'summary.pdf', size: 2048 },
+        ],
+      },
+    },
+  }))
+  const cloudDownload = vi.fn(async () => ({
+    result: { ok: true as const, value: { files: [{ source: 'summary.pdf', destination: 'summary.pdf' }], totalBytes: 2048 } },
+  }))
+  const cloudStaged = vi.fn(async () => ({ result: { ok: true as const, value: { files: stagedFiles } } }))
+  const addCloudFileReference = vi.fn(() => true)
   const props: WorkspaceBrowserProps = {
     wide: true,
     expandSidebar: vi.fn(),
@@ -79,13 +98,21 @@ function mount(overrides: Partial<WorkspaceBrowserProps> = {}) {
     insertWorkspaceBefore: vi.fn(async () => {}),
     insertSessionBefore: vi.fn(async () => {}),
     createWorkspace: vi.fn(async () => workspace('created', [])),
+    cloud: {
+      cloud: {
+        staged: cloudStaged,
+        list: cloudList,
+        download: cloudDownload,
+      },
+    } as never,
+    addCloudFileReference,
     useDirectoryFlow: bindSnapshotSelector({ getSnapshot: () => true, subscribe: () => () => {} }),
     renderSlot: ((_name: string, owner: { open: boolean }) => (owner.open ? <div data-testid="directory-flow" /> : null)) as never,
     t,
     ...overrides,
   }
   const view = render(<WorkspaceBrowser {...props} />)
-  return { view, props, store }
+  return { view, props, store, cloudDownload, cloudStaged, addCloudFileReference }
 }
 
 /** Re-render with (possibly) changed props — WorkspaceBrowser has no side channel. */
@@ -95,6 +122,50 @@ function rerender(b: ReturnType<typeof mount>, overrides: Partial<WorkspaceBrows
 }
 
 describe('WorkspaceBrowser', () => {
+  it('stages a cloud document and adds its friendly reference to the current message', async () => {
+    const b = mount({
+      useSessions: hook(sessionState([summary('active', 1)], { current: sid('active') })),
+    })
+    fireEvent.click(screen.getByLabelText('Cloud files'))
+    await screen.findByText('summary.pdf')
+    expect(screen.getByText('2 KB')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Download' }))
+    await screen.findByText('Available in this workspace')
+    expect(screen.queryByText('Downloaded to .dsh-cloud/summary.pdf')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Use in chat' }))
+    expect(b.addCloudFileReference).toHaveBeenCalledWith(sid('active'), 'summary.pdf', '.dsh-cloud/summary.pdf')
+    await screen.findByRole('button', { name: 'Added to message' })
+    expect(b.cloudDownload).toHaveBeenCalledWith({ sessionId: sid('active'), path: 'summary.pdf' })
+  })
+
+  it('keeps a staged file out of the message when the composer refuses the reference', async () => {
+    mount({
+      useSessions: hook(sessionState([summary('active', 1)], { current: sid('active') })),
+      addCloudFileReference: vi.fn(() => false),
+    })
+    fireEvent.click(screen.getByLabelText('Cloud files'))
+    await screen.findByText('summary.pdf')
+    fireEvent.click(screen.getByRole('button', { name: 'Download' }))
+    await screen.findByText('Available in this workspace')
+    fireEvent.click(screen.getByRole('button', { name: 'Use in chat' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('The file could not be added to the current message.')
+  })
+
+  it('restores downloaded cloud files after the dialog closes and reopens', async () => {
+    const b = mount({
+      useSessions: hook(sessionState([summary('active', 1)], { current: sid('active') })),
+    }, [{ source: 'reports/summary.pdf', destination: 'reports/summary.pdf' }])
+    fireEvent.click(screen.getByLabelText('Cloud files'))
+    await screen.findByText('Available in this workspace')
+    await screen.findByText('Available in this workspace')
+    expect(screen.getAllByText('summary.pdf')).toHaveLength(2)
+    expect(b.cloudStaged).toHaveBeenCalledWith({ sessionId: sid('active') })
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    fireEvent.click(screen.getByLabelText('Cloud files'))
+    await screen.findByText('Available in this workspace')
+    expect(screen.getAllByText('summary.pdf')).toHaveLength(2)
+  })
+
   it('prunes deleted Workspace view state only after the Workspace baseline is ready', async () => {
     const pending = {
       ...workspaceState([]),

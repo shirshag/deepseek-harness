@@ -5,7 +5,7 @@
  * conversation wiring layer alone sees the full SessionInput. InputMachine
  * (machine.ts) is package-private and never exported.
  */
-import type { ClientContext, SnapshotStore } from '@gyaani/dsh-client-runtime/client'
+import type { ClientContext, SessionId, SnapshotStore } from '@gyaani/dsh-client-runtime/client'
 import type { Branded } from '@gyaani/dsh-brand'
 import type {
   ArbitrateKey, ArbitrateOutcome, CommandClaim, ConsumeTokenRequest, PickOutcome,
@@ -62,6 +62,8 @@ export interface SessionInput extends InputTarget {
 export interface SessionInputResolver {
   /** Resolve the facade for one session-scope ctx. */
   for(actx: ClientContext): SessionInput
+  /** Append one structured reference to a session draft. */
+  appendReference(sessionId: SessionId, reference: ReferenceInsert): boolean
 }
 
 /**

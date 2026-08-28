@@ -51,6 +51,7 @@
     "@gyaani/dsh-api-remotes": "workspace:^",
     "@gyaani/dsh-brand": "workspace:^",
     "@gyaani/dsh-commands": "workspace:^",
+    "@gyaani/dsh-tool-blob": "workspace:^",
     "@gyaani/dsh-credentials": "workspace:^",
     "@gyaani/dsh-goal": "workspace:^",
     "@gyaani/dsh-host-directory-picker": "workspace:^",

@@ -36,6 +36,7 @@ afterEach(() => {
 })
 
 const SID = 's1' as SessionId
+const noWorkspaceFiles = async () => []
 
 /** Minimal framework seat for direct DetailsPanel host tests. */
 const SessionProviderStub: SessionProviderComponent = ({ children }) => children(SID)
@@ -58,6 +59,50 @@ function snapshotBase(): ConversationSnapshot {
 }
 
 describe('render branch tails', () => {
+  it('DetailsPanel lists durable workspace files below the working folder', async () => {
+    const snap = snapshotBase()
+    const chat = createChatStore().create()
+    const emptyList = createSnapshotStore<SessionListState>(
+      { ids: [], byId: {}, current: undefined, phase: 'ready', subagentsByParent: {}, jobsBySession: {}, currentAddress: undefined })
+    const emptyWorkspaces = createSnapshotStore<WorkspaceListState>({
+      items: [], archivedSessionIds: [], state: 'idle', phase: 'ready', error: null,
+      baselinesReady: true, recentWorkspaceId: undefined,
+    })
+    const openFile = vi.fn()
+    const listWorkspaceFiles = vi.fn(async () => [
+      { source: 'reports/summary.pdf', destination: 'reports/summary.pdf' },
+      { source: 'notes.md', destination: 'notes.md' },
+    ])
+    const view = render(
+      <DetailsPanel
+        SessionProvider={SessionProviderStub}
+        renderSlot={renderToolDetailsProbe()}
+        sessionId={SID}
+        useSession={bindSnapshotSelector({ getSnapshot: () => snap, subscribe: () => () => {} })}
+        useSessions={bindSnapshotSelector(emptyList)}
+        useWorkspaces={bindSnapshotSelector(emptyWorkspaces)}
+        useProjection={(() => undefined)}
+        useInput={(() => { throw new Error('unused') })}
+        inputActions={{ setDraft: () => {}, addImages: () => true, removeImage: () => {}, pruneImages: () => {}, submit: () => {} }}
+        useStore={bindSnapshotSelector(chat)}
+        actions={chat.actions}
+        closeDetails={vi.fn()}
+        readFile={vi.fn()}
+        openFile={openFile}
+        listWorkspaceFiles={listWorkspaceFiles}
+        t={t}
+      />,
+    )
+    expect(view.getByText('Workspace')).toBeTruthy()
+    expect(view.getByText('Progress')).toBeTruthy()
+    expect(view.getByText('Working folder')).toBeTruthy()
+    expect(view.getByText('Files in workspace')).toBeTruthy()
+    expect(await view.findByText('summary.pdf')).toBeTruthy()
+    expect(view.getByText('notes.md')).toBeTruthy()
+    view.getByTitle('reports/summary.pdf').click()
+    expect(openFile).toHaveBeenCalledWith('.dsh-cloud/reports/summary.pdf')
+  })
+
   it('AssistantMarkdown reasoning row is ok-state when not the streaming tail', () => {
     const view = render(
       <AssistantMarkdown
@@ -138,6 +183,7 @@ describe('render branch tails', () => {
         closeDetails={vi.fn()}
         readFile={vi.fn()}
         openFile={vi.fn()}
+        listWorkspaceFiles={noWorkspaceFiles}
         t={t}
       />,
     )
@@ -197,6 +243,7 @@ describe('render branch tails', () => {
         closeDetails={vi.fn()}
         readFile={vi.fn()}
         openFile={vi.fn()}
+        listWorkspaceFiles={noWorkspaceFiles}
         t={t}
       />,
     )
@@ -250,6 +297,7 @@ describe('render branch tails', () => {
         closeDetails={vi.fn()}
         readFile={readFile}
         openFile={openFile}
+        listWorkspaceFiles={noWorkspaceFiles}
         t={t}
       />,
     )

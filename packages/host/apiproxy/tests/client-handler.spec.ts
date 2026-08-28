@@ -131,6 +131,11 @@ function scriptedApi(overrides: {
       discoverModels: err,
       ...overrides.llm,
     },
+    cloud: {
+      list: r => ok(r, { entries: [] }),
+      download: r => ok(r, { files: [], totalBytes: 0 }),
+      staged: r => ok(r, { files: [] }),
+    },
     events: { mux: () => empty<MuxFrame>(), host: () => empty<HostFrame>(), ...overrides.events },
     respond: overrides.respond ?? (() => Promise.resolve({ accepted: false as const, reason: 'not-pending' as const })),
     downloads: { sessionLog: async () => new Response('stub', { status: 404 }) },

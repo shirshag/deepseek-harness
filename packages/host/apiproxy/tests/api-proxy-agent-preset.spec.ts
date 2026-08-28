@@ -275,6 +275,36 @@ describe('a capability the session\'s preset mounts', () => {
     services.delete('g1')
   })
 
+  it('serves cloud files from the session\'s isolated cloud workspace service', async () => {
+    const { api } = await harness(['standard'])
+    await api.sessions.create(request({ sessionId: SessionId('cloud-1'), agentPreset: 'standard' }))
+    services.set('cloud-1', {
+      cloudWorkspace: {
+        list: () => Promise.resolve({
+          entries: [{ kind: 'blob', path: 'reports/summary.pdf', size: 2048 }],
+        }),
+        download: () => Promise.resolve({
+          files: [{ source: 'reports/summary.pdf', destination: 'reports/summary.pdf' }],
+          totalBytes: 2048,
+        }),
+        staged: () => Promise.resolve([
+          { source: 'reports/summary.pdf', destination: 'reports/summary.pdf' },
+        ]),
+      },
+    })
+
+    const response = await api.cloud.list(request({ sessionId: SessionId('cloud-1'), path: 'reports/' }))
+
+    expect(response.result).toMatchObject({
+      ok: true,
+      value: { entries: [{ kind: 'blob', path: 'reports/summary.pdf', size: 2048 }] },
+    })
+    await expect(api.cloud.staged(request({ sessionId: SessionId('cloud-1') }))).resolves.toMatchObject({
+      result: { ok: true, value: { files: [{ source: 'reports/summary.pdf', destination: 'reports/summary.pdf' }] } },
+    })
+    services.delete('cloud-1')
+  })
+
   it('serves the skill catalog from the session\'s own registry', async () => {
     const { api } = await harness(['standard'])
     await api.sessions.create(request({ sessionId: SessionId('k1'), agentPreset: 'standard' }))

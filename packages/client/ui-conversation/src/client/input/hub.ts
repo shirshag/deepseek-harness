@@ -9,7 +9,7 @@
  * real host entity, so the sink is one unconditional prompt path.
  */
 import type { ClientContext, ISessions, SessionBinding, SessionFace, SessionId } from '@gyaani/dsh-client-runtime/client'
-import type { InputTriggerController } from '@gyaani/dsh-client-ui-input-trigger/client'
+import type { InputTriggerController, ReferenceInsert } from '@gyaani/dsh-client-ui-input-trigger/client'
 import type { TranslateNS } from '@gyaani/dsh-client-locale/client'
 import { queueReadFaceOf } from '../queue/store.ts'
 import type { ComposerKeyboard, DraftAttachmentId, SessionInputResolver, SessionInput } from './contract.ts'
@@ -56,6 +56,13 @@ export class InputHub implements SessionInputResolver {
     const id = sessions.scopeOf(actx)
     if (id === undefined) throw new Error('conversation.input.for requires a session scope')
     return this.shell(id)
+  }
+
+  /** Append a reference at the end of one session's live draft. */
+  appendReference(sessionId: SessionId, reference: ReferenceInsert): boolean {
+    const shell = this.shell(sessionId)
+    const { draft, draftRev } = shell.snapshot
+    return shell.insertReference(reference, { start: draft.length, end: draft.length, draftRev })
   }
 
   /**

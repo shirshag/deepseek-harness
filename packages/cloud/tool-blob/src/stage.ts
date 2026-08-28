@@ -47,8 +47,19 @@ export function emptyManifest(): Manifest {
  * @throws Error when neither a configured directory nor an agent cwd applies.
  */
 export function resolveStageRoot(configuredDir: string | undefined, exec: ToolExecution): string {
+  return resolveStageRootForWorkspace(configuredDir, exec.agent?.session.header.cwd)
+}
+
+/**
+ * Resolve the staging root for one session workspace without depending on a
+ * model-tool execution object.
+ * @param configuredDir - the plugin's optional absolute staging root.
+ * @param cwd - session workspace directory, when known.
+ * @returns the absolute staging-root path.
+ * @throws Error when no configured or session workspace directory is available.
+ */
+export function resolveStageRootForWorkspace(configuredDir: string | undefined, cwd: string | undefined): string {
   if (configuredDir !== undefined && configuredDir !== '') return configuredDir
-  const cwd = exec.agent?.session.header.cwd
   if (cwd !== undefined && cwd !== '') return join(cwd, STAGING_DIRNAME)
   throw new Error('cloud tools need either the tool-blob `stagingDir` config or a calling agent with a session workspace')
 }

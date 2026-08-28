@@ -309,6 +309,17 @@ function fakeApi(overrides: Partial<{ muxFrames: MuxFrame[]; hostFrames: HostFra
         return new Response('stub', { status: 404 })
       },
     },
+    cloud: {
+      async list(request) {
+        return { rpcId: request.rpcId, result: { ok: true, value: { entries: [] } } }
+      },
+      async download(request) {
+        return { rpcId: request.rpcId, result: { ok: true, value: { files: [], totalBytes: 0 } } }
+      },
+      async staged(request) {
+        return { rpcId: request.rpcId, result: { ok: true, value: { files: [] } } }
+      },
+    },
   }
 }
 
