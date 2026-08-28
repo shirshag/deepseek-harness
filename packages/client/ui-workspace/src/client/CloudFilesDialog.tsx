@@ -40,7 +40,7 @@ function basename(path: string): string {
 function breadcrumbs(path: string): readonly { label: string; path: string }[] {
   const parts = path.replace(/\/+$/, '').split('/').filter(Boolean)
   return [
-    { label: 'Cloud files', path: '' },
+    { label: 'Knowledge Base', path: '' },
     ...parts.map((part, index) => ({ label: part, path: parts.slice(0, index + 1).join('/') })),
   ]
 }
@@ -103,7 +103,7 @@ export function CloudFilesDialog({
     if (!open) return
     if (sessionId === undefined) {
       setPhase('error')
-      setError('Open a workspace session before browsing cloud files.')
+      setError('Open a workspace session before browsing the Knowledge Base.')
       return
     }
     const controller = new AbortController()
@@ -189,14 +189,14 @@ export function CloudFilesDialog({
     <Modal
       open={open}
       onClose={onClose}
-      title="Cloud files"
-      closeLabel="Close cloud files"
+      title="Knowledge Base"
+      closeLabel="Close Knowledge Base"
       description="Browse your connected storage and bring documents into this workspace."
       className={css.dialog ?? ''}
       contentClassName={css.content ?? ''}
       footer={<Button variant="outline" onClick={onClose}>Done</Button>}
     >
-      <nav className={css.breadcrumbs} aria-label="Cloud file path">
+      <nav className={css.breadcrumbs} aria-label="Knowledge Base path">
         {crumbs.map((crumb, index) => (
           <span className={css.breadcrumb} key={crumb.path}>
             {index > 0 && <span className={css.separator}>/</span>}
@@ -213,7 +213,7 @@ export function CloudFilesDialog({
       </nav>
 
       <div className={css.list} aria-live="polite">
-        {phase === 'loading' && entries.length === 0 && <div className={css.status}>Loading cloud files…</div>}
+        {phase === 'loading' && entries.length === 0 && <div className={css.status}>Loading Knowledge Base files…</div>}
         {error !== undefined && <div className={css.error} role="alert">{error}</div>}
         {phase === 'ready' && entries.length === 0 && <div className={css.empty}>No documents in this folder.</div>}
         {entries.map(entry => entry.kind === 'prefix'
@@ -253,7 +253,7 @@ export function CloudFilesDialog({
         </Button>
       )}
       {readyFiles.length > 0 && (
-        <section className={css.ready} aria-label="Ready cloud files">
+        <section className={css.ready} aria-label="Ready Knowledge Base files">
           <div className={css.readyHeading}>
             <span>Available in this workspace</span>
             <span>Downloaded files stay available after you close this dialog.</span>
