@@ -81,13 +81,15 @@ function fileLabel(destination: string): string {
 
 /** Workspace file list backed by the durable cloud staging manifest. */
 function WorkspaceFiles({
-  listWorkspaceFiles, openFile,
+  listWorkspaceFiles, openFile, useWorkspaceFileInChat,
 }: {
   listWorkspaceFiles: () => Promise<readonly CloudStagedFile[]>
   openFile: (path: string) => void
+  useWorkspaceFileInChat: (label: string, destination: string) => boolean
 }) {
   const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading')
   const [files, setFiles] = useState<readonly CloudStagedFile[]>([])
+  const [addedDestinations, setAddedDestinations] = useState<readonly string[]>([])
 
   useEffect(() => {
     let cancelled = false
@@ -108,15 +110,31 @@ function WorkspaceFiles({
     <ul className={css.fileList}>
       {files.map(file => (
         <li key={file.destination}>
-          <button
-            className={css.file}
-            type="button"
-            title={file.destination}
-            onClick={() => { openFile(`.dsh-cloud/${file.destination}`) }}
-          >
+          <div className={css.file} title={file.destination}>
             <span className={css.fileName}>{fileLabel(file.destination)}</span>
-            <span className={css.fileAction}>Open</span>
-          </button>
+            <span className={css.fileActions}>
+              <button
+                className={css.fileAction}
+                type="button"
+                disabled={addedDestinations.includes(file.destination)}
+                onClick={() => {
+                  if (!useWorkspaceFileInChat(fileLabel(file.destination), file.destination)) return
+                  setAddedDestinations(current => current.includes(file.destination)
+                    ? current
+                    : [...current, file.destination])
+                }}
+              >
+                {addedDestinations.includes(file.destination) ? 'Added to message' : 'Use in chat'}
+              </button>
+              <button
+                className={css.fileAction}
+                type="button"
+                onClick={() => { openFile(`.dsh-cloud/${file.destination}`) }}
+              >
+                Open
+              </button>
+            </span>
+          </div>
         </li>
       ))}
     </ul>
@@ -132,12 +150,13 @@ function progressLabel(todos: readonly TodoItem[]): string {
 
 /** Workspace overview displayed when no tool output or file preview is selected. */
 function WorkspaceOverview({
-  todos, sessionCwd, openFile, listWorkspaceFiles, useProjection, t,
+  todos, sessionCwd, openFile, listWorkspaceFiles, useWorkspaceFileInChat, useProjection, t,
 }: {
   todos: readonly TodoItem[]
   sessionCwd: string | undefined
   openFile: (path: string) => void
   listWorkspaceFiles: () => Promise<readonly CloudStagedFile[]>
+  useWorkspaceFileInChat: (label: string, destination: string) => boolean
   useProjection: DetailsSlotProps['useProjection']
   t: DetailsSlotProps['t']
 }) {
@@ -170,7 +189,11 @@ function WorkspaceOverview({
       </section>
       <section className={css.overviewSection} aria-labelledby="workspace-files">
         <div className={css.overviewLabel} id="workspace-files">Files in workspace</div>
-        <WorkspaceFiles listWorkspaceFiles={listWorkspaceFiles} openFile={openFile} />
+        <WorkspaceFiles
+          listWorkspaceFiles={listWorkspaceFiles}
+          openFile={openFile}
+          useWorkspaceFileInChat={useWorkspaceFileInChat}
+        />
       </section>
       <section className={css.overviewSection} aria-labelledby="workspace-context">
         <div className={css.overviewLabel} id="workspace-context">Token meter</div>
@@ -191,6 +214,7 @@ export function DetailsPanel({
   readFile,
   openFile,
   listWorkspaceFiles,
+  useWorkspaceFileInChat,
   t,
 }: DetailsPanelProps) {
   const selection = useStore(s => s.selection)
@@ -230,8 +254,9 @@ export function DetailsPanel({
             ? <WorkspaceOverview
               todos={todos}
               sessionCwd={sessionCwd}
-              openFile={openFile}
-              listWorkspaceFiles={listWorkspaceFiles}
+                openFile={openFile}
+                listWorkspaceFiles={listWorkspaceFiles}
+                useWorkspaceFileInChat={useWorkspaceFileInChat}
               useProjection={useProjection}
               t={t}
             />
