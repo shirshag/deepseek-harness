@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/postmortem/0001-acp-default-export-drops-inject.md
+0001-acp-default-export-drops-inject.md: bc1e0f899245eb8cf5a8cf9b2902144ae4d2dfa2
+0001-acp-default-export-drops-inject.zh.md: 6471ef85d7595fc262a3bd62ae1c08fe843753b9

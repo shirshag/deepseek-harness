@@ -1,0 +1,24 @@
+# Keyless context-overflow composition for the assembled compaction snapshot.
+- id: base
+  name: '@gyaani/cordis-plugin-include'
+  config:
+    path: ./cordis.yml
+    patches:
+      - id: llm-deepseek
+        name: '@gyaani/dsh-llm-deepseek'
+        disabled: true
+      - id: compaction-basic
+        name: '@gyaani/dsh-compaction-basic'
+        config:
+          thresholdRatio: 0.99
+          retainTokens: 20
+          maxTokens: 32
+      - insert:
+          - id: llm-replay
+            name: '@gyaani/dsh-llm-replay'
+            config:
+              providers:
+                - id: deepseek-official
+                  models:
+                    - id: deepseek-v4-flash
+                      contextWindow: 128000

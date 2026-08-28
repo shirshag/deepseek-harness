@@ -1,0 +1,29 @@
+# Keyless replay keeps the LSP composition intact and replaces only the model adapter.
+- id: base
+  name: '@gyaani/cordis-plugin-include'
+  config:
+    path: ../cordis.yml
+    patches:
+      - id: llm-deepseek
+        name: '@gyaani/dsh-llm-deepseek'
+        disabled: true
+      - insert:
+          - id: lsp
+            name: '@gyaani/dsh-lsp'
+          - id: lsp-stdio
+            name: '@gyaani/dsh-lsp-stdio'
+            config:
+              servers:
+                fixture:
+                  command: !!js process.execPath
+                  args: ['./lsp-server.mjs']
+                  extensionToLanguage:
+                    '.ts': typescript
+          - id: timeout-policy
+            name: '@gyaani/dsh-tool-call-timeout-policy'
+          - id: tool-lsp
+            name: '@gyaani/dsh-tool-lsp'
+            config:
+              maxLocations: 1
+          - id: llm-replay
+            name: '@gyaani/dsh-llm-replay'

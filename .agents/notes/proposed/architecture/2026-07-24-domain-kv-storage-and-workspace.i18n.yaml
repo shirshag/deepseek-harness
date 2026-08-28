@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/proposed/architecture/2026-07-24-domain-kv-storage-and-workspace.md
+2026-07-24-domain-kv-storage-and-workspace.md: 21b83ba4f8b9c9b47ddb2ebf8ddd9445b1e6d43b
+2026-07-24-domain-kv-storage-and-workspace.zh.md: f7ee60929cf6443e478cf9b302e991aa920eb08c

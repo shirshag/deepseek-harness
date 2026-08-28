@@ -1,0 +1,115 @@
+{
+  "name": "@gyaani/dsh-client-ui-conversation",
+  "description": "Conversation domain: skeleton, ordered chat flow, composer with the Host-backed busy-Enter preference, and details host",
+  "version": "0.1.0-rc.5",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
+    "directory": "packages/client/ui-conversation"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./invariant": {
+      "types": "./lib/types/invariant.d.ts",
+      "default": "./lib/invariant.js"
+    },
+    "./client": {
+      "types": "./lib/types/client/index.d.ts",
+      "default": "./lib/client.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "client": {
+      "inject": [
+        "@gyaani/dsh-client-connection",
+        "@gyaani/dsh-client-locale",
+        "@gyaani/dsh-client-runtime",
+        "@gyaani/dsh-client-ui-settings",
+        "@gyaani/dsh-api-remotes",
+        "@gyaani/dsh-client-ui-layout"
+      ],
+      "platform": "web"
+    }
+  },
+  "scripts": {
+    "bundle": "tsdown",
+    "watch": "tsdown --watch"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@gyaani/dsh-settings": "workspace:^",
+    "clsx": "^2.0.0",
+    "@gyaani/schemastery": "workspace:^"
+  },
+  "peerDependencies": {
+    "@gyaani/cordis": "workspace:^",
+    "@gyaani/dsh-agent": "workspace:^",
+    "@gyaani/dsh-api-remotes": "workspace:^",
+    "@gyaani/dsh-attachment": "workspace:^",
+    "@gyaani/dsh-brand": "workspace:^",
+    "@gyaani/dsh-client-connection": "workspace:^",
+    "@gyaani/dsh-client-locale": "workspace:^",
+    "@gyaani/dsh-client-runtime": "workspace:^",
+    "@gyaani/dsh-client-ui-attachment": "workspace:^",
+    "@gyaani/dsh-client-ui-primitives": "workspace:^",
+    "@gyaani/dsh-client-ui-settings": "workspace:^",
+    "@gyaani/dsh-client-ui-input-trigger": "workspace:^",
+    "@gyaani/dsh-client-ui-slots": "workspace:^",
+    "@gyaani/dsh-commands": "workspace:^",
+    "@gyaani/dsh-compaction": "workspace:^",
+    "@gyaani/dsh-invariants": "workspace:^",
+    "@gyaani/dsh-llm-retry": "workspace:^",
+    "@gyaani/dsh-session-stats": "workspace:^",
+    "@gyaani/dsh-token-meter": "workspace:^",
+    "@gyaani/dsh-tools": "workspace:^",
+    "react": "^18.2.0"
+  },
+  "devDependencies": {
+    "@gyaani/cordis": "workspace:^",
+    "@gyaani/dsh-agent": "workspace:^",
+    "@gyaani/dsh-api-remotes": "workspace:^",
+    "@gyaani/dsh-attachment": "workspace:^",
+    "@gyaani/dsh-brand": "workspace:^",
+    "@gyaani/dsh-client-connection": "workspace:^",
+    "@gyaani/dsh-client-locale": "workspace:^",
+    "@gyaani/dsh-client-runtime": "workspace:^",
+    "@gyaani/dsh-client-test-runtime": "workspace:^",
+    "@gyaani/dsh-client-ui-layout": "workspace:^",
+    "@gyaani/dsh-client-ui-attachment": "workspace:^",
+    "@gyaani/dsh-client-ui-primitives": "workspace:^",
+    "@gyaani/dsh-client-ui-settings": "workspace:^",
+    "@gyaani/dsh-client-ui-input-trigger": "workspace:^",
+    "@gyaani/dsh-client-ui-slots": "workspace:^",
+    "@gyaani/dsh-commands": "workspace:^",
+    "@gyaani/dsh-compaction": "workspace:^",
+    "@gyaani/dsh-goal": "workspace:^",
+    "@gyaani/dsh-invariants": "workspace:^",
+    "@gyaani/dsh-llm-retry": "workspace:^",
+    "@gyaani/dsh-permission-presets": "workspace:^",
+    "@gyaani/dsh-plan-mode": "workspace:^",
+    "@gyaani/dsh-session-projection": "workspace:^",
+    "@gyaani/dsh-session-stats": "workspace:^",
+    "@gyaani/dsh-token-meter": "workspace:^",
+    "@gyaani/dsh-tool-todo": "workspace:^",
+    "@gyaani/dsh-tools": "workspace:^",
+    "@types/react": "~18.3.1",
+    "react": "^18.2.0"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/invariant.js",
+    "lib/client.js",
+    "lib/types/**/*.d.ts"
+  ]
+}

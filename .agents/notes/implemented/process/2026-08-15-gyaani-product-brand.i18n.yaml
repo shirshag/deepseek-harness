@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/process/2026-08-15-gyaani-product-brand.md
+2026-08-15-gyaani-product-brand.md: 75e6bb65b1c9159ffc788fbbdd5b397a75798355
+2026-08-15-gyaani-product-brand.zh.md: 8ed99dce39a9b37483912f3a48a49292c3c4c322

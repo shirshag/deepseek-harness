@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-07-10-sqlite-session-query-provider.md
+2026-07-10-sqlite-session-query-provider.md: 57ec3b5b8cbdf6ae6fe2c0b81fcc1ca3cae493c3
+2026-07-10-sqlite-session-query-provider.zh.md: c7de0968ad92c5e89aaf549fb6c2b127f57180bd

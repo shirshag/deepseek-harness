@@ -1,0 +1,61 @@
+{
+  "name": "@gyaani/dsh-subagent-acp",
+  "description": "Out-of-process ACP subagent backend: drives a child agent in a spawned subprocess over the Agent Client Protocol",
+  "version": "0.1.0-rc.5",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
+    "directory": "packages/subagent/subagent-acp"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./invariant": {
+      "types": "./lib/types/invariant.d.ts",
+      "default": "./lib/invariant.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/invariant.js",
+    "lib/types/**/*.d.ts"
+  ],
+  "license": "MIT",
+  "peerDependencies": {
+    "@gyaani/dsh-agent": "workspace:^",
+    "@gyaani/dsh-invariants": "workspace:^",
+    "@gyaani/dsh-llm": "workspace:^",
+    "@gyaani/dsh-session": "workspace:^",
+    "@gyaani/dsh-subagent": "workspace:^",
+    "@gyaani/dsh-subprocess": "workspace:^",
+    "@gyaani/dsh-timeout": "workspace:^",
+    "@gyaani/cordis": "workspace:^"
+  },
+  "dependencies": {
+    "@agentclientprotocol/sdk": "0.25.1",
+    "@gyaani/schemastery": "workspace:^"
+  },
+  "devDependencies": {
+    "@gyaani/cordis-plugin-loader": "workspace:^",
+    "@gyaani/dsh-agent": "workspace:^",
+    "@gyaani/dsh-invariants": "workspace:^",
+    "@gyaani/dsh-llm": "workspace:^",
+    "@gyaani/dsh-loader-smoke": "workspace:^",
+    "@gyaani/dsh-session": "workspace:^",
+    "@gyaani/dsh-subagent": "workspace:^",
+    "@gyaani/dsh-subprocess": "workspace:^",
+    "@gyaani/dsh-subprocess-local": "workspace:^",
+    "@gyaani/dsh-timeout": "workspace:^",
+    "@gyaani/cordis": "workspace:^"
+  }
+}

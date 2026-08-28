@@ -1,0 +1,76 @@
+{
+  "name": "@gyaani/dsh-acp-demo",
+  "description": "ACP automation server app: agent spine + JSONL persistence + ACP transport, with a JSON-RPC stdio bin",
+  "version": "0.1.0-rc.5",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
+    "directory": "packages/examples/acp-demo"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "bin": {
+    "dsh-acp-demo": "lib/bin.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./invariant": {
+      "types": "./lib/types/invariant.d.ts",
+      "default": "./lib/invariant.js"
+    },
+    "./bin": {
+      "types": "./lib/types/bin.d.ts",
+      "default": "./lib/bin.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/invariant.js",
+    "lib/bin.js",
+    "lib/types/**/*.d.ts"
+  ],
+  "license": "MIT",
+  "peerDependencies": {
+    "@gyaani/cordis-plugin-include": "workspace:^",
+    "@gyaani/cordis-plugin-loader": "workspace:^",
+    "@gyaani/dsh-acp": "workspace:^",
+    "@gyaani/dsh-agent-spine-demo": "workspace:^",
+    "@gyaani/dsh-app-boot": "workspace:^",
+    "@gyaani/dsh-invariants": "workspace:^",
+    "@gyaani/dsh-session-checkpoint-policy": "workspace:^",
+    "@gyaani/dsh-session-persistence-jsonl": "workspace:^",
+    "@gyaani/dsh-session-query": "workspace:^",
+    "@gyaani/dsh-session-query-sqlite": "workspace:^",
+    "@gyaani/dsh-tools": "workspace:^",
+    "@gyaani/dsh-agent-instructions": "workspace:^",
+    "@gyaani/cordis": "workspace:^",
+    "@gyaani/schemastery": "workspace:^"
+  },
+  "devDependencies": {
+    "@gyaani/cordis-plugin-include": "workspace:^",
+    "@gyaani/cordis-plugin-loader": "workspace:^",
+    "@gyaani/dsh-acp": "workspace:^",
+    "@gyaani/dsh-agent": "workspace:^",
+    "@gyaani/dsh-agent-spine-demo": "workspace:^",
+    "@gyaani/dsh-app-boot": "workspace:^",
+    "@gyaani/dsh-invariants": "workspace:^",
+    "@gyaani/dsh-session-checkpoint-policy": "workspace:^",
+    "@gyaani/dsh-session-persistence-jsonl": "workspace:^",
+    "@gyaani/dsh-session-query": "workspace:^",
+    "@gyaani/dsh-session-query-sqlite": "workspace:^",
+    "@gyaani/dsh-system-prompt": "workspace:^",
+    "@gyaani/dsh-tools": "workspace:^",
+    "@gyaani/dsh-agent-instructions": "workspace:^",
+    "@gyaani/cordis": "workspace:^",
+    "@gyaani/schemastery": "workspace:^"
+  }
+}

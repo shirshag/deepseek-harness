@@ -1,0 +1,52 @@
+{
+  "name": "@gyaani/dsh-pwsh-sandbox",
+  "description": "Sandbox-consuming implementation of the Gyaani PowerShell executor seam (confines every command via ctx.sandbox, reports denial/enforcement result facts)",
+  "version": "0.1.0-rc.5",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
+    "directory": "packages/shell/pwsh-sandbox"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./invariant": {
+      "types": "./lib/types/invariant.d.ts",
+      "default": "./lib/invariant.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/invariant.js",
+    "lib/types/**/*.d.ts"
+  ],
+  "license": "MIT",
+  "peerDependencies": {
+    "@gyaani/dsh-shell": "workspace:^",
+    "@gyaani/dsh-invariants": "workspace:^",
+    "@gyaani/dsh-pwsh-local": "workspace:^",
+    "@gyaani/dsh-sandbox": "workspace:^",
+    "@gyaani/dsh-sandbox-policy": "workspace:^",
+    "@gyaani/cordis": "workspace:^"
+  },
+  "devDependencies": {
+    "@gyaani/dsh-shell": "workspace:^",
+    "@gyaani/dsh-invariants": "workspace:^",
+    "@gyaani/dsh-pwsh-local": "workspace:^",
+    "@gyaani/dsh-sandbox": "workspace:^",
+    "@gyaani/dsh-sandbox-local": "workspace:^",
+    "@gyaani/dsh-sandbox-policy": "workspace:^",
+    "@gyaani/dsh-subprocess-local": "workspace:^",
+    "@gyaani/cordis": "workspace:^"
+  }
+}

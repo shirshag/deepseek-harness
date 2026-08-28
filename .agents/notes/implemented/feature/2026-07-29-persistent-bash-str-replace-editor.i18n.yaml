@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-07-29-persistent-bash-str-replace-editor.md
+2026-07-29-persistent-bash-str-replace-editor.md: 352c267e8b7b65d356aef6a127b3dc2e6b3e3acf
+2026-07-29-persistent-bash-str-replace-editor.zh.md: babafac1227fed1e20f4e722de34a9e8e49ac2c4

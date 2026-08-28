@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-06-20-branded-ids.md
+2026-06-20-branded-ids.md: 67121d137c30e980c5ba28ac9786b0be227282b5
+2026-06-20-branded-ids.zh.md: 7d10879024f15b2bae8f13d4d87ca248ef864a0c

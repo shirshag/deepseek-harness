@@ -1,0 +1,63 @@
+{
+  "name": "@gyaani/dsh-session-log-export",
+  "description": "Web Session-log export command and shared download dialog",
+  "version": "0.1.0-rc.5",
+  "publishConfig": { "access": "public" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
+    "directory": "packages/session-query/session-log-export"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": { "types": "./lib/types/index.d.ts", "default": "./lib/index.js" },
+    "./invariant": { "types": "./lib/types/invariant.d.ts", "default": "./lib/invariant.js" },
+    "./client": { "types": "./lib/types/client/index.d.ts", "default": "./lib/client.js" },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "files": ["lib/index.js", "lib/invariant.js", "lib/client.js", "lib/types/**/*.d.ts"],
+  "scripts": { "bundle": "tsdown", "watch": "tsdown --watch" },
+  "license": "MIT",
+  "peerDependencies": {
+    "@gyaani/cordis": "workspace:^",
+    "@gyaani/dsh-client-locale": "workspace:^",
+    "@gyaani/dsh-client-runtime": "workspace:^",
+    "@gyaani/dsh-client-ui-commands": "workspace:^",
+    "@gyaani/dsh-client-ui-conversation": "workspace:^",
+    "@gyaani/dsh-client-ui-primitives": "workspace:^",
+    "@gyaani/dsh-client-ui-slots": "workspace:^",
+    "@gyaani/dsh-commands": "workspace:^",
+    "@gyaani/dsh-invariants": "workspace:^",
+    "react": "^18.2.0"
+  },
+  "devDependencies": {
+    "@gyaani/cordis": "workspace:^",
+    "@gyaani/cordis-plugin-loader": "workspace:^",
+    "@gyaani/dsh-agent": "workspace:^",
+    "@gyaani/dsh-client-locale": "workspace:^",
+    "@gyaani/dsh-client-runtime": "workspace:^",
+    "@gyaani/dsh-client-ui-commands": "workspace:^",
+    "@gyaani/dsh-client-ui-conversation": "workspace:^",
+    "@gyaani/dsh-client-ui-primitives": "workspace:^",
+    "@gyaani/dsh-client-ui-slots": "workspace:^",
+    "@gyaani/dsh-commands": "workspace:^",
+    "@gyaani/dsh-invariants": "workspace:^",
+    "@gyaani/dsh-session": "workspace:^",
+    "@types/react": "~18.3.1",
+    "react": "^18.2.0"
+  },
+  "dsh": {
+    "client": {
+      "inject": [
+        "@gyaani/dsh-client-locale",
+        "@gyaani/dsh-client-runtime",
+        "@gyaani/dsh-client-ui-commands",
+        "@gyaani/dsh-client-ui-conversation"
+      ],
+      "platform": "web"
+    }
+  }
+}

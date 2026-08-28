@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-08-15-office-skills-and-document-upload.md
+2026-08-15-office-skills-and-document-upload.md: eb67dbbd53141c1e64f6858e048c39c3c929639f
+2026-08-15-office-skills-and-document-upload.zh.md: 93d6cb6b09aac4d02b0215cf1a493a64416bad0d

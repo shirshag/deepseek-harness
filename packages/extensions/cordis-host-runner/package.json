@@ -1,0 +1,78 @@
+{
+  "name": "@gyaani/dsh-cordis-host-runner",
+  "description": "Dynamic package definition registry, host-half sandbox lifecycle, and invoke handler table for model-mounted dual-half packages",
+  "version": "0.1.0-rc.5",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
+    "directory": "packages/extensions/cordis-host-runner"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./invariant": {
+      "types": "./lib/types/invariant.d.ts",
+      "default": "./lib/invariant.js"
+    },
+    "./types": {
+      "types": "./lib/types/types.d.ts",
+      "default": "./lib/types/types.js"
+    },
+    "./typert": {
+      "types": "./lib/typert.host.d.ts",
+      "default": "./lib/typert.host.js"
+    },
+    "./remote": {
+      "types": "./lib/typert.remote-client.d.ts",
+      "default": "./lib/typert.remote-client.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/invariant.js",
+    "lib/types/**/*.js",
+    "lib/types/**/*.d.ts",
+    "lib/typert.host.js",
+    "lib/typert.host.d.ts",
+    "lib/typert.remote-client.js",
+    "lib/typert.remote-client.d.ts"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@gyaani/schemastery": "workspace:^",
+    "zod": "^4.4.3"
+  },
+  "peerDependencies": {
+    "@gyaani/cordis": "workspace:^",
+    "@gyaani/dsh-agent": "workspace:^",
+    "@gyaani/dsh-brand": "workspace:^",
+    "@gyaani/dsh-invariants": "workspace:^",
+    "@gyaani/dsh-llm": "workspace:^",
+    "@gyaani/dsh-scope": "workspace:^",
+    "@gyaani/dsh-session": "workspace:^",
+    "@gyaani/dsh-tools": "workspace:^",
+    "@gyaani/dsh-typert-protocol": "workspace:^"
+  },
+  "devDependencies": {
+    "@gyaani/cordis": "workspace:^",
+    "@gyaani/cordis-plugin-timer": "workspace:^",
+    "@gyaani/dsh-agent": "workspace:^",
+    "@gyaani/dsh-brand": "workspace:^",
+    "@gyaani/dsh-invariants": "workspace:^",
+    "@gyaani/dsh-llm": "workspace:^",
+    "@gyaani/dsh-scope": "workspace:^",
+    "@gyaani/dsh-session": "workspace:^",
+    "@gyaani/dsh-tools": "workspace:^",
+    "@gyaani/dsh-typert-protocol": "workspace:^"
+  }
+}

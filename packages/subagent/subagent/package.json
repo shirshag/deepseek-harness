@@ -1,0 +1,106 @@
+{
+  "name": "@gyaani/dsh-subagent",
+  "description": "Abstract subagent seam (ctx.subagents): named-provider registry for delegating to child agents",
+  "version": "0.1.0-rc.5",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
+    "directory": "packages/subagent/subagent"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./invariant": {
+      "types": "./lib/types/invariant.d.ts",
+      "default": "./lib/invariant.js"
+    },
+    "./client": {
+      "types": "./lib/types/client.d.ts",
+      "default": "./lib/types/client.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/invariant.js",
+    "lib/types/**/*.js",
+    "lib/types/**/*.d.ts"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "zod": "^4.4.3"
+  },
+  "peerDependencies": {
+    "@gyaani/dsh-agent": "workspace:^",
+    "@gyaani/dsh-agent-presets": "workspace:^",
+    "@gyaani/dsh-brand": "workspace:^",
+    "@gyaani/dsh-invariants": "workspace:^",
+    "@gyaani/dsh-llm": "workspace:^",
+    "@gyaani/dsh-sandbox": "workspace:^",
+    "@gyaani/dsh-sandbox-policy": "workspace:^",
+    "@gyaani/dsh-scope": "workspace:^",
+    "@gyaani/dsh-session": "workspace:^",
+    "@gyaani/dsh-session-persistence": "workspace:^",
+    "@gyaani/dsh-session-projection": "workspace:^",
+    "@gyaani/dsh-session-projection-cache": "workspace:^",
+    "@gyaani/dsh-jobs": "workspace:^",
+    "@gyaani/dsh-tools": "workspace:^",
+    "@gyaani/dsh-user-approval": "workspace:^",
+    "@gyaani/cordis": "workspace:^"
+  },
+  "peerDependenciesMeta": {
+    "@gyaani/dsh-agent-presets": {
+      "optional": true
+    },
+    "@gyaani/dsh-sandbox": {
+      "optional": true
+    },
+    "@gyaani/dsh-sandbox-policy": {
+      "optional": true
+    },
+    "@gyaani/dsh-session-persistence": {
+      "optional": true
+    },
+    "@gyaani/dsh-session-projection": {
+      "optional": true
+    },
+    "@gyaani/dsh-session-projection-cache": {
+      "optional": true
+    },
+    "@gyaani/dsh-jobs": {
+      "optional": true
+    },
+    "@gyaani/dsh-user-approval": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@gyaani/dsh-agent": "workspace:^",
+    "@gyaani/dsh-agent-presets": "workspace:^",
+    "@gyaani/dsh-brand": "workspace:^",
+    "@gyaani/dsh-invariants": "workspace:^",
+    "@gyaani/dsh-llm": "workspace:^",
+    "@gyaani/dsh-sandbox": "workspace:^",
+    "@gyaani/dsh-sandbox-policy": "workspace:^",
+    "@gyaani/dsh-scope": "workspace:^",
+    "@gyaani/dsh-session": "workspace:^",
+    "@gyaani/dsh-session-persistence": "workspace:^",
+    "@gyaani/dsh-session-projection": "workspace:^",
+    "@gyaani/dsh-session-projection-cache": "workspace:^",
+    "@gyaani/dsh-storage": "workspace:^",
+    "@gyaani/dsh-storage-domain": "workspace:^",
+    "@gyaani/dsh-jobs": "workspace:^",
+    "@gyaani/dsh-tools": "workspace:^",
+    "@gyaani/dsh-user-approval": "workspace:^",
+    "@gyaani/cordis": "workspace:^"
+  }
+}

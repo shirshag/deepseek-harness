@@ -1,0 +1,205 @@
+/* Primary-nav column: fixed dark fill (navy-850) painted by both the layout
+   column and this root; 1px right border comes from the layout column.
+   Collapse is a slide + crossfade: the content holds its frozen expanded
+   layout (inline width set by the component) and fades in place (.fading)
+   while the sliding column (AppFrame grid tracks) clips it; the rail layout
+   (.collapsed) only applies after the fade settles, so nothing reflows
+   mid-slide. */
+
+.root {
+  --dsh-nav-inline-padding: 12px;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 12px var(--dsh-nav-inline-padding);
+  box-sizing: border-box;
+  background: var(--dsw-specific-nav-fill);
+  color: var(--dsw-specific-nav-label-primary);
+  font-size: 14px;
+}
+
+/* Rail geometry: 36x36 controls centered in the 56px rail. */
+.root.collapsed {
+  padding: 12px 10px;
+}
+
+/* Collapse phase 1: the whole frozen-width content fades out in place over
+   150ms; at settle the children unmount and the rail renders. */
+.fading > * {
+  opacity: 0;
+  transition: opacity 150ms var(--ds-ease-in-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fading > * {
+    transition: none;
+  }
+}
+
+/* Brand header: mark + wordmark on one 40px row. */
+.header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 4px 0;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.brandMark {
+  flex: none;
+  color: var(--dsw-specific-nav-label-primary);
+}
+
+.wordmark {
+  color: var(--dsw-specific-nav-label-primary);
+}
+
+/* Profile card: avatar tile + role/product copy, separated from the header
+   and the menu by hairline rules. */
+.profile {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 4px;
+  border-top: 1px solid var(--dsw-specific-nav-border);
+  border-bottom: 1px solid var(--dsw-specific-nav-border);
+  overflow: hidden;
+}
+
+.root.collapsed .profile {
+  justify-content: center;
+  padding: 12px 0;
+}
+
+.profileAvatar {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  box-sizing: border-box;
+  background: var(--dsw-specific-nav-item-active);
+  color: var(--dsw-specific-nav-accent);
+}
+
+.profileText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.profileRole {
+  color: var(--dsw-specific-nav-label-primary);
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.profileProduct {
+  color: var(--dsw-specific-nav-label-tertiary);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+/* Menu: fills the column between the profile card and the foot. */
+.items {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 0;
+  overflow: hidden auto;
+}
+
+.item {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 38px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dsw-specific-nav-label-primary);
+  font-size: 14px;
+  line-height: 20px;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.root.collapsed .item {
+  width: 36px;
+  padding: 0;
+  justify-content: center;
+}
+
+.item:hover {
+  background: var(--dsw-specific-nav-hover);
+}
+
+.item.itemActive,
+.item.itemActive:hover {
+  background: var(--dsw-specific-nav-item-active);
+  color: var(--dsw-specific-nav-accent);
+}
+
+.itemLabel {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* Foot: bottom-pinned collapse control; the rail keeps the expand chevron. */
+.foot {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  border-top: 1px solid var(--dsw-specific-nav-border);
+  padding-top: 8px;
+}
+
+.collapse {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dsw-specific-nav-label-secondary);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.root.collapsed .collapse {
+  width: 36px;
+  padding: 0;
+}
+
+.collapse:hover {
+  background: var(--dsw-specific-nav-hover);
+  color: var(--dsw-specific-nav-label-primary);
+}
+
+.collapseLabel {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}

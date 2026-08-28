@@ -1,0 +1,67 @@
+{
+  "name": "@gyaani/dsh-client-connection",
+  "description": "Wire consumer layer: HTTP-up/WebSocket-down client, ConnectionController dual streams with reconnect, and fixture api",
+  "version": "0.1.0-rc.5",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
+    "directory": "packages/client/connection"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./invariant": {
+      "types": "./lib/types/invariant.d.ts",
+      "default": "./lib/invariant.js"
+    },
+    "./client": {
+      "types": "./lib/types/client/index.d.ts",
+      "default": "./lib/client.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "client": {
+      "inject": [],
+      "platform": "web",
+      "immediately": true
+    }
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@gyaani/dsh-attachment": "workspace:^",
+    "@gyaani/dsh-host-apiproxy": "workspace:^",
+    "@gyaani/dsh-commands": "workspace:^",
+    "@gyaani/dsh-llm": "workspace:^",
+    "@gyaani/dsh-session": "workspace:^",
+    "@gyaani/dsh-tools": "workspace:^",
+    "@gyaani/schemastery": "workspace:^",
+    "ws": "^8.21.0"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/invariant.js",
+    "lib/client.js",
+    "lib/types/**/*.d.ts"
+  ],
+  "peerDependencies": {
+    "@gyaani/dsh-host-webserver": "workspace:^",
+    "@gyaani/dsh-invariants": "workspace:^",
+    "@gyaani/cordis": "workspace:^"
+  },
+  "devDependencies": {
+    "@gyaani/dsh-host-webserver": "workspace:^",
+    "@gyaani/dsh-invariants": "workspace:^",
+    "@types/ws": "^8.18.1",
+    "@gyaani/cordis": "workspace:^"
+  }
+}

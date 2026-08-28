@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-07-21-cross-session-references.md
+2026-07-21-cross-session-references.md: 549086a5a8d6f61dbce151a72ccb3dbfc6d46461
+2026-07-21-cross-session-references.zh.md: 0135d7259559fd122d337b1b30f642166d9e5036

@@ -1,0 +1,4 @@
+interface:
+  display_name: "DSH Pre-Push Checks"
+  short_description: "Run the relevant Gyaani checks before push"
+  default_prompt: "Use $dsh-pre-push-checks before pushing this Gyaani branch."

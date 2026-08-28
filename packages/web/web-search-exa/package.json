@@ -1,0 +1,49 @@
+{
+  "name": "@gyaani/dsh-web-search-exa",
+  "description": "Exa-backed search provider for the Gyaani web capability seam (ctx.web)",
+  "version": "0.1.0-rc.5",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
+    "directory": "packages/web/web-search-exa"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./invariant": {
+      "types": "./lib/types/invariant.d.ts",
+      "default": "./lib/invariant.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/invariant.js",
+    "lib/types/**/*.d.ts"
+  ],
+  "license": "MIT",
+  "peerDependencies": {
+    "@gyaani/dsh-launch-environment": "workspace:^",
+    "@gyaani/dsh-invariants": "workspace:^",
+    "@gyaani/dsh-web": "workspace:^",
+    "@gyaani/cordis": "workspace:^"
+  },
+  "dependencies": {
+    "@gyaani/schemastery": "workspace:^"
+  },
+  "devDependencies": {
+    "@gyaani/dsh-launch-environment": "workspace:^",
+    "@gyaani/dsh-invariants": "workspace:^",
+    "@gyaani/dsh-web": "workspace:^",
+    "@gyaani/cordis": "workspace:^"
+  }
+}

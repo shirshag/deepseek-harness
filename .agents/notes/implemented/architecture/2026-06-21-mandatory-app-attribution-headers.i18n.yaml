@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-06-21-mandatory-app-attribution-headers.md
+2026-06-21-mandatory-app-attribution-headers.md: 3adee4ac9d24939c53aec1df0ac2786a703d578a
+2026-06-21-mandatory-app-attribution-headers.zh.md: 0bfa41d0824d5bb5ee7379ce98dd793152bf4ef2

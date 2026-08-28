@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/cookbook/extension-cookbook.md
+extension-cookbook.md: c59f74336e2c614cf01d82c21789f083d650c9e5
+extension-cookbook.zh.md: ee1b3a59ce97978f95e4a1fc362cfa6f73af8c47

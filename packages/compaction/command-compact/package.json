@@ -1,0 +1,51 @@
+{
+  "name": "@gyaani/dsh-command-compact",
+  "description": "Human-facing slash command for explicit session compaction",
+  "version": "0.1.0-rc.5",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
+    "directory": "packages/compaction/command-compact"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./invariant": {
+      "types": "./lib/types/invariant.d.ts",
+      "default": "./lib/invariant.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/invariant.js",
+    "lib/types/**/*.d.ts"
+  ],
+  "license": "MIT",
+  "peerDependencies": {
+    "@gyaani/dsh-commands": "workspace:^",
+    "@gyaani/dsh-compaction": "workspace:^",
+    "@gyaani/dsh-invariants": "workspace:^",
+    "@gyaani/cordis": "workspace:^"
+  },
+  "devDependencies": {
+    "@gyaani/cordis-plugin-include": "workspace:^",
+    "@gyaani/cordis-plugin-loader": "workspace:^",
+    "@gyaani/dsh-agent": "workspace:^",
+    "@gyaani/dsh-commands": "workspace:^",
+    "@gyaani/dsh-compaction": "workspace:^",
+    "@gyaani/dsh-invariants": "workspace:^",
+    "@gyaani/dsh-llm": "workspace:^",
+    "@gyaani/dsh-session": "workspace:^",
+    "@gyaani/cordis": "workspace:^"
+  }
+}

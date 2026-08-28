@@ -1,0 +1,128 @@
+{
+  "name": "@gyaani/dsh-base",
+  "description": "The shared dsh core as a profile bundle: every profile's first patch layer, inserting the base plugin rows over the empty profile root",
+  "version": "0.1.0-rc.5",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
+    "directory": "packages/bundle/base"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./invariant": {
+      "types": "./lib/types/invariant.d.ts",
+      "default": "./lib/invariant.js"
+    },
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/invariant.js",
+    "cordis.patch.yml",
+    "lib/types/**/*.d.ts"
+  ],
+  "license": "MIT",
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "dependencies": {
+    "@gyaani/cordis-plugin-hmr": "workspace:^",
+    "@gyaani/cordis-plugin-timer": "workspace:^",
+    "@gyaani/dsh-agent": "workspace:^",
+    "@gyaani/dsh-agent-default-model": "workspace:^",
+    "@gyaani/dsh-agent-loop": "workspace:^",
+    "@gyaani/dsh-attachment-local": "workspace:^",
+    "@gyaani/dsh-shell-env": "workspace:^",
+    "@gyaani/dsh-bash-sandbox": "workspace:^",
+    "@gyaani/dsh-command-compact": "workspace:^",
+    "@gyaani/dsh-command-feedback": "workspace:^",
+    "@gyaani/dsh-command-goal": "workspace:^",
+    "@gyaani/dsh-commands": "workspace:^",
+    "@gyaani/dsh-compaction-basic": "workspace:^",
+    "@gyaani/dsh-compaction-tool-result-pruner": "workspace:^",
+    "@gyaani/dsh-credentials-local": "workspace:^",
+    "@gyaani/dsh-fs-local": "workspace:^",
+    "@gyaani/dsh-fs-observation-policy": "workspace:^",
+    "@gyaani/dsh-fs-sandbox": "workspace:^",
+    "@gyaani/dsh-goal": "workspace:^",
+    "@gyaani/dsh-goal-round-driver": "workspace:^",
+    "@gyaani/dsh-api-gateway": "workspace:^",
+    "@gyaani/dsh-llm": "workspace:^",
+    "@gyaani/dsh-llm-deepseek": "workspace:^",
+    "@gyaani/dsh-llm-pi-ai": "workspace:^",
+    "@gyaani/dsh-llm-retry": "workspace:^",
+    "@gyaani/dsh-permission-presets": "workspace:^",
+    "@gyaani/dsh-plan-mode": "workspace:^",
+    "@gyaani/dsh-pwsh-sandbox": "workspace:^",
+    "@gyaani/dsh-repeat-tool-reminder": "workspace:^",
+    "@gyaani/dsh-sandbox-local": "workspace:^",
+    "@gyaani/dsh-sandbox-policy": "workspace:^",
+    "@gyaani/dsh-session": "workspace:^",
+    "@gyaani/dsh-session-checkpoint-policy": "workspace:^",
+    "@gyaani/dsh-session-persistence-jsonl": "workspace:^",
+    "@gyaani/dsh-session-projection": "workspace:^",
+    "@gyaani/dsh-session-query-sqlite": "workspace:^",
+    "@gyaani/dsh-session-telemetry-otel": "workspace:^",
+    "@gyaani/dsh-session-title": "workspace:^",
+    "@gyaani/dsh-session-title-first-prompt-llm": "workspace:^",
+    "@gyaani/dsh-settings-file": "workspace:^",
+    "@gyaani/dsh-skill": "workspace:^",
+    "@gyaani/dsh-skill-badge": "workspace:^",
+    "@gyaani/dsh-skill-filesystem": "workspace:^",
+    "@gyaani/dsh-spill-local": "workspace:^",
+    "@gyaani/dsh-spill-policy": "workspace:^",
+    "@gyaani/dsh-subagent": "workspace:^",
+    "@gyaani/dsh-subagent-fork-in-process": "workspace:^",
+    "@gyaani/dsh-subagent-spawn-in-process": "workspace:^",
+    "@gyaani/dsh-subprocess-local": "workspace:^",
+    "@gyaani/dsh-system-prompt": "workspace:^",
+    "@gyaani/dsh-jobs-local": "workspace:^",
+    "@gyaani/dsh-tool-call-timeout-policy": "workspace:^",
+    "@gyaani/dsh-token-meter": "workspace:^",
+    "@gyaani/dsh-tool-bash": "workspace:^",
+    "@gyaani/dsh-tool-fs": "workspace:^",
+    "@gyaani/dsh-tool-fs-search": "workspace:^",
+    "@gyaani/dsh-tool-goal": "workspace:^",
+    "@gyaani/dsh-tool-pwsh": "workspace:^",
+    "@gyaani/dsh-tool-ralph": "workspace:^",
+    "@gyaani/dsh-tool-skill": "workspace:^",
+    "@gyaani/dsh-tool-str-replace-editor": "workspace:^",
+    "@gyaani/dsh-tool-subagent": "workspace:^",
+    "@gyaani/dsh-tool-subagent-control": "workspace:^",
+    "@gyaani/dsh-tool-subagent-report": "workspace:^",
+    "@gyaani/dsh-tool-jobs": "workspace:^",
+    "@gyaani/dsh-tool-todo": "workspace:^",
+    "@gyaani/dsh-tool-web": "workspace:^",
+    "@gyaani/dsh-tool-workflow": "workspace:^",
+    "@gyaani/dsh-tools": "workspace:^",
+    "@gyaani/dsh-typert-loader": "workspace:^",
+    "@gyaani/dsh-typert-registry": "workspace:^",
+    "@gyaani/dsh-user-approval": "workspace:^",
+    "@gyaani/dsh-user-questions": "workspace:^",
+    "@gyaani/dsh-web": "workspace:^",
+    "@gyaani/dsh-web-search-tavily": "workspace:^",
+    "@gyaani/dsh-workflow-worker-thread": "workspace:^",
+    "@gyaani/dsh-agent-instructions": "workspace:^"
+  },
+  "peerDependencies": {
+    "@gyaani/dsh-invariants": "workspace:^",
+    "@gyaani/cordis": "workspace:^"
+  },
+  "devDependencies": {
+    "@gyaani/dsh-invariants": "workspace:^",
+    "@gyaani/cordis": "workspace:^"
+  }
+}

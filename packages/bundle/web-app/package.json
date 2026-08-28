@@ -1,0 +1,123 @@
+{
+  "name": "@gyaani/dsh-web-app",
+  "description": "The dsh browser-surface bundle: the web patch layer over dsh-base plus the runtime glue plugin (frontend dist serving, web-surface prompt, bash runtime variables, URL line)",
+  "version": "0.1.0-rc.5",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
+    "directory": "packages/bundle/web-app"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./startup": {
+      "types": "./lib/types/startup.d.ts",
+      "default": "./lib/startup.js"
+    },
+    "./invariant": {
+      "types": "./lib/types/invariant.d.ts",
+      "default": "./lib/invariant.js"
+    },
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/invariant.js",
+    "lib/startup.js",
+    "cordis.patch.yml",
+    "lib/types/**/*.d.ts"
+  ],
+  "license": "MIT",
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "dependencies": {
+    "@gyaani/dsh-agent-presets": "workspace:^",
+    "@gyaani/dsh-api-remotes": "workspace:^",
+    "@gyaani/dsh-app-boot": "workspace:^",
+    "@gyaani/dsh-client-connection": "workspace:^",
+    "@gyaani/dsh-client-hmr": "workspace:^",
+    "@gyaani/dsh-client-locale": "workspace:^",
+    "@gyaani/dsh-client-modules": "workspace:^",
+    "@gyaani/dsh-client-runtime": "workspace:^",
+    "@gyaani/dsh-client-ui-agent-preset": "workspace:^",
+    "@gyaani/dsh-client-ui-commands": "workspace:^",
+    "@gyaani/dsh-client-ui-conversation": "workspace:^",
+    "@gyaani/dsh-client-ui-cordis": "workspace:^",
+    "@gyaani/dsh-client-ui-deliverables": "workspace:^",
+    "@gyaani/dsh-client-ui-directory-picker-browse": "workspace:^",
+    "@gyaani/dsh-client-ui-directory-picker-native": "workspace:^",
+    "@gyaani/dsh-client-ui-message-feedback": "workspace:^",
+    "@gyaani/dsh-client-ui-goal": "workspace:^",
+    "@gyaani/dsh-client-ui-layout": "workspace:^",
+    "@gyaani/dsh-client-ui-nav": "workspace:^",
+    "@gyaani/dsh-client-ui-model-selection": "workspace:^",
+    "@gyaani/dsh-client-ui-settings-models": "workspace:^",
+    "@gyaani/dsh-mcp-client": "workspace:^",
+    "@gyaani/dsh-client-ui-settings-plugin-inventory": "workspace:^",
+    "@gyaani/dsh-client-ui-permission-presets": "workspace:^",
+    "@gyaani/dsh-client-ui-plan": "workspace:^",
+    "@gyaani/dsh-client-ui-settings-plugins": "workspace:^",
+    "@gyaani/dsh-client-ui-user-questions": "workspace:^",
+    "@gyaani/dsh-client-ui-settings": "workspace:^",
+    "@gyaani/dsh-client-ui-settings-general": "workspace:^",
+    "@gyaani/dsh-client-ui-sidebar": "workspace:^",
+    "@gyaani/dsh-client-ui-skill": "workspace:^",
+    "@gyaani/dsh-client-ui-input-trigger": "workspace:^",
+    "@gyaani/dsh-client-ui-subagent": "workspace:^",
+    "@gyaani/dsh-client-ui-jobs": "workspace:^",
+    "@gyaani/dsh-client-ui-theme": "workspace:^",
+    "@gyaani/dsh-client-ui-tool": "workspace:^",
+    "@gyaani/dsh-client-ui-workflow-run": "workspace:^",
+    "@gyaani/dsh-client-ui-trajectory": "workspace:^",
+    "@gyaani/dsh-client-ui-workspace": "workspace:^",
+    "@gyaani/dsh-cmdline": "workspace:^",
+    "@gyaani/dsh-code-runtime-worker-thread": "workspace:^",
+    "@gyaani/dsh-cordis-client-runner": "workspace:^",
+    "@gyaani/dsh-cordis-host-runner": "workspace:^",
+    "@gyaani/dsh-web-frontend": "workspace:^",
+    "@gyaani/dsh-host-frontend-static": "workspace:^",
+    "@gyaani/dsh-host-apiproxy": "workspace:^",
+    "@gyaani/dsh-host-directory-picker-auto": "workspace:^",
+    "@gyaani/dsh-host-directory-picker-browse": "workspace:^",
+    "@gyaani/dsh-host-directory-picker-native": "workspace:^",
+    "@gyaani/dsh-host-plugin-inventory": "workspace:^",
+    "@gyaani/dsh-host-webserver": "workspace:^",
+    "@gyaani/dsh-message-feedback": "workspace:^",
+    "@gyaani/dsh-session-projection-cache": "workspace:^",
+    "@gyaani/dsh-session-log-export": "workspace:^",
+    "@gyaani/dsh-session-stats": "workspace:^",
+    "@gyaani/dsh-storage": "workspace:^",
+    "@gyaani/dsh-storage-domain": "workspace:^",
+    "@gyaani/dsh-storage-json": "workspace:^",
+    "@gyaani/dsh-workspace": "workspace:^",
+    "@gyaani/schemastery": "workspace:^",
+    "commander": "^15.0.0"
+  },
+  "peerDependencies": {
+    "@gyaani/cordis-plugin-loader": "workspace:^",
+    "@gyaani/dsh-shell-env": "workspace:^",
+    "@gyaani/dsh-invariants": "workspace:^",
+    "@gyaani/dsh-system-prompt": "workspace:^",
+    "@gyaani/cordis": "workspace:^"
+  },
+  "devDependencies": {
+    "@gyaani/cordis-plugin-loader": "workspace:^",
+    "@gyaani/dsh-shell-env": "workspace:^",
+    "@gyaani/dsh-invariants": "workspace:^",
+    "@gyaani/dsh-system-prompt": "workspace:^",
+    "@gyaani/cordis": "workspace:^"
+  }
+}

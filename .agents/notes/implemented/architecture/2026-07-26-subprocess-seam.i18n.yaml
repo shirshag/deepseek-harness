@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-07-26-subprocess-seam.md
+2026-07-26-subprocess-seam.md: 3e7e53a6d33ee02d86e7c3d27c11182db52213dc
+2026-07-26-subprocess-seam.zh.md: 19376c1cc27e6a7b5619af1fd677b9ce2f0d70aa

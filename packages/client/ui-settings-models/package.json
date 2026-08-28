@@ -1,0 +1,82 @@
+{
+  "name": "@gyaani/dsh-client-ui-settings-models",
+  "description": "Models settings and shared product-onboarding dialogs over existing settings and credential joins",
+  "version": "0.1.0-rc.5",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
+    "directory": "packages/client/ui-settings-models"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./invariant": {
+      "types": "./lib/types/invariant.d.ts",
+      "default": "./lib/invariant.js"
+    },
+    "./client": {
+      "types": "./lib/types/client/index.d.ts",
+      "default": "./lib/client.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "client": {
+      "inject": [
+        "@gyaani/dsh-client-runtime",
+        "@gyaani/dsh-client-ui-settings",
+        "@gyaani/dsh-client-locale",
+        "@gyaani/dsh-api-remotes"
+      ],
+      "platform": "web"
+    }
+  },
+  "scripts": {
+    "bundle": "tsdown",
+    "watch": "tsdown --watch"
+  },
+  "license": "MIT",
+  "peerDependencies": {
+    "@gyaani/cordis": "workspace:^",
+    "@gyaani/dsh-api-remotes": "workspace:^",
+    "@gyaani/dsh-client-connection": "workspace:^",
+    "@gyaani/dsh-client-runtime": "workspace:^",
+    "@gyaani/dsh-client-schema-form": "workspace:^",
+    "@gyaani/dsh-client-ui-primitives": "workspace:^",
+    "@gyaani/dsh-client-ui-slots": "workspace:^",
+    "@gyaani/dsh-client-web-react": "workspace:^",
+    "@gyaani/dsh-invariants": "workspace:^",
+    "react": "^18.2.0"
+  },
+  "devDependencies": {
+    "@gyaani/dsh-api-remotes": "workspace:^",
+    "@gyaani/dsh-client-connection": "workspace:^",
+    "@gyaani/dsh-client-locale": "workspace:^",
+    "@gyaani/dsh-client-runtime": "workspace:^",
+    "@gyaani/dsh-client-schema-form": "workspace:^",
+    "@gyaani/dsh-client-test-runtime": "workspace:^",
+    "@gyaani/dsh-client-ui-primitives": "workspace:^",
+    "@gyaani/dsh-client-ui-settings": "workspace:^",
+    "@gyaani/dsh-client-ui-slots": "workspace:^",
+    "@gyaani/dsh-client-web-react": "workspace:^",
+    "@gyaani/dsh-invariants": "workspace:^",
+    "@types/react": "~18.3.1",
+    "@gyaani/cordis": "workspace:^",
+    "react": "^18.2.0"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/invariant.js",
+    "lib/client.js",
+    "lib/types/**/*.d.ts"
+  ]
+}

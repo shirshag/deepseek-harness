@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-07-12-scoped-layers-store.md
+2026-07-12-scoped-layers-store.md: c5ae6f4679f2f928fa14482f7815e3d366d96b62
+2026-07-12-scoped-layers-store.zh.md: 7fdb775b9c6442d714d7a63191d64e8db5b51795

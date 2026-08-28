@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/proposed/architecture/2026-08-08-cordis-web-dynamic-packages.md
+2026-08-08-cordis-web-dynamic-packages.md: 6fb4b3618f82da1f6ff89aff390a7ef3bf94bf67
+2026-08-08-cordis-web-dynamic-packages.zh.md: aecb920e91afcc47d5736bd70b738568437edd92

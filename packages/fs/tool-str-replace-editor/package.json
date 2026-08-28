@@ -1,0 +1,59 @@
+{
+  "name": "@gyaani/dsh-tool-str-replace-editor",
+  "description": "Model-facing view, create, literal replace, and line insert tool over the Harness filesystem service",
+  "version": "0.1.0-rc.5",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
+    "directory": "packages/fs/tool-str-replace-editor"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./invariant": {
+      "types": "./lib/types/invariant.d.ts",
+      "default": "./lib/invariant.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/invariant.js",
+    "lib/types/**/*.d.ts"
+  ],
+  "license": "MIT",
+  "peerDependencies": {
+    "@gyaani/dsh-fs": "workspace:^",
+    "@gyaani/dsh-invariants": "workspace:^",
+    "@gyaani/dsh-sandbox": "workspace:^",
+    "@gyaani/dsh-sandbox-policy": "workspace:^",
+    "@gyaani/dsh-tools": "workspace:^",
+    "@gyaani/cordis": "workspace:^"
+  },
+  "dependencies": {
+    "@gyaani/schemastery": "workspace:^"
+  },
+  "devDependencies": {
+    "@gyaani/dsh-agent": "workspace:^",
+    "@gyaani/dsh-fs": "workspace:^",
+    "@gyaani/dsh-fs-local": "workspace:^",
+    "@gyaani/dsh-fs-observation-policy": "workspace:^",
+    "@gyaani/dsh-fs-sandbox": "workspace:^",
+    "@gyaani/dsh-invariants": "workspace:^",
+    "@gyaani/dsh-llm": "workspace:^",
+    "@gyaani/dsh-sandbox": "workspace:^",
+    "@gyaani/dsh-sandbox-policy": "workspace:^",
+    "@gyaani/dsh-session": "workspace:^",
+    "@gyaani/dsh-system-prompt": "workspace:^",
+    "@gyaani/dsh-tools": "workspace:^",
+    "@gyaani/cordis": "workspace:^"
+  }
+}

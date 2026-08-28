@@ -1,0 +1,51 @@
+{
+  "name": "@gyaani/dsh-blob-store-azure",
+  "description": "Azure Blob Storage provider for the Gyaani cloud object-storage capability seam (ctx.blobStore) — SAS-authenticated REST list/read/write with prefix containment",
+  "version": "0.1.0-rc.5",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
+    "directory": "packages/cloud/blob-store-azure"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "./lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./invariant": {
+      "types": "./lib/types/invariant.d.ts",
+      "default": "./lib/invariant.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/invariant.js",
+    "lib/types/**/*.d.ts"
+  ],
+  "license": "MIT",
+  "peerDependencies": {
+    "@gyaani/dsh-blob-store": "workspace:^",
+    "@gyaani/dsh-credentials": "workspace:^",
+    "@gyaani/dsh-invariants": "workspace:^",
+    "@gyaani/dsh-launch-environment": "workspace:^",
+    "@gyaani/cordis": "workspace:^"
+  },
+  "dependencies": {
+    "@gyaani/schemastery": "workspace:^"
+  },
+  "devDependencies": {
+    "@gyaani/dsh-blob-store": "workspace:^",
+    "@gyaani/dsh-credentials": "workspace:^",
+    "@gyaani/dsh-invariants": "workspace:^",
+    "@gyaani/dsh-launch-environment": "workspace:^",
+    "@gyaani/cordis": "workspace:^"
+  }
+}

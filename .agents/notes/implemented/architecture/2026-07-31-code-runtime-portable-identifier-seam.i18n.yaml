@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-07-31-code-runtime-portable-identifier-seam.md
+2026-07-31-code-runtime-portable-identifier-seam.md: 6fb86324d1be1d8bf78e2fc035b3db82159db647
+2026-07-31-code-runtime-portable-identifier-seam.zh.md: 2adce6eb788f108697a81e322a5db8af2187f4cc

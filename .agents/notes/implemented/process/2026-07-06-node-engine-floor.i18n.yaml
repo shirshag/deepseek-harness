@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/process/2026-07-06-node-engine-floor.md
+2026-07-06-node-engine-floor.md: 09143dfe91845a10cdaee16dbc9494dc35356234
+2026-07-06-node-engine-floor.zh.md: fdc24b431a6d3e8136f8b0549d9a1de8e41939da

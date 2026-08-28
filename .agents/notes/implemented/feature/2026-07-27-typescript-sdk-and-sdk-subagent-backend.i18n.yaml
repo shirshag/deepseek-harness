@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-07-27-typescript-sdk-and-sdk-subagent-backend.md
+2026-07-27-typescript-sdk-and-sdk-subagent-backend.md: fe16cdbee2d75619e23c5fd6b106164d7b2c9480
+2026-07-27-typescript-sdk-and-sdk-subagent-backend.zh.md: 1b4b84abb19c2edefd912851093b455de8e82cf4

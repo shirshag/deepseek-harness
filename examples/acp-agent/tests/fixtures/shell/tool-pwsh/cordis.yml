@@ -1,0 +1,27 @@
+# Minimal tool-pwsh composition: real app boot path, real pwsh executor, real
+# foreground + background tool calls; driven by the package's loader.spec.ts.
+- id: system-prompt
+  name: '@gyaani/dsh-system-prompt'
+
+- id: tools
+  name: '@gyaani/dsh-tools'
+
+- id: subprocess
+  name: '@gyaani/dsh-subprocess-local'
+
+- id: bash
+  name: '@gyaani/dsh-pwsh-local'
+  config:
+    graceMs: 200
+
+- id: shell-env
+  name: '@gyaani/dsh-shell-env'
+
+- id: tasks
+  name: '@gyaani/dsh-jobs-local'
+
+- id: tool-jobs
+  name: '@gyaani/dsh-tool-jobs'
+
+- id: tool-pwsh
+  name: '@gyaani/dsh-tool-pwsh'
