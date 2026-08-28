@@ -38,6 +38,19 @@ async function bench(readAttachment?: SessionFace['readAttachment']) {
 }
 
 describe('ConversationController', () => {
+  it('appends a structured workspace reference without replacing the draft', async () => {
+    const b = await bench()
+    b.shell.setDraft('Please review ')
+    expect(b.root.input.appendReference('s1' as never, {
+      source: 'cloud-file', ref: '.dsh-cloud/summary.pdf', label: 'summary.pdf', clipboardText: '.dsh-cloud/summary.pdf',
+    })).toBe(true)
+    expect(b.shell.snapshot).toMatchObject({
+      draft: 'Please review \uFFFC ',
+      occurrences: [{ source: 'cloud-file', ref: '.dsh-cloud/summary.pdf', label: 'summary.pdf' }],
+    })
+    await b.runtime.dispose()
+  })
+
   it('routes operations through the public Session binding', async () => {
     const b = await bench()
     await b.scoped.send('hello')

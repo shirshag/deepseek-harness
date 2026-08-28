@@ -30,6 +30,7 @@ const PLUGINS: readonly (WebBootEntry & { bundlePath: string })[] = [
   { id: '@gyaani/dsh-client-ui-layout', bundlePath: 'packages/client/ui-layout/lib/client.js', url: '/plugins/ui-layout.js', rev: 'fx', inject: ['@gyaani/dsh-client-runtime'] },
   { id: '@gyaani/dsh-client-ui-sidebar', bundlePath: 'packages/client/ui-sidebar/lib/client.js', url: '/plugins/ui-sidebar.js', rev: 'fx', inject: ['@gyaani/dsh-client-ui-layout'] },
   { id: '@gyaani/dsh-client-ui-conversation', bundlePath: 'packages/client/ui-conversation/lib/client.js', url: '/plugins/ui-conversation.js', rev: 'fx', inject: ['@gyaani/dsh-client-ui-layout'] },
+  { id: '@gyaani/dsh-client-ui-input-trigger', bundlePath: 'packages/client/ui-input-trigger/lib/client.js', url: '/plugins/ui-input-trigger.js', rev: 'fx', inject: ['@gyaani/dsh-client-runtime', '@gyaani/dsh-client-locale'] },
   { id: '@gyaani/dsh-client-ui-tool', bundlePath: 'packages/client/ui-tool/lib/client.js', url: '/plugins/ui-tool.js', rev: 'fx', inject: ['@gyaani/dsh-client-runtime', '@gyaani/dsh-client-locale', '@gyaani/dsh-client-ui-conversation'] },
   { id: '@gyaani/dsh-client-ui-workflow-run', bundlePath: 'packages/client/ui-workflow-run/lib/client.js', url: '/plugins/ui-workflow-run.js', rev: 'fx', inject: ['@gyaani/dsh-client-locale', '@gyaani/dsh-client-runtime', '@gyaani/dsh-client-ui-conversation'] },
   {
@@ -40,6 +41,7 @@ const PLUGINS: readonly (WebBootEntry & { bundlePath: string })[] = [
     inject: [
       '@gyaani/dsh-client-runtime',
       '@gyaani/dsh-client-ui-conversation',
+      '@gyaani/dsh-client-ui-input-trigger',
       '@gyaani/dsh-client-ui-sidebar',
     ],
   },

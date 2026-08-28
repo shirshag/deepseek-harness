@@ -11,7 +11,7 @@ import type {
   TurnLocation, WorkspaceFileContents, WorkspaceId,
 } from '@gyaani/dsh-client-runtime/client'
 import type { MarkdownFileMentions } from '@gyaani/dsh-client-ui-primitives'
-import type { MessageId } from '@gyaani/dsh-client-connection/client'
+import type { CloudStagedFile, MessageId } from '@gyaani/dsh-client-connection/client'
 import type {} from '@gyaani/dsh-client-ui-layout/client'
 import type { ComposerBlock } from '../input/blocks.ts'
 import type {
@@ -742,6 +742,10 @@ export interface DetailsInjected {
   readFile: (path: string, signal?: AbortSignal) => Promise<WorkspaceFileContents>
   /** Open a previewed path with the host OS default application. */
   openFile: (path: string) => void
+  /** List cloud files durably staged in this session's workspace. */
+  listWorkspaceFiles: () => Promise<readonly CloudStagedFile[]>
+  /** Append a staged workspace file as a structured reference in the active draft. */
+  useWorkspaceFileInChat: (label: string, destination: string) => boolean
 }
 
 /** Full details-slot props: selection store, Tool output seat, injected close callback, and locale. */

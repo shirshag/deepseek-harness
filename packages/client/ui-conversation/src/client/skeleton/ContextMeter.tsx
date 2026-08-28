@@ -35,9 +35,11 @@ export interface ContextMeterProps {
   useProjection: UseProjection
   /** The owning bar's locale seat, passed down as a plain prop. */
   t: ComposerBarProps['t']
+  /** The composer uses a compact popover; the details panel uses an expanded read-only card. */
+  variant?: 'composer' | 'panel'
 }
 
-export function ContextMeter({ useProjection, t }: ContextMeterProps) {
+export function ContextMeter({ useProjection, t, variant = 'composer' }: ContextMeterProps) {
   const pressure = useProjection('contextPressure')
   const breakdown = useProjection('contextBreakdown')
   const [open, setOpen] = useState(false)
@@ -87,6 +89,39 @@ export function ContextMeter({ useProjection, t }: ContextMeterProps) {
     ? [{ key: 'total', color: undefined, width: percent }]
     : ROWS.map(row => ({ key: row.key, color: row.color, width: percent * breakdown[row.key] / breakdownTotal }))
   const segments = parts.filter(part => part.width > 0)
+
+  if (variant === 'panel') {
+    return (
+      <section className={`${css.root} ${css.panelVariant}`} aria-label={t('context.used')}>
+        <div className={css.panelHeader}>
+          <span className={css.panelReading}>{t('context.aria', { percent: reading })}</span>
+          <span className={css.figures}>{`~${formatTokens(context.usedTokens)} / ${formatTokens(context.contextWindow)}`}</span>
+        </div>
+        <div className={css.bar}>
+          {segments.map(segment => (
+            <div
+              key={segment.key}
+              className={segment.color === undefined ? css.segment : `${css.segment} ${segment.color}`}
+              style={{ width: `${segment.width}%` }}
+            />
+          ))}
+        </div>
+        {breakdown !== undefined && (
+          <dl className={css.rows}>
+            {ROWS.map(row => (
+              <div key={row.key} className={css.row}>
+                <dt>
+                  <span className={`${css.swatch} ${row.color}`} aria-hidden />
+                  {t(row.label)}
+                </dt>
+                <dd>{`~${formatTokens(breakdown[row.key])}`}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </section>
+    )
+  }
 
   return (
     <span ref={rootRef} className={css.root}>

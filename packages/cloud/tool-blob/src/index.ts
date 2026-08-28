@@ -13,12 +13,15 @@ import type {} from '@gyaani/dsh-blob-store'
 import { applyLsTool } from './ls.ts'
 import { applyPullTool } from './pull-tool.ts'
 import { applyPushTool } from './push-tool.ts'
+import { CloudWorkspaceService } from './workspace-service.ts'
 
 export { LS_MAX_RESULTS, applyLsTool, formatLsOutput, parseLsArgs, presentLsCall } from './ls.ts'
 export type { LsValue } from './ls.ts'
 export { applyPullTool, formatPullOutput, parsePullArgs, presentPullCall } from './pull-tool.ts'
 export { applyPushTool, formatPushOutput, parsePushArgs, presentPushCall } from './push-tool.ts'
 export type { PushValue } from './push-tool.ts'
+export { CloudWorkspaceService } from './workspace-service.ts'
+export type { CloudWorkspaceDownload, CloudWorkspaceOptions, CloudWorkspaceStagedFile } from './workspace-service.ts'
 export {
   MANIFEST_FILENAME,
   STAGING_DIRNAME,
@@ -26,6 +29,7 @@ export {
   normalizeLocalPath,
   readManifest,
   resolveStageRoot,
+  resolveStageRootForWorkspace,
   writeManifest,
 } from './stage.ts'
 export type { Manifest, ManifestEntry } from './stage.ts'
@@ -101,6 +105,13 @@ export function apply(ctx: Context, config: Config): void {
   const stagingDir = config.stagingDir !== undefined && config.stagingDir !== ''
     ? { stagingDir: config.stagingDir }
     : {}
+  const workspaceService = new CloudWorkspaceService(ctx.blobStore, {
+    ...stagingDir,
+    maxObjectBytes: resolved.pullMaxObjectBytes,
+    maxFiles: resolved.pullMaxFiles,
+    maxTotalBytes: resolved.pullMaxTotalBytes,
+  })
+  ctx.effect(() => ctx.reflect.provide('cloudWorkspace', workspaceService), 'tool-blob.cloudWorkspace')
   if (resolved.pull) {
     applyPullTool(ctx, {
       ...stagingDir,

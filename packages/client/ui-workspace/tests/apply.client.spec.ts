@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { Context } from '@gyaani/cordis'
 import { describe, expect, it, vi } from 'vitest'
 import { SlotRegistry } from '@gyaani/dsh-client-runtime/client'
@@ -32,15 +33,24 @@ async function bench() {
   const renameSession = vi.fn(async (title: string) => ({ ok: true, value: { title, seq: 1 } }))
   const binding = vi.fn(() => ({ session: { rename: renameSession } }))
   const fork = vi.fn(async () => 'forked' as never)
+  const appendReference = vi.fn(() => true)
+  const registerSource = vi.fn(() => () => {})
+  const cloud = {
+    list: vi.fn(async () => ({ result: { ok: true as const, value: { entries: [] } } })),
+    download: vi.fn(async () => ({ result: { ok: true as const, value: { files: [], totalBytes: 0 } } })),
+  }
   ctx.provide('workspaces', {
     create, startSession, rename, insertSessionBefore,
   } as never)
   ctx.provide('sessions', { open, clear, search, searchResultLimit: 20, binding, fork } as never)
+  ctx.provide('connection', { api: { cloud } } as never)
+  ctx.provide('conversation', { input: { appendReference } } as never)
+  ctx.provide('inputTriggers', { registerSource } as never)
   const locale = new LocaleRuntime(ctx)
   ctx.provide('locale', locale)
   return {
     ctx, slots: ctx.get('slots') as SlotRegistry, locale, create, startSession, rename,
-    insertSessionBefore, open, clear, search, renameSession, binding, fork,
+    insertSessionBefore, open, clear, search, renameSession, binding, fork, cloud, appendReference, registerSource,
   }
 }
 
@@ -54,7 +64,7 @@ function declare(slots: SlotRegistry, ...names: HoleName[]): () => void {
 
 describe('ui-workspace apply', () => {
   it('declares the services it drives', () => {
-    expect(inject).toEqual(['slots', 'sessions', 'workspaces', 'locale'])
+    expect(inject).toEqual(['slots', 'sessions', 'workspaces', 'locale', 'connection', 'conversation', 'inputTriggers'])
   })
 
   it('registers browser and pickers for declarations arriving before or after apply', async () => {
@@ -109,6 +119,12 @@ describe('ui-workspace apply', () => {
     expect(b.insertSessionBefore).toHaveBeenCalledWith('ws', 's1', 's2')
     await browser.createWorkspace({ path: '/tmp/browser-project' })
     expect(b.create).toHaveBeenCalledWith({ path: '/tmp/browser-project' })
+    expect(browser.cloud).toEqual({ cloud: b.cloud })
+    expect(browser.addCloudFileReference('session' as never, 'summary.pdf', '.dsh-cloud/summary.pdf')).toBe(true)
+    expect(b.appendReference).toHaveBeenCalledWith('session', {
+      source: 'cloud-file', ref: '.dsh-cloud/summary.pdf', label: 'summary.pdf', clipboardText: '.dsh-cloud/summary.pdf',
+    })
+    expect(b.registerSource).toHaveBeenCalledOnce()
 
     const picker = (b.slots.entries('conversation.hero.workspace')[0]!.inject as () => WorkspacePickerInjected)()
     await picker.createWorkspace({ path: '/tmp/project' })

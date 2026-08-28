@@ -17,9 +17,9 @@ const PERSIST_KEY = 'dsh.layout.panels'
 beforeEach(() => { localStorage.clear() })
 
 describe('createLayoutStore', () => {
-  it('initializes the nav open, the sidebar at its default width, details closed, wide viewport assumed', () => {
+  it('initializes the nav and details panels open at their default widths, wide viewport assumed', () => {
     const { store } = createLayoutStore().create()
-    expect(store.getSnapshot()).toEqual({ navOpen: true, sidebar: SIDEBAR_DEFAULT, details: 0, narrow: false, narrowExpanded: false })
+    expect(store.getSnapshot()).toEqual({ navOpen: true, sidebar: SIDEBAR_DEFAULT, details: DETAILS_DEFAULT, narrow: false, narrowExpanded: false })
   })
 
   it('toggleNav flips the nav open flag (toggle-only column: no width to remember)', () => {
@@ -63,7 +63,7 @@ describe('createLayoutStore', () => {
     actions.setSidebar(400)
     actions.setNarrow(true)
     actions.toggleSidebar()
-    expect(store.getSnapshot()).toEqual({ navOpen: true, sidebar: 400, details: 0, narrow: true, narrowExpanded: true })
+    expect(store.getSnapshot()).toEqual({ navOpen: true, sidebar: 400, details: DETAILS_DEFAULT, narrow: true, narrowExpanded: true })
     actions.toggleSidebar()
     expect(store.getSnapshot().narrowExpanded).toBe(false)
     expect(store.getSnapshot().sidebar).toBe(400)
@@ -104,7 +104,7 @@ describe('createLayoutStore', () => {
     expect(second.store.getSnapshot()).toEqual({
       navOpen: true,
       sidebar: SIDEBAR_DEFAULT,
-      details: 0,
+      details: DETAILS_DEFAULT,
       narrow: false,
       narrowExpanded: false,
     })

@@ -1,5 +1,6 @@
 /** Registers the conversation components, shared store, and service callbacks. */
 import type { Context } from '@gyaani/cordis'
+import type { IApiClient } from '@gyaani/dsh-client-connection/client'
 import { resolveSlotLabel, type BoundActions } from '@gyaani/dsh-client-ui-slots'
 import {
   resolveWorkspacePath, type ISessions, type SessionId,
@@ -44,6 +45,13 @@ declare module '@gyaani/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** The conversation skeleton, chat flow, commands, details, and docks copy. */
     conversation: ConversationKey
+  }
+}
+
+declare module '@gyaani/cordis' {
+  interface Context {
+    /** Shared browser API client supplied by the connection plugin. */
+    connection: { api: IApiClient }
   }
 }
 
@@ -466,6 +474,20 @@ export function apply(ctx: Context): void {
         void workspaces.openPath(resolveWorkspacePath(cwd, path)).catch(() => {
           // Same silent swallow as the chat-row opener; the native app owns
           // its own error dialog.
+        })
+      },
+      listWorkspaceFiles: async () => {
+        const response = await ctx.connection.api.cloud.staged({ sessionId })
+        if (!response.result.ok) throw new Error(response.result.error.message)
+        return response.result.value.files
+      },
+      useWorkspaceFileInChat: (label, destination) => {
+        const path = `.dsh-cloud/${destination}`
+        return ctx.conversation.input.appendReference(sessionId, {
+          source: 'cloud-file',
+          ref: path,
+          label,
+          clipboardText: path,
         })
       },
     }),

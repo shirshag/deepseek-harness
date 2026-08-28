@@ -477,6 +477,8 @@ describe('DetailsPanel Output section', () => {
         closeDetails={vi.fn()}
         readFile={vi.fn()}
         openFile={vi.fn()}
+        listWorkspaceFiles={async () => []}
+        useWorkspaceFileInChat={() => true}
         t={t}
       />,
     )
@@ -626,15 +628,15 @@ describe('DetailsPanel Output section', () => {
     expect(view.getByText('该调用不在当前窗口内')).toBeTruthy()
   })
 
-  it('no selection at all renders the guidance line and the default title', () => {
+  it('no selection at all renders the workspace overview', () => {
     const view = mount(snapshot(), null)
-    expect(view.getByText('详情')).toBeTruthy()
-    expect(view.getByText('点击消息流中的工具行查看详情')).toBeTruthy()
+    expect(view.getByText('Workspace')).toBeTruthy()
+    expect(view.getByText('Files in workspace')).toBeTruthy()
   })
 
-  it('a step selection without a callId renders the guidance line too', () => {
+  it('a step selection without a callId renders the workspace overview too', () => {
     const view = mount(snapshot(), { turnSeq: 3, stepSeq: 1 })
-    expect(view.getByText('点击消息流中的工具行查看详情')).toBeTruthy()
+    expect(view.getByText('Files in workspace')).toBeTruthy()
   })
 
   it('the close button reaches closeDetails', () => {
@@ -665,6 +667,8 @@ describe('DetailsPanel Output section', () => {
         closeDetails={closeDetails}
         readFile={vi.fn()}
         openFile={vi.fn()}
+        listWorkspaceFiles={async () => []}
+        useWorkspaceFileInChat={() => true}
         t={t}
       />,
     )
