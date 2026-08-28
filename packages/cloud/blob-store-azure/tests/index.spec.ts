@@ -45,8 +45,8 @@ describe('parseConnectionString', () => {
   it('keeps an already-questioned signature intact and tolerates missing fields', () => {
     expect(azurePlugin.parseConnectionString('BlobEndpoint=https://a/;SharedAccessSignature=?x=1'))
       .toMatchObject({ sasToken: '?x=1' })
-    expect(azurePlugin.parseConnectionString('DefaultEndpointsProtocol=https;AccountName=a;AccountKey=k='))
-      .toBeUndefined()
+    expect(azurePlugin.parseConnectionString('DefaultEndpointsProtocol=https;AccountName=a;AccountKey=dGVzdA=='))
+      .toEqual({ blobEndpoint: 'https://a.blob.core.windows.net', accountName: 'a', accountKey: 'dGVzdA==' })
     expect(azurePlugin.parseConnectionString('BlobEndpoint=')).toBeUndefined()
     expect(azurePlugin.parseConnectionString('')).toBeUndefined()
   })
@@ -74,28 +74,40 @@ describe('resolveTargetFrom', () => {
       containerName: 'files',
       connectionString: 'BlobEndpoint=https://lit.blob.core.windows.net;SharedAccessSignature=sv=1',
     })
-    expect(target).toEqual({ containerUrl: 'https://lit.blob.core.windows.net/files', sasToken: '?sv=1' })
+    expect(target).toEqual({
+      containerUrl: 'https://lit.blob.core.windows.net/files',
+      authentication: { kind: 'sas', sasToken: '?sv=1' },
+    })
   })
 
   it('falls back to the launch environment for the connection-string reference', async () => {
     process.env.AZURE_STORAGE_CONNECTION_STRING = 'BlobEndpoint=https://env.blob.core.windows.net/;SharedAccessSignature=tok'
     const ctx = new Context()
     const target = await azurePlugin.resolveTargetFrom(ctx, { containerName: 'c' })
-    expect(target).toEqual({ containerUrl: 'https://env.blob.core.windows.net/c', sasToken: '?tok' })
+    expect(target).toEqual({
+      containerUrl: 'https://env.blob.core.windows.net/c',
+      authentication: { kind: 'sas', sasToken: '?tok' },
+    })
   })
 
   it('combines accountUrl with the SAS-token reference', async () => {
     process.env.AZURE_STORAGE_SAS_TOKEN = 'sv=2'
     const ctx = new Context()
     const target = await azurePlugin.resolveTargetFrom(ctx, { containerName: 'c', accountUrl: 'https://acct.blob.core.windows.net/' })
-    expect(target).toEqual({ containerUrl: 'https://acct.blob.core.windows.net/c', sasToken: '?sv=2' })
+    expect(target).toEqual({
+      containerUrl: 'https://acct.blob.core.windows.net/c',
+      authentication: { kind: 'sas', sasToken: '?sv=2' },
+    })
   })
 
   it('resolves through the credentials service before the environment', async () => {
     const ctx = new Context()
     await ctx.plugin(MemoryCredentials, new Map([['AZURE_STORAGE_SAS_TOKEN', 'from-service']]))
     const target = await azurePlugin.resolveTargetFrom(ctx, { containerName: 'c', accountUrl: 'https://acct.example' })
-    expect(target).toEqual({ containerUrl: 'https://acct.example/c', sasToken: '?from-service' })
+    expect(target).toEqual({
+      containerUrl: 'https://acct.example/c',
+      authentication: { kind: 'sas', sasToken: '?from-service' },
+    })
   })
 
   it('treats a whitespace-only resolved credential as absent', async () => {
@@ -121,11 +133,21 @@ describe('resolveTargetFrom', () => {
     await expect(azurePlugin.resolveTargetFrom(ctx, { containerName: 'c' })).resolves.toBeUndefined()
   })
 
-  it('falls through to later paths when the connection string lacks a SAS', async () => {
-    process.env.AZURE_STORAGE_CONNECTION_STRING = 'DefaultEndpointsProtocol=https;AccountName=a;AccountKey=k'
+  it('resolves an account-key connection string with a derived Blob endpoint', async () => {
+    process.env.AZURE_STORAGE_CONNECTION_STRING = 'DefaultEndpointsProtocol=https;AccountName=a;AccountKey=dGVzdC1rZXk=;EndpointSuffix=example.test'
     const ctx = new Context()
-    // No accountUrl configured, so nothing can resolve after the key-only string.
-    await expect(azurePlugin.resolveTargetFrom(ctx, { containerName: 'c' })).resolves.toBeUndefined()
+    await expect(azurePlugin.resolveTargetFrom(ctx, { containerName: 'c' })).resolves.toEqual({
+      containerUrl: 'https://a.blob.example.test/c',
+      authentication: { kind: 'sharedKey', accountName: 'a', accountKey: 'dGVzdC1rZXk=' },
+    })
+  })
+
+  it('rejects an invalid account key instead of creating unsigned requests', async () => {
+    const ctx = new Context()
+    await expect(azurePlugin.resolveTargetFrom(ctx, {
+      containerName: 'c',
+      connectionString: 'AccountName=a;AccountKey=not base64',
+    })).resolves.toBeUndefined()
   })
 })
 

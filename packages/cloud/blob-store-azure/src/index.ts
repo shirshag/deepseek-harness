@@ -10,7 +10,7 @@ import { credentialRef } from '@gyaani/dsh-credentials'
 import { launchEnvironmentOf } from '@gyaani/dsh-launch-environment'
 import type {} from '@gyaani/dsh-blob-store'
 import z from '@gyaani/schemastery'
-import { AzureBlobProvider } from './provider.ts'
+import { AzureBlobProvider, type AzureBlobTarget } from './provider.ts'
 
 export { AZURE_BLOB_PROVIDER_ID } from './provider.ts'
 export { AzureBlobProvider, type AzureBlobProviderOptions, type AzureBlobTarget } from './provider.ts'
@@ -28,6 +28,9 @@ export {
   uploadBlob,
   type BlobEndpoint,
   type FetchLike,
+  type AzureBlobAuthentication,
+  type SasAuthentication,
+  type SharedKeyAuthentication,
 } from './gateway.ts'
 
 /** Cordis plugin name used by loader diagnostics. */
@@ -46,7 +49,7 @@ export interface Config {
   containerName: string
   /** Storage service endpoint, e.g. `https://acct.blob.core.windows.net`; required with {@link sasTokenEnv}. */
   accountUrl?: string
-  /** Literal SAS connection string; prefer {@link connectionStringEnv}. */
+  /** Literal SAS or account-key connection string; prefer {@link connectionStringEnv}. */
   connectionString?: string
   /** Credential reference holding a connection string or account SAS string. */
   connectionStringEnv?: string
@@ -69,14 +72,17 @@ export const Config: z<Config> = z.object({
 export interface ParsedConnectionString {
   /** `BlobEndpoint=` value with any trailing slash removed, when present. */
   readonly blobEndpoint?: string
-  /** `SharedAccessSignature=` value; absent for account-key connection strings. */
+  /** `SharedAccessSignature=` value. */
   readonly sasToken?: string
+  /** `AccountName=` value. */
+  readonly accountName?: string
+  /** `AccountKey=` value. */
+  readonly accountKey?: string
 }
 
 /**
- * Parse the two fields this provider consumes from an Azure connection string.
- * Account-key strings parse successfully but carry no SAS token, so they fail
- * later with `BLOB_CREDENTIAL_MISSING` instead of being silently accepted.
+ * Parse the Azure connection-string fields the provider consumes. A standard
+ * account-key string derives the Blob endpoint when `BlobEndpoint` is absent.
  * @param value - raw connection string.
  * @returns the parsed fields, or `undefined` when neither field is present.
  */
@@ -87,13 +93,26 @@ export function parseConnectionString(value: string): ParsedConnectionString | u
   }))
   const endpointValue = fields.get('BlobEndpoint')
   const signatureValue = fields.get('SharedAccessSignature')
-  const blobEndpoint = endpointValue !== undefined && endpointValue !== '' ? endpointValue.replace(/\/+$/, '') : undefined
+  const accountName = nonEmpty(fields.get('AccountName'))
+  const accountKey = nonEmpty(fields.get('AccountKey'))
+  const protocol = nonEmpty(fields.get('DefaultEndpointsProtocol')) ?? 'https'
+  const endpointSuffix = nonEmpty(fields.get('EndpointSuffix')) ?? 'core.windows.net'
+  const blobEndpoint = nonEmpty(endpointValue)?.replace(/\/+$/, '')
+    ?? (accountName === undefined ? undefined : `${protocol}://${accountName}.blob.${endpointSuffix}`)
   const sasToken = signatureValue !== undefined && signatureValue !== '' ? ensureQuery(signatureValue) : undefined
-  if (blobEndpoint === undefined && sasToken === undefined) return undefined
+  if (blobEndpoint === undefined && sasToken === undefined && accountKey === undefined) return undefined
   return {
     ...(blobEndpoint === undefined ? {} : { blobEndpoint }),
     ...(sasToken === undefined ? {} : { sasToken }),
+    ...(accountName === undefined ? {} : { accountName }),
+    ...(accountKey === undefined ? {} : { accountKey }),
   }
+}
+
+/** Return a trimmed field only when it contains a value. */
+function nonEmpty(value: string | undefined): string | undefined {
+  const trimmed = value?.trim()
+  return trimmed === undefined || trimmed === '' ? undefined : trimmed
 }
 
 /** Normalize a SAS token into a query suffix beginning with `?`. */
@@ -135,13 +154,27 @@ function strip(value: string | undefined): string | undefined {
  * @param config - plugin configuration.
  * @returns the target pieces, or `undefined` when nothing resolves.
  */
-export async function resolveTargetFrom(ctx: Context, config: Config): Promise<{ containerUrl: string; sasToken: string } | undefined> {
+export async function resolveTargetFrom(ctx: Context, config: Config): Promise<AzureBlobTarget | undefined> {
   const literal = config.connectionString !== undefined && config.connectionString !== '' ? config.connectionString : undefined
   const connectionString = literal ?? await resolveCredentialValue(ctx, config.connectionStringEnv ?? DEFAULT_CONNECTION_STRING_ENV)
   if (connectionString !== undefined) {
     const parsed = parseConnectionString(connectionString)
     if (parsed?.blobEndpoint !== undefined && parsed.sasToken !== undefined) {
-      return { containerUrl: `${parsed.blobEndpoint}/${config.containerName}`, sasToken: parsed.sasToken }
+      return {
+        containerUrl: `${parsed.blobEndpoint}/${config.containerName}`,
+        authentication: { kind: 'sas', sasToken: parsed.sasToken },
+      }
+    }
+    if (
+      parsed?.blobEndpoint !== undefined
+      && parsed.accountName !== undefined
+      && parsed.accountKey !== undefined
+      && isBase64(parsed.accountKey)
+    ) {
+      return {
+        containerUrl: `${parsed.blobEndpoint}/${config.containerName}`,
+        authentication: { kind: 'sharedKey', accountName: parsed.accountName, accountKey: parsed.accountKey },
+      }
     }
   }
   if (config.accountUrl === undefined || config.accountUrl === '') return undefined
@@ -149,8 +182,14 @@ export async function resolveTargetFrom(ctx: Context, config: Config): Promise<{
   if (sasToken === undefined) return undefined
   return {
     containerUrl: `${config.accountUrl.replace(/\/+$/, '')}/${config.containerName}`,
-    sasToken: ensureQuery(sasToken),
+    authentication: { kind: 'sas', sasToken: ensureQuery(sasToken) },
   }
+}
+
+/** Azure Storage account keys must be non-empty Base64 before a request can sign with them. */
+function isBase64(value: string): boolean {
+  if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) return false
+  return Buffer.from(value, 'base64').byteLength > 0
 }
 
 /**
