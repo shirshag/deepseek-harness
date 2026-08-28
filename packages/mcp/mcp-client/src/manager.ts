@@ -11,6 +11,7 @@ import z from '@gyaani/schemastery'
 import type {} from '@gyaani/cordis-plugin-loader'
 import type {} from '@gyaani/dsh-credentials/types'
 import type {} from '@gyaani/dsh-tools'
+import { mcpCatalogEntry, MCP_CATALOG, type McpCatalogId } from './catalog.ts'
 import {
   Config as ClientConfig,
   type Config as ClientConfigType,
@@ -25,7 +26,11 @@ export const MCP_SETTINGS_NAMESPACE = settingsNamespace('mcp')
 const SERVER_NAME_PATTERN = /^[A-Za-z0-9_-]{1,32}$/
 const MCP_OAUTH_CALLBACK_PATH = '/mcp/oauth/callback'
 
-/** Build the fixed loopback callback URI that OAuth providers must register. */
+/**
+ * Build the fixed loopback callback URI that OAuth providers must register.
+ * @param port - Web host port serving the local callback route.
+ * @returns Callback URI for the active Web host.
+ */
 export function mcpOAuthRedirectUri(port: number): string {
   return `http://localhost:${String(port)}${MCP_OAUTH_CALLBACK_PATH}`
 }
@@ -38,6 +43,8 @@ export type McpServerDefinition = (Omit<StdioConfig, 'env'> | Omit<StreamableHtt
   enabled: boolean
   /** OAuth client references and scopes for a remote HTTP transport. */
   oauth?: McpOAuthConfig
+  /** Built-in integration that created this definition, when any. */
+  catalogId?: McpCatalogId
 }
 
 /** Value-free OAuth configuration held in the MCP settings document. */
@@ -48,6 +55,38 @@ export interface McpOAuthConfig {
   clientSecretRef?: string
   /** Optional provider scopes requested during authorization. */
   scopes?: string[]
+}
+
+/** Administrator-owned configuration for one built-in remote integration. */
+export interface McpCatalogProviderConfig {
+  /** Official remote endpoint supplied by the deployment administrator. */
+  url?: string
+  /** OAuth client id held by the credentials provider. */
+  clientIdRef?: string
+  /** OAuth client secret held by the credentials provider. */
+  clientSecretRef?: string
+  /** Provider scopes replacing the catalog default. */
+  scopes?: string[]
+}
+
+/** Host configuration for the Web-managed MCP catalog. */
+export interface Config {
+  /** One-time administrator configuration, keyed by built-in integration id. */
+  catalog?: Partial<Record<McpCatalogId, McpCatalogProviderConfig>>
+}
+
+/** Safe integration state returned to the Settings browser. */
+export interface McpCatalogView {
+  /** Stable built-in integration identifier. */
+  id: McpCatalogId
+  /** Product label shown by the Settings browser. */
+  label: string
+  /** Product capability shown by the Settings browser. */
+  description: string
+  /** Whether the deployment has supplied enough configuration to add it. */
+  available: boolean
+  /** Whether a durable connection already exists. */
+  connected: boolean
 }
 
 /** Durable settings document owned by {@link McpServerManager}. */
@@ -77,6 +116,13 @@ const OAuth = z.object({
   scopes: z.array(String).default([]),
 }).default(undefined as unknown as { clientIdRef: string; clientSecretRef: string; scopes: string[] })
 
+const Catalog = z.object({
+  url: z.string().default(undefined as unknown as string),
+  clientIdRef: z.string().default(undefined as unknown as string),
+  clientSecretRef: z.string().default(undefined as unknown as string),
+  scopes: z.array(String).default([]),
+})
+
 const Definition: z<McpServerDefinition> = z.union([
   z.object({
     transport: z.const('stdio'),
@@ -99,6 +145,7 @@ const Definition: z<McpServerDefinition> = z.union([
     url: z.string().required(),
     credentialHeaders: z.dict(String).default({}),
     oauth: OAuth,
+    catalogId: z.union(['notion', 'linear', 'atlassian', 'slack', 'google-workspace', 'microsoft-365'] as const).default(undefined as unknown as McpCatalogId),
     toolCallTimeoutMs: z.number().default(60_000),
     failOnStartupError: z.boolean().default(false),
     reconnect: Reconnect,
@@ -111,6 +158,7 @@ const Definition: z<McpServerDefinition> = z.union([
     url: z.string().required(),
     credentialHeaders: z.dict(String).default({}),
     oauth: OAuth,
+    catalogId: z.union(['notion', 'linear', 'atlassian', 'slack', 'google-workspace', 'microsoft-365'] as const).default(undefined as unknown as McpCatalogId),
     toolCallTimeoutMs: z.number().default(60_000),
     failOnStartupError: z.boolean().default(false),
     reconnect: Reconnect,
@@ -132,16 +180,20 @@ declare module '@gyaani/cordis' {
 /** Host service that projects the saved directory into mcp-client Loader entries. */
 export class McpServerManager extends Service {
   static inject = ['settings', 'loader', 'tools', 'webServer']
+  static Config: z<Config> = z.object({ catalog: z.dict(Catalog).default({}) })
 
+  private readonly config: Config
   private source: () => McpSettings = () => ({ servers: [] })
   private readonly entries = new Map<string, string>()
   private readonly applied = new Map<string, string>()
   private chain: Promise<void> = Promise.resolve()
 
-  constructor(ctx: Context) {
+  constructor(ctx: Context, config: Config = {}) {
     super(ctx, 'mcpServers')
+    validateCatalogConfig(config)
+    this.config = config
     installSettingsSection(ctx, MCP_SETTINGS_NAMESPACE, McpSettingsSchema, { servers: [] }, {
-      validate: validateMcpDefinitions,
+      validate: settings => validateMcpDefinitions(settings, this.config),
       setSource: (source) => { this.source = source },
       onChange: () => { void this.enqueueReconcile() },
     })
@@ -153,6 +205,16 @@ export class McpServerManager extends Service {
         path: '/mcp/oauth/authorize',
         handler: (request, response) => this.handleAuthorize(request, response),
       }), 'mcp-server-manager.oauth-authorize-route')
+      ctx.effect(() => webServer.register({
+        kind: 'exact',
+        path: '/mcp/catalog',
+        handler: (request, response) => this.handleCatalog(request, response),
+      }), 'mcp-server-manager.catalog-route')
+      ctx.effect(() => webServer.register({
+        kind: 'exact',
+        path: '/mcp/catalog/add',
+        handler: (request, response) => this.handleCatalogAdd(request, response),
+      }), 'mcp-server-manager.catalog-add-route')
       ctx.effect(() => webServer.register({
         kind: 'exact',
         path: MCP_OAUTH_CALLBACK_PATH,
@@ -182,6 +244,39 @@ export class McpServerManager extends Service {
         tools,
       }
     })
+  }
+
+  /**
+   * Read the safe built-in integration catalog for the local Settings browser.
+   * @returns Browser-safe availability and connection state for every integration.
+   */
+  catalog(): McpCatalogView[] {
+    return MCP_CATALOG.map(entry => ({
+      id: entry.id,
+      label: entry.label,
+      description: entry.description,
+      available: this.catalogDefinition(entry.id) !== undefined,
+      connected: this.source().servers.some(server => server.catalogId === entry.id),
+    }))
+  }
+
+  /**
+   * Add one built-in integration using only deployment-owned configuration.
+   * @param id - Stable integration identifier chosen by the Settings browser.
+   * @returns Nothing after persisting and reconciling the catalog definition.
+   */
+  async addCatalogIntegration(id: string): Promise<void> {
+    const entry = mcpCatalogEntry(id)
+    if (entry === undefined) throw new Error(`unknown MCP integration ${JSON.stringify(id)}`)
+    if (this.source().servers.some(server => server.catalogId === entry.id)) {
+      throw new Error(`MCP integration ${JSON.stringify(entry.id)} is already connected`)
+    }
+    const definition = this.catalogDefinition(entry.id)
+    if (definition === undefined) throw new Error(`MCP integration ${JSON.stringify(entry.id)} requires administrator configuration`)
+    const servers = [...this.source().servers, definition]
+    validateMcpDefinitions({ servers }, this.config)
+    await this.ctx.settings.replace(MCP_SETTINGS_NAMESPACE, { servers })
+    await this.enqueueReconcile()
   }
 
   /**
@@ -234,7 +329,7 @@ export class McpServerManager extends Service {
   }
 
   private async createEntry(server: McpServerDefinition): Promise<void> {
-    const { label: _label, enabled: _enabled, oauth, ...config } = server
+    const { label: _label, enabled: _enabled, oauth, catalogId: _catalogId, ...config } = server
     const resolved: ClientConfigType = config.transport === 'stdio'
       ? { ...config, env: {} }
       : {
@@ -313,6 +408,35 @@ export class McpServerManager extends Service {
     }
   }
 
+  /** Return the integrations this deployment exposes to its local Settings browser. */
+  private handleCatalog(request: IncomingMessage, response: ServerResponse): void {
+    if (request.method !== 'GET' || !this.isLoopbackRequest(request)) {
+      response.writeHead(403)
+      response.end()
+      return
+    }
+    response.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' })
+    response.end(JSON.stringify({ integrations: this.catalog() }))
+  }
+
+  /** Add a configured integration without accepting endpoint or OAuth values from the browser. */
+  private async handleCatalogAdd(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    if (request.method !== 'POST' || !this.isLoopbackRequest(request) || !this.isSameOriginRequest(request)) {
+      response.writeHead(403)
+      response.end()
+      return
+    }
+    try {
+      await this.addCatalogIntegration(await readCatalogAddRequest(request))
+      response.writeHead(204, { 'cache-control': 'no-store' })
+      response.end()
+    } catch (error) {
+      this.ctx.logger.warn(error)
+      response.writeHead(400, { 'content-type': 'application/json', 'cache-control': 'no-store' })
+      response.end(JSON.stringify({ error: error instanceof Error ? error.message : 'Unable to add MCP integration.' }))
+    }
+  }
+
   /** Process the identity-provider redirect without exposing the code or token to the browser application. */
   private async handleCallback(request: IncomingMessage, response: ServerResponse): Promise<void> {
     if (request.method !== 'GET' || !this.isLoopbackRequest(request)) {
@@ -324,19 +448,21 @@ export class McpServerManager extends Service {
     const code = url.searchParams.get('code')
     const state = url.searchParams.get('state')
     const providerError = url.searchParams.get('error')
-    if (providerError !== null || code === null || state === null) {
+    const webServer = this.ctx.get('webServer') as WebServerLike | undefined
+    const appOrigin = webServer === undefined ? undefined : mcpOAuthAppOrigin(webServer.port)
+    if (providerError !== null || code === null || state === null || appOrigin === undefined) {
       response.writeHead(400, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
-      response.end(oauthResultPage(false))
+      response.end(oauthResultPage(false, appOrigin))
       return
     }
     try {
       await this.finishAuthorization(code, state)
       response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
-      response.end(oauthResultPage(true))
+      response.end(oauthResultPage(true, appOrigin))
     } catch (error) {
       this.ctx.logger.warn(error)
       response.writeHead(400, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
-      response.end(oauthResultPage(false))
+      response.end(oauthResultPage(false, appOrigin))
     }
   }
 
@@ -363,7 +489,42 @@ export class McpServerManager extends Service {
   private oauthProvider(server: Exclude<McpServerDefinition, StdioConfig>, redirectUrl: string): ManagedOAuthProvider {
     const credentials = this.ctx.get('credentials')
     if (credentials === undefined) throw new Error('MCP OAuth requires the credentials service')
-    return new ManagedOAuthProvider(credentials, this.oauthRefs(server.serverName), redirectUrl, server.oauth)
+    return new ManagedOAuthProvider(credentials, this.oauthRefs(server.serverName), redirectUrl, this.effectiveOAuth(server))
+  }
+
+  /** Merge the protected administrator OAuth registration into a catalog connection. */
+  private effectiveOAuth(server: Exclude<McpServerDefinition, StdioConfig>): McpOAuthConfig | undefined {
+    if (server.catalogId === undefined) return server.oauth
+    const provider = this.config.catalog?.[server.catalogId]
+    return {
+      scopes: provider?.scopes ?? server.oauth?.scopes ?? [],
+      ...(provider?.clientIdRef === undefined ? {} : { clientIdRef: provider.clientIdRef }),
+      ...(provider?.clientSecretRef === undefined ? {} : { clientSecretRef: provider.clientSecretRef }),
+    }
+  }
+
+  /** Create a durable server definition only when the deployment enables a catalog entry. */
+  private catalogDefinition(id: McpCatalogId): McpServerDefinition | undefined {
+    const entry = mcpCatalogEntry(id)
+    if (entry === undefined) return undefined
+    const provider = this.config.catalog?.[id]
+    const url = provider?.url ?? entry.defaultUrl
+    if (url === undefined) return undefined
+    if (entry.auth === 'admin' && provider?.clientIdRef === undefined) return undefined
+    const oauth: McpOAuthConfig = { scopes: provider?.scopes ?? [] }
+    return {
+      transport: entry.transport,
+      serverName: entry.serverName,
+      label: entry.label,
+      enabled: true,
+      url,
+      credentialHeaders: {},
+      oauth,
+      catalogId: id,
+      toolCallTimeoutMs: 60_000,
+      failOnStartupError: false,
+      reconnect: { enabled: true, initialDelayMs: 500, maxDelayMs: 30_000, maxAttempts: 10 },
+    }
   }
 
   /** References are deterministic, per-server, and never include an OAuth value in settings or Loader records. */
@@ -555,22 +716,52 @@ async function readAuthorizationRequest(request: IncomingMessage): Promise<strin
   return serverName
 }
 
-/** Fixed callback HTML never reflects identity-provider values into the browser. */
-export function oauthResultPage(success: boolean): string {
+/** Decode the small same-origin catalog request without accepting connection details. */
+async function readCatalogAddRequest(request: IncomingMessage): Promise<string> {
+  const body = await new Promise<string>((resolve, reject) => {
+    let text = ''
+    request.setEncoding('utf8')
+    request.on('data', (chunk: string) => { text += chunk })
+    request.once('end', () => resolve(text))
+    request.once('error', reject)
+  })
+  const parsed: unknown = JSON.parse(body)
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed) || typeof (parsed as { id?: unknown }).id !== 'string') {
+    throw new Error('invalid MCP catalog request')
+  }
+  return (parsed as { id: string }).id
+}
+
+/**
+ * Origin of the Web application that receives the OAuth-completion message.
+ * @param port - Web host port serving the browser application.
+ * @returns Exact origin accepted by the Settings browser.
+ */
+export function mcpOAuthAppOrigin(port: number): string {
+  return `http://127.0.0.1:${String(port)}`
+}
+
+/**
+ * Build callback HTML that never reflects identity-provider values into the browser.
+ * @param success - Whether the authorization exchange completed successfully.
+ * @param appOrigin - Exact local application origin allowed to receive completion.
+ * @returns Static callback document for the external authorization window.
+ */
+export function oauthResultPage(success: boolean, appOrigin: string | undefined): string {
   const message = success ? 'MCP authentication completed. You can close this window.' : 'MCP authentication could not be completed. Return to Settings and try again.'
-  // The Web app is served at 127.0.0.1 while providers redirect to localhost.
-  // The settings tab accepts only the fixed localhost origin and this message
-  // has no privileged effect beyond refreshing its read-only projection.
-  const event = success ? '<script>window.opener?.postMessage({type:"dsh-mcp-oauth-complete"}, "*");window.close()</script>' : ''
+  const event = success && appOrigin !== undefined
+    ? `<script>window.opener?.postMessage({type:"dsh-mcp-oauth-complete"}, ${JSON.stringify(appOrigin)});window.close()</script>`
+    : ''
   return `<!doctype html><meta charset="utf-8"><title>MCP authentication</title><p>${message}</p>${event}`
 }
 
 /**
  * Reject duplicate names and malformed connection configuration before persistence.
  * @param settings - Durable directory candidate to validate.
+ * @param config - Deployment-owned catalog configuration used to validate built-in entries.
  * @returns Nothing when every definition is valid.
  */
-export function validateMcpDefinitions(settings: McpSettings): void {
+export function validateMcpDefinitions(settings: McpSettings, config: Config = {}): void {
   const names = new Set<string>()
   for (const server of settings.servers) {
     if (Object.hasOwn(server, 'env') || Object.hasOwn(server, 'headers')) {
@@ -578,10 +769,46 @@ export function validateMcpDefinitions(settings: McpSettings): void {
     }
     if (names.has(server.serverName)) throw new Error(`mcp serverName ${JSON.stringify(server.serverName)} is duplicated`)
     names.add(server.serverName)
+    if (server.catalogId !== undefined) validateCatalogDefinition(server, config)
     const clientConfig: ClientConfigType = server.transport === 'stdio'
-      ? { ...server, env: {} }
-      : { ...server, headers: {} }
+      ? (() => { const { catalogId: _catalogId, ...config } = server; return { ...config, env: {} } })()
+      : (() => { const { catalogId: _catalogId, ...config } = server; return { ...config, headers: {} } })()
     ClientConfig(clientConfig)
+  }
+}
+
+/** Reject browser-authored alterations to a deployment-owned catalog connection. */
+function validateCatalogDefinition(server: McpServerDefinition, config: Config): void {
+  const entry = server.catalogId === undefined ? undefined : mcpCatalogEntry(server.catalogId)
+  if (entry === undefined || server.transport === 'stdio') throw new Error('invalid MCP catalog integration')
+  const provider = config.catalog?.[entry.id]
+  const url = provider?.url ?? entry.defaultUrl
+  if (url === undefined || (entry.auth === 'admin' && provider?.clientIdRef === undefined)) {
+    throw new Error(`MCP integration ${JSON.stringify(entry.id)} requires administrator configuration`)
+  }
+  if (server.serverName !== entry.serverName || server.transport !== entry.transport || server.url !== url || server.oauth?.clientIdRef !== undefined || server.oauth?.clientSecretRef !== undefined) {
+    throw new Error(`MCP integration ${JSON.stringify(entry.id)} must use its administrator configuration`)
+  }
+}
+
+/** Reject incomplete or unknown administrator catalog configuration at host load. */
+function validateCatalogConfig(config: Config): void {
+  for (const [id, provider] of Object.entries(config.catalog ?? {})) {
+    const entry = mcpCatalogEntry(id)
+    if (entry === undefined) throw new Error(`unknown MCP catalog integration ${JSON.stringify(id)}`)
+    const url = provider.url ?? entry.defaultUrl
+    if (url === undefined) throw new Error(`MCP integration ${JSON.stringify(entry.id)} requires an endpoint URL`)
+    try {
+      new URL(url)
+    } catch {
+      throw new Error(`MCP integration ${JSON.stringify(entry.id)} has an invalid endpoint URL`)
+    }
+    if (entry.auth === 'admin' && provider.clientIdRef === undefined) {
+      throw new Error(`MCP integration ${JSON.stringify(entry.id)} requires an OAuth client id reference`)
+    }
+    if (provider.clientSecretRef !== undefined && provider.clientIdRef === undefined) {
+      throw new Error(`MCP integration ${JSON.stringify(entry.id)} has an OAuth client secret reference without a client id reference`)
+    }
   }
 }
 

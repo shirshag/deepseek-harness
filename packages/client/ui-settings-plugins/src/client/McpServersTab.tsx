@@ -23,6 +23,15 @@ interface Server {
     clientSecretRef?: string
     scopes?: string[]
   }
+  catalogId?: string
+}
+
+interface CatalogIntegration {
+  id: string
+  label: string
+  description: string
+  available: boolean
+  connected: boolean
 }
 
 interface CredentialState {
@@ -53,6 +62,13 @@ export function mcpOAuthCallbackOrigin(port: string): string {
   return `http://localhost${port === '' ? '' : `:${port}`}`
 }
 
+/** Open an OAuth popup while the Settings click still has browser user activation. */
+export function openMcpOAuthPopup(): Window {
+  const popup = window.open('', 'dsh-mcp-oauth', 'popup,width=640,height=720')
+  if (popup === null) throw new Error('MCP OAuth popup is blocked')
+  return popup
+}
+
 function pairs(value: Record<string, string> | undefined): string {
   return Object.entries(value ?? {}).map(([key, ref]) => `${key}=${ref}`).join('\n')
 }
@@ -63,6 +79,17 @@ function parsePairs(value: string): Record<string, string> {
     return index < 1 ? undefined : [line.slice(0, index).trim(), line.slice(index + 1).trim()] as const
   }).filter((entry): entry is readonly [string, string] => entry !== undefined && entry[1].length > 0)
   return Object.fromEntries(entries)
+}
+
+/** Compact, local brand mark for a catalog integration or user-managed server. */
+function IntegrationLogo({ id }: { id: string }) {
+  if (id === 'notion') return <span className={`${css.logo} ${css.notionLogo}`} aria-hidden="true">N</span>
+  if (id === 'linear') return <span className={`${css.logo} ${css.linearLogo}`} aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 18 18 4M8 20l12-12M4 14l10-10" /></svg></span>
+  if (id === 'atlassian') return <span className={`${css.logo} ${css.atlassianLogo}`} aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 3 8 16h-5.6L12 14.2 9.6 19H4L12 3Z" /></svg></span>
+  if (id === 'slack') return <span className={`${css.logo} ${css.slackLogo}`} aria-hidden="true"><i /><i /><i /><i /></span>
+  if (id === 'google-workspace' || id === 'google' || id === 'gmail') return <span className={`${css.logo} ${css.googleLogo}`} aria-hidden="true"><i /><i /><i /><i /></span>
+  if (id === 'microsoft-365' || id === 'microsoft') return <span className={`${css.logo} ${css.microsoftLogo}`} aria-hidden="true"><i /><i /><i /><i /></span>
+  return <span className={`${css.logo} ${css.genericLogo}`} aria-hidden="true">{id.slice(0, 1).toUpperCase()}</span>
 }
 
 /** MCP directory editor with conservative inline creation and update controls. */
@@ -77,11 +104,21 @@ export function McpServersTab(props: McpServersTabProps) {
   const [credentials, setCredentials] = useState<Record<string, CredentialState>>({})
   const [credentialRef, setCredentialRef] = useState('')
   const [credentialValue, setCredentialValue] = useState('')
+  const [catalog, setCatalog] = useState<CatalogIntegration[]>([])
 
   const refresh = async (): Promise<void> => {
-    const response = await api.settings.describe({})
+    const [response, catalogResponse] = await Promise.all([
+      api.settings.describe({}),
+      fetch('/mcp/catalog', { credentials: 'same-origin' }),
+    ])
     if (!response.result.ok) throw new Error(response.result.error.message)
+    const catalogBody: unknown = await catalogResponse.json()
+    const integrations = typeof catalogBody === 'object' && catalogBody !== null
+      ? (catalogBody as { integrations?: unknown }).integrations
+      : undefined
+    if (!catalogResponse.ok || !Array.isArray(integrations)) throw new Error(t('mcpCatalogError'))
     setView(response.result.value.namespaces.find(namespace => namespace.ns === 'mcp'))
+    setCatalog(integrations as CatalogIntegration[])
   }
 
   useEffect(() => {
@@ -184,6 +221,13 @@ export function McpServersTab(props: McpServersTabProps) {
 
   const authenticate = async (server: Server): Promise<void> => {
     if (server.transport === 'stdio') return
+    let popup: Window
+    try {
+      popup = openMcpOAuthPopup()
+    } catch {
+      setError(t('mcpPopupBlocked'))
+      return
+    }
     setSaving(true)
     setError(undefined)
     try {
@@ -198,9 +242,31 @@ export function McpServersTab(props: McpServersTabProps) {
         ? (body as { authorizationUrl?: unknown }).authorizationUrl
         : undefined
       if (!response.ok || typeof authorizationUrl !== 'string') throw new Error(t('mcpAuthenticateError'))
-      if (window.open(authorizationUrl, 'dsh-mcp-oauth', 'popup,width=640,height=720') === null) {
-        throw new Error(t('mcpPopupBlocked'))
+      popup.location.assign(authorizationUrl)
+    } catch (reason) {
+      popup.close()
+      setError(reason instanceof Error ? reason.message : String(reason))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const addCatalogIntegration = async (id: string): Promise<void> => {
+    setSaving(true)
+    setError(undefined)
+    try {
+      const response = await fetch('/mcp/catalog/add', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ id }),
+      })
+      if (!response.ok) {
+        const body: unknown = await response.json()
+        const message = typeof body === 'object' && body !== null ? (body as { error?: unknown }).error : undefined
+        throw new Error(typeof message === 'string' ? message : t('mcpCatalogError'))
       }
+      await refresh()
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason))
     } finally {
@@ -254,18 +320,37 @@ export function McpServersTab(props: McpServersTabProps) {
         <div><h3>{t('mcpTitle')}</h3><p>{t('mcpIntro')}</p></div>
         <button type="button" className={css.primary} onClick={() => { setDraft(blank()); setError(undefined) }}>{t('mcpAdd')}</button>
       </div>
+      <div className={css.catalog}>
+        <div><strong>{t('mcpCatalogTitle')}</strong><p>{t('mcpCatalogIntro')}</p></div>
+        <ul className={css.catalogList}>
+          {catalog.map(integration => (
+            <li key={integration.id} className={css.catalogCard}>
+              <IntegrationLogo id={integration.id} />
+              <div className={css.catalogCopy}><strong>{integration.label}</strong><span>{integration.description}</span></div>
+              <div className={css.catalogAction}>
+                {integration.connected ? <span className={css.connected}>{t('mcpCatalogConnected')}</span> : integration.available
+                  ? <button type="button" className={css.connectAction} disabled={saving} onClick={() => { launch(addCatalogIntegration(integration.id)) }}>{t('mcpCatalogAdd')}</button>
+                  : <span className={css.adminRequired}>{t('mcpCatalogAdmin')}</span>}
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
       {servers.length === 0 && draft === undefined ? <p className={css.empty}>{t('mcpEmpty')}</p> : null}
       <ul className={css.list}>
         {servers.map(server => (
           <li key={server.serverName} className={css.card}>
-            <div><strong>{server.label || server.serverName}</strong><code>mcp__{server.serverName}__*</code></div>
-            <span>{server.enabled ? t('mcpEnabled') : t('mcpDisabled')}</span>
+            <div className={css.serverIdentity}>
+              <IntegrationLogo id={server.catalogId ?? server.serverName} />
+              <div><strong>{server.label || server.serverName}</strong><code>mcp__{server.serverName}__*</code></div>
+            </div>
+            <span className={server.enabled ? css.statusOn : css.statusOff}>{server.enabled ? t('mcpEnabled') : t('mcpDisabled')}</span>
             <div className={css.actions}>
-              <button type="button" onClick={() => { setDraft(server); setError(undefined) }}>{t('mcpEdit')}</button>
-              <button type="button" disabled={saving} onClick={() => { launch(toggle(server)) }}>{server.enabled ? t('mcpDisable') : t('mcpEnable')}</button>
-              {server.transport === 'stdio' ? null : <button type="button" disabled={saving} onClick={() => { launch(authenticate(server)) }}>{server.oauth !== undefined ? t('mcpReauthenticate') : t('mcpAuthenticate')}</button>}
-              {server.enabled ? <button type="button" disabled={saving} onClick={() => { launch(reconnect(server)) }}>{t('mcpReconnect')}</button> : null}
-              <button type="button" disabled={saving} onClick={() => { launch(remove(server.serverName)) }}>{t('mcpRemove')}</button>
+              {server.catalogId === undefined ? <button className={css.subtleAction} type="button" onClick={() => { setDraft(server); setError(undefined) }}>{t('mcpEdit')}</button> : null}
+              <button className={css.subtleAction} type="button" disabled={saving} onClick={() => { launch(toggle(server)) }}>{server.enabled ? t('mcpDisable') : t('mcpEnable')}</button>
+              {server.transport === 'stdio' ? null : <button className={css.connectAction} type="button" disabled={saving} onClick={() => { launch(authenticate(server)) }}>{server.oauth !== undefined ? t('mcpReauthenticate') : t('mcpAuthenticate')}</button>}
+              {server.enabled ? <button className={css.subtleAction} type="button" disabled={saving} onClick={() => { launch(reconnect(server)) }}>{t('mcpReconnect')}</button> : null}
+              <button className={css.dangerAction} type="button" disabled={saving} onClick={() => { launch(remove(server.serverName)) }}>{t('mcpRemove')}</button>
             </div>
           </li>
         ))}

@@ -19,6 +19,7 @@ import {
   listBlobsPage,
   statBlob,
   uploadBlob,
+  type BlobEndpoint,
   type FetchLike,
 } from './gateway.ts'
 import { directoryPrefix, objectKey, rootRelative } from './paths.ts'
@@ -27,12 +28,7 @@ import { directoryPrefix, objectKey, rootRelative } from './paths.ts'
 export const AZURE_BLOB_PROVIDER_ID = 'azure-blob'
 
 /** Credential plus endpoint resolution performed once per operation. */
-export interface AzureBlobTarget {
-  /** Container URL without query. */
-  readonly containerUrl: string
-  /** SAS credential suffix; empty means no credential resolved. */
-  readonly sasToken: string
-}
+export type AzureBlobTarget = BlobEndpoint
 
 /** Construction options; `resolveTarget` runs per operation so refreshed credentials reach the next call. */
 export interface AzureBlobProviderOptions {
@@ -131,8 +127,8 @@ export class AzureBlobProvider implements BlobStoreProvider {
     signal?.throwIfAborted()
     const target = await this.options.resolveTarget()
     signal?.throwIfAborted()
-    if (target === undefined || target.sasToken === '') {
-      throw new BlobStoreError('no Azure Storage SAS credential resolved for this operation', 'BLOB_CREDENTIAL_MISSING')
+    if (target === undefined || (target.authentication.kind === 'sas' && target.authentication.sasToken === '')) {
+      throw new BlobStoreError('no Azure Storage credential resolved for this operation', 'BLOB_CREDENTIAL_MISSING')
     }
     return target
   }
