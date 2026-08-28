@@ -481,6 +481,15 @@ export function apply(ctx: Context): void {
         if (!response.result.ok) throw new Error(response.result.error.message)
         return response.result.value.files
       },
+      useWorkspaceFileInChat: (label, destination) => {
+        const path = `.dsh-cloud/${destination}`
+        return ctx.conversation.input.appendReference(sessionId, {
+          source: 'cloud-file',
+          ref: path,
+          label,
+          clipboardText: path,
+        })
+      },
     }),
   }, DetailsPanel)
 

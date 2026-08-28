@@ -357,7 +357,7 @@ describe('details inject API', () => {
     const instance = b.runtime.storeOf('details', ROOT) as ChatInstance
     const injected = (entry.inject as unknown as (sessionId: SessionId, actions: ChatActions) => DetailsInjected)(
       ROOT, instance.actions)
-    expect(Object.keys(injected)).toEqual(['closeDetails', 'readFile', 'openFile', 'listWorkspaceFiles'])
+    expect(Object.keys(injected)).toEqual(['closeDetails', 'readFile', 'openFile', 'listWorkspaceFiles', 'useWorkspaceFileInChat'])
     // closeDetails retires the preview target before closing the panel.
     instance.actions.setPreviewFile('/proj/out.md')
     injected.closeDetails()

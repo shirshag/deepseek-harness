@@ -744,6 +744,8 @@ export interface DetailsInjected {
   openFile: (path: string) => void
   /** List cloud files durably staged in this session's workspace. */
   listWorkspaceFiles: () => Promise<readonly CloudStagedFile[]>
+  /** Append a staged workspace file as a structured reference in the active draft. */
+  useWorkspaceFileInChat: (label: string, destination: string) => boolean
 }
 
 /** Full details-slot props: selection store, Tool output seat, injected close callback, and locale. */

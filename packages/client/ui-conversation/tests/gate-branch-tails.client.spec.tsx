@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, fireEvent, render } from '@testing-library/react'
 import { bindSnapshotSelector } from '@gyaani/dsh-client-web-react'
 import {
   createSnapshotStore, EMPTY_CHAT_SNAPSHOT, EMPTY_CONVERSATION_VIEWS,
@@ -69,6 +69,7 @@ describe('render branch tails', () => {
       baselinesReady: true, recentWorkspaceId: undefined,
     })
     const openFile = vi.fn()
+    const useWorkspaceFileInChat = vi.fn(() => true)
     const listWorkspaceFiles = vi.fn(async () => [
       { source: 'reports/summary.pdf', destination: 'reports/summary.pdf' },
       { source: 'notes.md', destination: 'notes.md' },
@@ -90,6 +91,7 @@ describe('render branch tails', () => {
         readFile={vi.fn()}
         openFile={openFile}
         listWorkspaceFiles={listWorkspaceFiles}
+        useWorkspaceFileInChat={useWorkspaceFileInChat}
         t={t}
       />,
     )
@@ -100,6 +102,13 @@ describe('render branch tails', () => {
     expect(await view.findByText('summary.pdf')).toBeTruthy()
     expect(view.getByText('notes.md')).toBeTruthy()
     view.getByTitle('reports/summary.pdf').click()
+    expect(openFile).not.toHaveBeenCalled()
+    const summaryRow = view.getByText('summary.pdf').closest('li')!
+    const [useInChat, open] = summaryRow.querySelectorAll('button')
+    fireEvent.click(useInChat as HTMLButtonElement)
+    expect(useWorkspaceFileInChat).toHaveBeenCalledWith('summary.pdf', 'reports/summary.pdf')
+    expect(await view.findByRole('button', { name: 'Added to message' })).toBeTruthy()
+    fireEvent.click(open as HTMLButtonElement)
     expect(openFile).toHaveBeenCalledWith('.dsh-cloud/reports/summary.pdf')
   })
 
@@ -184,6 +193,7 @@ describe('render branch tails', () => {
         readFile={vi.fn()}
         openFile={vi.fn()}
         listWorkspaceFiles={noWorkspaceFiles}
+        useWorkspaceFileInChat={() => true}
         t={t}
       />,
     )
@@ -244,6 +254,7 @@ describe('render branch tails', () => {
         readFile={vi.fn()}
         openFile={vi.fn()}
         listWorkspaceFiles={noWorkspaceFiles}
+        useWorkspaceFileInChat={() => true}
         t={t}
       />,
     )
@@ -298,6 +309,7 @@ describe('render branch tails', () => {
         readFile={readFile}
         openFile={openFile}
         listWorkspaceFiles={noWorkspaceFiles}
+        useWorkspaceFileInChat={() => true}
         t={t}
       />,
     )

@@ -176,11 +176,9 @@
   gap: 12px;
   width: 100%;
   padding: 7px 8px;
-  border: 0;
   border-radius: 8px;
   background: transparent;
   color: var(--dsw-alias-label-primary);
-  cursor: pointer;
   text-align: left;
 }
 
@@ -199,9 +197,25 @@
 
 .fileAction {
   flex: none;
+  border: 0;
+  padding: 0;
+  background: transparent;
   color: var(--dsw-alias-state-business-primary);
+  cursor: pointer;
   font-size: 12px;
   font-weight: 500;
+}
+
+.fileAction:disabled {
+  color: var(--dsw-alias-label-tertiary);
+  cursor: default;
+}
+
+.fileActions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
 }
 
 .fileError {
