@@ -228,13 +228,13 @@ export function DetailsPanel({
           ? <FilePreview path={previewFile} readFile={readFile} openFile={openFile} t={t} />
           : selection === null || callId === undefined
             ? <WorkspaceOverview
-                todos={todos}
-                sessionCwd={sessionCwd}
-                openFile={openFile}
-                listWorkspaceFiles={listWorkspaceFiles}
-                useProjection={useProjection}
-                t={t}
-              />
+              todos={todos}
+              sessionCwd={sessionCwd}
+              openFile={openFile}
+              listWorkspaceFiles={listWorkspaceFiles}
+              useProjection={useProjection}
+              t={t}
+            />
             : material === null
               ? <div className={css.empty}>{t('details.notInWindow')}</div>
               : (
