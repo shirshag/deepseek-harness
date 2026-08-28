@@ -4,12 +4,16 @@ import {
   downloadBlob,
   listBlobsPage,
   requestUrl,
+  sharedKeyAuthorization,
   statBlob,
   uploadBlob,
   type FetchLike,
 } from '../src/gateway.ts'
 
-const ENDPOINT = { containerUrl: 'https://acct.blob.core.windows.net/container', sasToken: '?sig=abc' }
+const ENDPOINT = {
+  containerUrl: 'https://acct.blob.core.windows.net/container',
+  authentication: { kind: 'sas' as const, sasToken: '?sig=abc' },
+}
 
 /** Build a minimal Response-like object for the gateway. */
 function httpResponse(status: number, body: string, headers: Record<string, string> = {}): Response {
@@ -31,9 +35,59 @@ describe('requestUrl', () => {
   it('composes query and credential suffix', () => {
     expect(requestUrl(ENDPOINT, '')).toBe('https://acct.blob.core.windows.net/container?sig=abc')
     expect(requestUrl(ENDPOINT, 'restype=container')).toBe('https://acct.blob.core.windows.net/container?restype=container&sig=abc')
-    const bare = { ...ENDPOINT, sasToken: 'sig=abc' }
+    const bare = { ...ENDPOINT, authentication: { kind: 'sas' as const, sasToken: 'sig=abc' } }
     expect(requestUrl(bare, '')).toBe('https://acct.blob.core.windows.net/container?sig=abc')
     expect(requestUrl(bare, 'restype=container')).toBe('https://acct.blob.core.windows.net/container?restype=container&sig=abc')
+  })
+})
+
+describe('Shared Key authentication', () => {
+  const authentication = { kind: 'sharedKey' as const, accountName: 'acct', accountKey: 'dGVzdC1rZXk=' }
+  const endpoint = { containerUrl: ENDPOINT.containerUrl, authentication }
+
+  it('signs canonicalized headers and resource with the account key', () => {
+    expect(sharedKeyAuthorization(
+      authentication,
+      'GET',
+      'https://acct.blob.core.windows.net/container?restype=container&comp=list',
+      { 'x-ms-version': '2023-11-03', 'x-ms-date': 'Tue, 01 Sep 2026 12:00:00 GMT' },
+    )).toBe('SharedKey acct:9pTWDH6H4UHy9UtQCLmLFAf4kxl9VZmXgXEVL9R98Z8=')
+  })
+
+  it('sends Shared Key headers without appending a credential query', async () => {
+    const { calls, impl } = fetchReturning(httpResponse(200, '<Blobs></Blobs>'))
+    await listBlobsPage(impl, endpoint, '', undefined, undefined)
+    const request = calls[0]!
+    const headers = request.init?.headers as Record<string, string>
+    expect(new URL(request.url).searchParams.get('sig')).toBeNull()
+    expect(headers.Authorization).toMatch(/^SharedKey acct:/)
+    expect(headers['x-ms-date']).toMatch(/GMT$/)
+  })
+
+  it('authenticates blob download and upload requests', async () => {
+    const calls: Array<{ url: string; init?: RequestInit | undefined }> = []
+    const responses = [
+      httpResponse(200, 'stored', { ETag: '"old"' }),
+      httpResponse(201, '', { ETag: '"new"' }),
+    ]
+    const impl: FetchLike = (url, init) => {
+      calls.push({ url, init })
+      return Promise.resolve(responses.shift()!)
+    }
+
+    await expect(downloadBlob(impl, endpoint, 'docs/report.txt')).resolves.toEqual({
+      data: new TextEncoder().encode('stored'),
+      etag: '"old"',
+    })
+    await expect(uploadBlob(impl, endpoint, 'docs/report.txt', new TextEncoder().encode('updated'), {})).resolves.toEqual({ etag: '"new"' })
+
+    expect(calls.map(call => call.init?.method)).toEqual(['GET', 'PUT'])
+    expect(calls[0]?.url).toBe('https://acct.blob.core.windows.net/container/docs/report.txt')
+    expect(calls[1]?.url).toBe('https://acct.blob.core.windows.net/container/docs/report.txt')
+    const writeHeaders = calls[1]?.init?.headers as Record<string, string>
+    expect(writeHeaders.Authorization).toMatch(/^SharedKey acct:/)
+    expect(writeHeaders['Content-Length']).toBe('7')
+    expect(writeHeaders['x-ms-blob-type']).toBe('BlockBlob')
   })
 })
 

@@ -3,7 +3,10 @@ import type { BlobListResult } from '@gyaani/dsh-blob-store'
 import { AZURE_BLOB_PROVIDER_ID, AzureBlobProvider } from '../src/provider.ts'
 import type { FetchLike } from '../src/gateway.ts'
 
-const TARGET = { containerUrl: 'https://acct.blob.core.windows.net/container', sasToken: '?sig=abc' }
+const TARGET = {
+  containerUrl: 'https://acct.blob.core.windows.net/container',
+  authentication: { kind: 'sas' as const, sasToken: '?sig=abc' },
+}
 
 function httpResponse(status: number, body: string, headers: Record<string, string> = {}): Response {
   return new Response(body, { status, headers })
@@ -105,7 +108,7 @@ describe('AzureBlobProvider', () => {
   })
 
   it('fails operations with BLOB_CREDENTIAL_MISSING when the SAS is empty', async () => {
-    const azure = provider({ containerUrl: TARGET.containerUrl, sasToken: '' })
+    const azure = provider({ containerUrl: TARGET.containerUrl, authentication: { kind: 'sas', sasToken: '' } })
     await expect(azure.read('a.txt')).rejects.toThrow(expect.objectContaining({ code: 'BLOB_CREDENTIAL_MISSING' }))
   })
 

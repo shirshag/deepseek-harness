@@ -1,11 +1,12 @@
 /**
- * REST transport for the Azure Blob service ("Shared Key"-free SAS
- * authentication) over an injected `fetch`. Every failure maps onto the shared
+ * REST transport for the Azure Blob service with SAS or Shared Key
+ * authentication over an injected `fetch`. Every failure maps onto the shared
  * {@link BlobStoreError} taxonomy; caller cancellation wins over transport
  * errors at every await point.
  * @module @gyaani/dsh-blob-store-azure/gateway
  */
 
+import { createHmac } from 'node:crypto'
 import { BlobStoreError } from '@gyaani/dsh-blob-store'
 import { parseListBlobsResponse, type RawListPage } from './xml.ts'
 
@@ -15,12 +16,33 @@ export const AZURE_BLOB_API_VERSION = '2023-11-03'
 /** Minimal fetch surface the provider runs on; tests substitute fakes. */
 export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>
 
-/** Endpoint pieces every request needs: the container URL plus its credential suffix. */
+/** A Shared Access Signature query credential. */
+export interface SasAuthentication {
+  /** Authentication discriminator. */
+  readonly kind: 'sas'
+  /** Credential query suffix. */
+  readonly sasToken: string
+}
+
+/** An Azure Storage account key used for the Shared Key authorization scheme. */
+export interface SharedKeyAuthentication {
+  /** Authentication discriminator. */
+  readonly kind: 'sharedKey'
+  /** Azure Storage account name. */
+  readonly accountName: string
+  /** Base64-encoded Azure Storage account key. */
+  readonly accountKey: string
+}
+
+/** Credential accepted by the Azure Blob REST transport. */
+export type AzureBlobAuthentication = SasAuthentication | SharedKeyAuthentication
+
+/** Endpoint pieces every request needs: the container URL and credential. */
 export interface BlobEndpoint {
   /** Container URL without query, e.g. `https://acct.blob.core.windows.net/container`. */
   readonly containerUrl: string
-  /** Credential query suffix (`''` never occurs: the provider requires a SAS). */
-  readonly sasToken: string
+  /** Credential used for this request. */
+  readonly authentication: AzureBlobAuthentication
 }
 
 /** HTTP freshness conditions mapped onto `If-Match` / `If-None-Match` headers. */
@@ -38,8 +60,7 @@ export interface BlobHttpConditions {
  * @returns the complete request URL.
  */
 export function requestUrl(endpoint: BlobEndpoint, query: string): string {
-  if (query === '') return `${endpoint.containerUrl}?${withoutQueryMark(endpoint.sasToken)}`
-  return `${endpoint.containerUrl}?${query}&${withoutQueryMark(endpoint.sasToken)}`
+  return appendQuery(endpoint.containerUrl, query, endpoint.authentication)
 }
 
 /**
@@ -49,7 +70,14 @@ export function requestUrl(endpoint: BlobEndpoint, query: string): string {
  * @returns the complete request URL.
  */
 export function objectRequestUrl(endpoint: BlobEndpoint, key: string): string {
-  return `${endpoint.containerUrl}/${key}?${withoutQueryMark(endpoint.sasToken)}`
+  return appendQuery(`${endpoint.containerUrl}/${key}`, '', endpoint.authentication)
+}
+
+/** Append service parameters and a SAS credential when that scheme is selected. */
+function appendQuery(baseUrl: string, query: string, authentication: AzureBlobAuthentication): string {
+  const sasToken = authentication.kind === 'sas' ? withoutQueryMark(authentication.sasToken) : ''
+  const parts = [query, sasToken].filter(part => part !== '')
+  return parts.length === 0 ? baseUrl : `${baseUrl}?${parts.join('&')}`
 }
 
 /** Strip one leading `?` from a SAS token so callers can join it uniformly. */
@@ -85,7 +113,7 @@ export async function listBlobsPage(
   })
   const response = await perform('list', signal, () => fetchImpl(requestUrl(endpoint, params.toString()), {
     method: 'GET',
-    headers: azureHeaders(),
+    headers: authenticatedHeaders(endpoint, 'GET', requestUrl(endpoint, params.toString())),
     signal: signal ?? null,
   }))
   requireStatus(response, 'list')
@@ -108,7 +136,7 @@ export async function downloadBlob(
 ): Promise<{ data: Uint8Array; etag: string }> {
   const response = await perform('read', signal, () => fetchImpl(objectRequestUrl(endpoint, objectQuery(key)), {
     method: 'GET',
-    headers: azureHeaders(),
+    headers: authenticatedHeaders(endpoint, 'GET', objectRequestUrl(endpoint, objectQuery(key))),
     signal: signal ?? null,
   }))
   requireStatus(response, 'read')
@@ -131,7 +159,7 @@ export async function statBlob(
 ): Promise<{ exists: boolean; etag?: string }> {
   const response = await perform('probe', signal, () => fetchImpl(objectRequestUrl(endpoint, objectQuery(key)), {
     method: 'HEAD',
-    headers: azureHeaders(),
+    headers: authenticatedHeaders(endpoint, 'HEAD', objectRequestUrl(endpoint, objectQuery(key))),
     signal: signal ?? null,
   }))
   if (response.status === 404) return { exists: false }
@@ -158,14 +186,15 @@ export async function uploadBlob(
   conditions: BlobHttpConditions,
   signal?: AbortSignal,
 ): Promise<{ etag: string }> {
-  const headers: Record<string, string> = {
-    ...azureHeaders(),
+  const url = objectRequestUrl(endpoint, objectQuery(key))
+  const headers = authenticatedHeaders(endpoint, 'PUT', url, {
     'x-ms-blob-type': 'BlockBlob',
     'Content-Type': 'application/octet-stream',
+    'Content-Length': String(data.byteLength),
     ...(conditions.ifMatch !== undefined ? { 'If-Match': conditions.ifMatch } : {}),
     ...(conditions.ifNoneMatchStar === true ? { 'If-None-Match': '*' } : {}),
-  }
-  const response = await perform('write', signal, () => fetchImpl(objectRequestUrl(endpoint, objectQuery(key)), {
+  })
+  const response = await perform('write', signal, () => fetchImpl(url, {
     method: 'PUT',
     headers,
     body: data as unknown as BodyInit,
@@ -175,9 +204,95 @@ export async function uploadBlob(
   return { etag: response.headers.get('ETag') ?? '' }
 }
 
-/** Version and type headers every request carries. */
-function azureHeaders(): Record<string, string> {
-  return { 'x-ms-version': AZURE_BLOB_API_VERSION, Accept: 'application/xml' }
+/** Add the Blob API headers and Shared Key authorization when selected. */
+function authenticatedHeaders(
+  endpoint: BlobEndpoint,
+  method: string,
+  url: string,
+  extra: Record<string, string> = {},
+): Record<string, string> {
+  const headers = { 'x-ms-version': AZURE_BLOB_API_VERSION, Accept: 'application/xml', ...extra }
+  if (endpoint.authentication.kind === 'sas') return headers
+  const signedHeaders = { ...headers, 'x-ms-date': new Date().toUTCString() }
+  return {
+    ...signedHeaders,
+    Authorization: sharedKeyAuthorization(endpoint.authentication, method, url, signedHeaders),
+  }
+}
+
+/**
+ * Produce the Azure Blob Shared Key authorization value for an already-dated request.
+ * @param authentication - account name and Base64 account key.
+ * @param method - uppercase HTTP method.
+ * @param url - complete request URL, including service query parameters.
+ * @param headers - request headers, including `x-ms-date`.
+ * @returns the `SharedKey` authorization value.
+ */
+export function sharedKeyAuthorization(
+  authentication: SharedKeyAuthentication,
+  method: string,
+  url: string,
+  headers: Record<string, string>,
+): string {
+  const stringToSign = [
+    method,
+    headerValue(headers, 'Content-Encoding'),
+    headerValue(headers, 'Content-Language'),
+    contentLengthForSigning(headers),
+    headerValue(headers, 'Content-MD5'),
+    headerValue(headers, 'Content-Type'),
+    headerValue(headers, 'Date'),
+    headerValue(headers, 'If-Modified-Since'),
+    headerValue(headers, 'If-Match'),
+    headerValue(headers, 'If-None-Match'),
+    headerValue(headers, 'If-Unmodified-Since'),
+    headerValue(headers, 'Range'),
+    canonicalizedHeaders(headers),
+    canonicalizedResource(authentication.accountName, url),
+  ].join('\n')
+  const signature = createHmac('sha256', Buffer.from(authentication.accountKey, 'base64'))
+    .update(stringToSign, 'utf8')
+    .digest('base64')
+  return `SharedKey ${authentication.accountName}:${signature}`
+}
+
+/** Read a request header independent of its source casing. */
+function headerValue(headers: Record<string, string>, name: string): string {
+  const found = Object.entries(headers).find(([candidate]) => candidate.toLowerCase() === name.toLowerCase())
+  return found?.[1] ?? ''
+}
+
+/** Azure signs zero content length as an empty field for the selected API version. */
+function contentLengthForSigning(headers: Record<string, string>): string {
+  const value = headerValue(headers, 'Content-Length')
+  return value === '0' ? '' : value
+}
+
+/** Canonicalize every `x-ms-` request header into Azure's signature form. */
+function canonicalizedHeaders(headers: Record<string, string>): string {
+  return Object.entries(headers)
+    .filter(([name]) => name.toLowerCase().startsWith('x-ms-'))
+    .map(([name, value]) => [name.toLowerCase(), value.trim().replace(/\s+/g, ' ')] as const)
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([name, value]) => `${name}:${value}\n`)
+    .join('')
+}
+
+/** Canonicalize the account-qualified resource and sorted query parameters. */
+function canonicalizedResource(accountName: string, value: string): string {
+  const url = new URL(value)
+  const valuesByName = new Map<string, string[]>()
+  for (const [name, queryValue] of url.searchParams) {
+    const key = name.toLowerCase()
+    const values = valuesByName.get(key) ?? []
+    values.push(queryValue)
+    valuesByName.set(key, values)
+  }
+  const query = [...valuesByName.entries()]
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([name, values]) => `\n${name}:${values.sort().join(',')}`)
+    .join('')
+  return `/${accountName}${url.pathname}${query}`
 }
 
 /**

@@ -4,6 +4,7 @@
 export type PluginsSettingsLocaleKey =
   | 'nav' | 'title' | 'intro' | 'tabs' | 'configurableTab' | 'empty'
   | 'mcpTab' | 'mcpTitle' | 'mcpIntro' | 'mcpAdd' | 'mcpEmpty' | 'mcpEnabled' | 'mcpDisabled'
+  | 'mcpCatalogTitle' | 'mcpCatalogIntro' | 'mcpCatalogAdd' | 'mcpCatalogConnected' | 'mcpCatalogAdmin' | 'mcpCatalogError'
   | 'mcpEdit' | 'mcpRemove' | 'mcpCancel' | 'mcpSave' | 'mcpEnable' | 'mcpDisable' | 'mcpReconnect' | 'mcpLabel' | 'mcpServerName' | 'mcpTransport'
   | 'mcpCommand' | 'mcpArguments' | 'mcpWorkingDirectory' | 'mcpCredentials' | 'mcpUrl' | 'mcpNameError'
   | 'mcpCredentialStatus' | 'mcpCredentialConfigured' | 'mcpCredentialMissing' | 'mcpCredentialWritable' | 'mcpCredentialReadOnly'
@@ -30,6 +31,12 @@ export const en: Record<PluginsSettingsLocaleKey, string> = {
   mcpIntro: 'Connect local or remote MCP tools for every Web session.',
   mcpAdd: 'Add server',
   mcpEmpty: 'No MCP servers have been added.',
+  mcpCatalogTitle: 'Business integrations',
+  mcpCatalogIntro: 'Connect supported workspaces without entering OAuth application credentials.',
+  mcpCatalogAdd: 'Add integration',
+  mcpCatalogConnected: 'Connected',
+  mcpCatalogAdmin: 'Administrator setup required',
+  mcpCatalogError: 'Unable to load or add MCP integrations.',
   mcpEnabled: 'Enabled',
   mcpDisabled: 'Disabled',
   mcpEdit: 'Edit',
@@ -107,6 +114,12 @@ export const zh: Record<PluginsSettingsLocaleKey, string> = {
   mcpIntro: 'Connect local or remote MCP tools for every Web session.',
   mcpAdd: 'Add server',
   mcpEmpty: 'No MCP servers have been added.',
+  mcpCatalogTitle: 'Business integrations',
+  mcpCatalogIntro: 'Connect supported workspaces without entering OAuth application credentials.',
+  mcpCatalogAdd: 'Add integration',
+  mcpCatalogConnected: 'Connected',
+  mcpCatalogAdmin: 'Administrator setup required',
+  mcpCatalogError: 'Unable to load or add MCP integrations.',
   mcpEnabled: 'Enabled',
   mcpDisabled: 'Disabled',
   mcpEdit: 'Edit',
