@@ -12,6 +12,8 @@ The first batch covers the shell executor (`bash`), the agent loop's tool-call p
 
 The **MCP servers** tab is a profile-wide directory rather than a plugin card. It creates validated stdio or Streamable HTTP definitions in the `mcp` settings namespace, preserves the selected tool namespace while editing a display label, and refreshes from pushed settings updates. Header and environment entries name credential references; their configured/writable status is read through the credentials domain, and a secret can be set there without returning its value to the browser.
 
+The **MCP workflows** tab stores named workflows in `mcp-workflows`. A workflow can run from the composer’s **Automations** menu, use a natural-language automatic rule, search the Knowledge Base, answer the user, and select an action from a connected MCP server. The editor prevents saving an unavailable action; the selected action always asks for approval before it is dispatched.
+
 ## Extension point
 
 The section declares `settings.plugins.tab`, a root list slot whose labels become ordered tabs. It keeps a tab mounted after its first selection, so local drafts and read-only snapshots survive tab switches. The package registers its own `configurable` contribution, which declares the nested `settings.plugin.item` list slot. A plugin that ships a browser half registers its own card into that nested slot and owns its controls; this package neither enumerates namespaces nor renders a form it was not given. Both levels follow the contribution's `order`.

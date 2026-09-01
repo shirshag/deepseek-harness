@@ -16,6 +16,8 @@ import type {} from '@gyaani/dsh-client-locale/client'
 // and the ctx.settingsScope Context merge. Cross-plugin collaboration goes
 // through the service, never a value import (client bundle purity gate).
 import type {} from '@gyaani/dsh-client-ui-settings/client'
+// Type-only: the composer slot declaration used by the Automations control.
+import type {} from '@gyaani/dsh-client-ui-conversation/client'
 import type { ClientContext } from '@gyaani/dsh-client-runtime/client'
 import { resolveSlotLabel } from '@gyaani/dsh-client-ui-slots'
 // Type-only: the ctx.remote Context merge and the forwarded-event key face.
@@ -28,6 +30,8 @@ import { PluginsSettingsSection } from './PluginsSettingsSection.tsx'
 import type { PluginsSettingsSectionInjected, PluginsSettingsTabEntry } from './PluginsSettingsSection.tsx'
 import { WebSearchCard } from './WebSearchCard.tsx'
 import { McpServersTab } from './McpServersTab.tsx'
+import { McpWorkflowsTab } from './McpWorkflowsTab.tsx'
+import { AutomationMenu } from './AutomationMenu.tsx'
 import { AGENT_LOOP_NS, AgentLoopCardController } from './agent-loop-card-controller.ts'
 import { SHELL_NS, BashCardController } from './bash-card-controller.ts'
 import { WEB_SEARCH_NS, WebSearchCardController } from './web-search-card-controller.ts'
@@ -141,6 +145,22 @@ export function apply(ctx: ClientContext): void {
     locale: NS,
     inject: () => ({ api }),
   }, McpServersTab))
+
+  ctx.slots.inject('settings.plugins.tab', () => ctx.slots.register({
+    name: 'settings.plugins.tab',
+    id: 'mcp-workflows',
+    order: 10,
+    label: () => 'MCP workflows',
+    locale: NS,
+    inject: () => ({ api }),
+  }, McpWorkflowsTab))
+
+  ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
+    name: 'conversation.input.left',
+    id: 'mcp-workflows',
+    order: 30,
+    locale: NS,
+  }, AutomationMenu))
 
   ctx.slots.inject('settings.plugin.item', function* () {
     yield ctx.slots.register({

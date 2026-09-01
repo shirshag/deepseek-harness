@@ -43,7 +43,7 @@ export function parseListBlobsResponse(xml: string): RawListPage {
   const blobs = [...xml.matchAll(/<Blob>[\s\S]*?<\/Blob>/g)]
     .map(match => rawBlob(match[0].slice('<Blob>'.length, -'</Blob>'.length)))
   const prefixes = [...xml.matchAll(/<BlobPrefix>[\s\S]*?<\/BlobPrefix>/g)]
-    .map(match => withTrailingSlash(unescapeXml(match[0].slice('<BlobPrefix>'.length, -'</BlobPrefix>'.length))))
+    .map(match => withTrailingSlash(prefixName(match[0].slice('<BlobPrefix>'.length, -'</BlobPrefix>'.length))))
   const markerMatch = /<NextMarker>[\s\S]*?<\/NextMarker>/.exec(xml)
   const nextMarker = markerMatch === null
     ? undefined
@@ -53,6 +53,15 @@ export function parseListBlobsResponse(xml: string): RawListPage {
     prefixes,
     ...(nextMarker !== undefined && nextMarker !== '' ? { nextMarker } : {}),
   }
+}
+
+/**
+ * Read a `<BlobPrefix>` name. Hierarchical-namespace accounts wrap the name in
+ * a `<Name>` element alongside a `<Properties>` block, while flat accounts may
+ * carry the bare text, so the element wins whenever it is present.
+ */
+function prefixName(block: string): string {
+  return text(block, 'Name') ?? unescapeXml(block)
 }
 
 /** Normalize a prefix name to exactly one trailing slash. */

@@ -79,11 +79,16 @@ Every MCP tool has two names: the raw MCP name (sent on the wire in `tools/call`
 
 HTTP and SSE definitions can use OAuth. Settings stores only optional client-ID and client-secret references plus requested scopes; registered clients, PKCE verifiers, discovery data, and tokens stay in the credentials provider. The editor shows the exact `http://localhost:<port>/mcp/oauth/callback` URI to register with the provider. Authorization is loopback-only: the browser that completes it must run on the Web host machine.
 
+## Configured workflows
+
+The manager also owns the `mcp-workflows` settings namespace. A workflow has a manual composer trigger, an automatic natural-language rule, or both; it can tell the model to search the Knowledge Base, answer the user, and then call one selected live MCP tool. The composer lists enabled manual workflows under **Automations** and inserts an activation marker without sending the message. Every selected external MCP action is gated by the normal approval service, so an unavailable confirmation channel fails closed before the call is dispatched.
+
 ## Services consumed
 
 | Service | Usage |
 |---|---|
 | `ctx.tools` | Register/unregister MCP tools |
+| `ctx.systemPrompt` | Publish enabled workflow instructions to the model |
 
 ## Model Experience
 

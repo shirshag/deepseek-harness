@@ -16,9 +16,10 @@ loadLayeredEnv('azure-blob-check')
 const connectionString = required('AZURE_STORAGE_CONNECTION_STRING')
 const containerName = required('AZURE_CONTAINER_NAME')
 const endpoint = endpointFrom(connectionString, containerName)
+const prefix = listingPrefix(process.env.AZURE_BLOB_PREFIX)
 
 try {
-  const page = await listBlobsPage(fetch, endpoint, '', 1, undefined, AbortSignal.timeout(15_000))
+  const page = await listBlobsPage(fetch, endpoint, prefix, 1, undefined, AbortSignal.timeout(15_000))
   console.log(`Azure Blob authentication succeeded. Listed ${String(page.blobs.length + page.prefixes.length)} entry or entries.`)
 } catch (error: unknown) {
   const message = error instanceof Error ? error.message : String(error)
@@ -26,6 +27,15 @@ try {
   const detail = authenticationDetail(error)
   if (detail !== undefined) console.error(`Azure authentication detail: ${detail}`)
   process.exitCode = 1
+}
+
+/**
+ * Normalize the optional listing scope under the container into an Azure
+ * listing prefix: no leading slash, one trailing slash, `''` when unset.
+ */
+function listingPrefix(value: string | undefined): string {
+  const parts = (value ?? '').split('/').filter(segment => segment.trim() !== '')
+  return parts.length === 0 ? '' : `${parts.join('/')}/`
 }
 
 /** Return one required non-empty environment variable without exposing its value. */

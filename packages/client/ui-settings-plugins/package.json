@@ -36,6 +36,7 @@
         "@gyaani/dsh-client-locale",
         "@gyaani/dsh-client-runtime",
         "@gyaani/dsh-client-ui-settings",
+        "@gyaani/dsh-client-ui-conversation",
         "@gyaani/dsh-api-remotes"
       ],
       "platform": "web"
@@ -53,6 +54,7 @@
     "@gyaani/dsh-client-locale": "workspace:^",
     "@gyaani/dsh-client-runtime": "workspace:^",
     "@gyaani/dsh-client-ui-primitives": "workspace:^",
+    "@gyaani/dsh-client-ui-conversation": "workspace:^",
     "@gyaani/dsh-client-ui-settings": "workspace:^",
     "@gyaani/dsh-client-ui-slots": "workspace:^",
     "@gyaani/dsh-client-web-react": "workspace:^",
@@ -67,6 +69,7 @@
     "@gyaani/dsh-client-runtime": "workspace:^",
     "@gyaani/dsh-client-test-runtime": "workspace:^",
     "@gyaani/dsh-client-ui-primitives": "workspace:^",
+    "@gyaani/dsh-client-ui-conversation": "workspace:^",
     "@gyaani/dsh-client-ui-settings": "workspace:^",
     "@gyaani/dsh-client-ui-slots": "workspace:^",
     "@gyaani/dsh-client-web-react": "workspace:^",

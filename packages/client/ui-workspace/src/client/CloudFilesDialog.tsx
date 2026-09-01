@@ -36,12 +36,34 @@ function basename(path: string): string {
   return slash === -1 ? trimmed : trimmed.slice(slash + 1)
 }
 
-/** Return breadcrumb locations from root through the selected prefix. */
-function breadcrumbs(path: string): readonly { label: string; path: string }[] {
+/** One breadcrumb location, or the collapsed marker standing in for hidden ones. */
+interface Crumb {
+  readonly label: string
+  readonly path: string
+  /** True for the single marker replacing the hidden middle locations. */
+  readonly elided?: boolean
+}
+
+/** Locations kept at both ends when a deep path is collapsed: root plus the last two. */
+const VISIBLE_CRUMBS = 3
+
+/**
+ * Return breadcrumb locations from root through the selected prefix. Deep paths
+ * keep the root and the two nearest locations, with one marker standing in for
+ * the hidden middle, so the trail stays on one row instead of wrapping.
+ */
+function breadcrumbs(path: string): readonly Crumb[] {
   const parts = path.replace(/\/+$/, '').split('/').filter(Boolean)
-  return [
+  const all: Crumb[] = [
     { label: 'Knowledge Base', path: '' },
     ...parts.map((part, index) => ({ label: part, path: parts.slice(0, index + 1).join('/') })),
+  ]
+  if (all.length <= VISIBLE_CRUMBS + 1) return all
+  const hidden = all.slice(1, -(VISIBLE_CRUMBS - 1))
+  return [
+    all[0] as Crumb,
+    { label: '…', path: (hidden.at(-1) as Crumb).path, elided: true },
+    ...all.slice(-(VISIBLE_CRUMBS - 1)),
   ]
 }
 
@@ -203,6 +225,8 @@ export function CloudFilesDialog({
             <button
               type="button"
               className={css.breadcrumbButton}
+              title={crumb.elided === true ? crumb.path : crumb.label}
+              {...(crumb.elided === true ? { 'aria-label': `Go to ${crumb.path}` } : {})}
               disabled={crumb.path === path || phase === 'loading'}
               onClick={() => { setPath(crumb.path) }}
             >
@@ -258,23 +282,25 @@ export function CloudFilesDialog({
             <span>Available in this workspace</span>
             <span>Downloaded files stay available after you close this dialog.</span>
           </div>
-          {readyFiles.map((file) => {
-            const added = addedDestinations.includes(file.destination)
-            return (
-              <div className={css.readyFile} key={file.destination}>
-                <IconFolderOpenOutline16 size={18} />
-                <span className={css.readyName}>{file.label}</span>
-                <Button
-                  size="sm"
-                  variant={added ? 'outline' : 'primary'}
-                  disabled={added}
-                  onClick={() => { addToMessage(file) }}
-                >
-                  {added ? 'Added to message' : 'Use in chat'}
-                </Button>
-              </div>
-            )
-          })}
+          <div className={css.readyList}>
+            {readyFiles.map((file) => {
+              const added = addedDestinations.includes(file.destination)
+              return (
+                <div className={css.readyFile} key={file.destination}>
+                  <IconFolderOpenOutline16 size={18} />
+                  <span className={css.readyName}>{file.label}</span>
+                  <Button
+                    size="sm"
+                    variant={added ? 'outline' : 'primary'}
+                    disabled={added}
+                    onClick={() => { addToMessage(file) }}
+                  >
+                    {added ? 'Added to message' : 'Use in chat'}
+                  </Button>
+                </div>
+              )
+            })}
+          </div>
         </section>
       )}
     </Modal>

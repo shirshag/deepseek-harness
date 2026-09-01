@@ -1,19 +1,26 @@
 .dialog {
   width: min(720px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
 }
 
+/* The header/description/body column scrolls; the footer stays reachable. */
 .content {
+  min-height: 0;
   max-height: min(72vh, 680px);
+  overflow-y: auto;
 }
 
 .breadcrumbs {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 2px;
   min-height: 28px;
   margin: -2px 0 14px;
-  padding: 0;
+  padding: 0 0 2px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
   color: var(--dsw-alias-label-secondary);
   font-size: 12px;
 }
@@ -21,13 +28,14 @@
 .breadcrumb {
   display: inline-flex;
   align-items: center;
+  flex: none;
   min-width: 0;
 }
 
 .separator { margin: 0 5px; color: var(--dsw-alias-label-tertiary); }
 
 .breadcrumbButton {
-  max-width: 220px;
+  max-width: min(220px, 40vw);
   overflow: hidden;
   border: 0;
   padding: 3px 5px;
@@ -44,7 +52,7 @@
 
 .list {
   overflow: auto;
-  max-height: 356px;
+  max-height: clamp(160px, 42vh, 356px);
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: 14px;
   background: var(--dsw-alias-bg-base);
@@ -67,21 +75,36 @@
 }
 
 .entry:last-child { border-bottom: 0; }
+/* Narrow dialogs drop the trailing action onto its own line instead of crushing the name. */
+.entry, .readyFile { flex-wrap: wrap; row-gap: 8px; }
 button.entry { cursor: pointer; }
 button.entry:hover { background: var(--dsw-alias-interactive-bg-hover); }
-.entryName { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; }
+.entryName { min-width: 0; flex: 1 1 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; }
 .entryMeta { flex: none; color: var(--dsw-alias-label-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
 
 .status, .empty, .error { padding: 28px 16px; text-align: center; font-size: 13px; color: var(--dsw-alias-label-secondary); }
 .error { color: var(--dsw-alias-state-error-primary); }
 .more { width: 100%; margin-top: 8px; }
 .ready {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  min-height: 0;
   margin-top: 18px;
+  margin-bottom: 4px;
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: 14px;
   overflow: hidden;
   background: var(--dsw-alias-bg-base);
   box-shadow: var(--dsw-shadow-lv1);
+}
+
+/* The staged files scroll inside the card; the heading above them stays put. */
+.readyList {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  max-height: clamp(140px, 30vh, 260px);
 }
 
 .readyHeading {
@@ -110,4 +133,18 @@ button.entry:hover { background: var(--dsw-alias-interactive-bg-hover); }
 }
 
 .readyFile + .readyFile { border-top: 1px solid var(--dsw-alias-border-l2); }
-.readyName { min-width: 0; flex: 1; overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.readyName { min-width: 0; flex: 1 1 150px; overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Phone-width viewports: full-bleed gutters, tighter rows, shorter listing. */
+@media (max-width: 520px) {
+  .dialog { width: 100%; }
+  .list { max-height: clamp(140px, 38vh, 300px); }
+  .entry, .readyFile { gap: 10px; padding-inline: 12px; }
+  .breadcrumbs { margin-bottom: 10px; }
+}
+
+/* Short viewports: the listing yields height before the dialog starts clipping. */
+@media (max-height: 620px) {
+  .list { max-height: clamp(120px, 32vh, 260px); }
+  .ready { margin-top: 12px; }
+}

@@ -42,3 +42,7 @@ worktrees/
 .typert-*/
 website/.vitepress/.temp/
 website/.vitepress/cache/
+*.zh.md
+packages/mcp/mcp-client/README.zh.md
+packages/client/ui-settings-plugins/README.zh.md
+CONTRIBUTING.zh.md

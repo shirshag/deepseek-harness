@@ -1,6 +1,6 @@
 # 贡献
 
-[English](CONTRIBUTING.md) | 中文
+[Englishh](CONTRIBUTING.md) | 中文
 
 感谢你愿意为 Gyaani 作出贡献！
 
