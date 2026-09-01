@@ -268,14 +268,18 @@ function contentLengthForSigning(headers: Record<string, string>): string {
   return value === '0' ? '' : value
 }
 
-/** Canonicalize every `x-ms-` request header into Azure's signature form. */
+/**
+ * Canonicalize every `x-ms-` request header into Azure's signature form. The
+ * lines carry no trailing newline: the string-to-sign joins this field with the
+ * canonicalized resource, and a trailing newline would add an empty field.
+ */
 function canonicalizedHeaders(headers: Record<string, string>): string {
   return Object.entries(headers)
     .filter(([name]) => name.toLowerCase().startsWith('x-ms-'))
     .map(([name, value]) => [name.toLowerCase(), value.trim().replace(/\s+/g, ' ')] as const)
     .sort(([left], [right]) => left.localeCompare(right))
-    .map(([name, value]) => `${name}:${value}\n`)
-    .join('')
+    .map(([name, value]) => `${name}:${value}`)
+    .join('\n')
 }
 
 /** Canonicalize the account-qualified resource and sorted query parameters. */

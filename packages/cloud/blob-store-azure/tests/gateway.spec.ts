@@ -51,7 +51,7 @@ describe('Shared Key authentication', () => {
       'GET',
       'https://acct.blob.core.windows.net/container?restype=container&comp=list',
       { 'x-ms-version': '2023-11-03', 'x-ms-date': 'Tue, 01 Sep 2026 12:00:00 GMT' },
-    )).toBe('SharedKey acct:9pTWDH6H4UHy9UtQCLmLFAf4kxl9VZmXgXEVL9R98Z8=')
+    )).toBe('SharedKey acct:XNmZNvhNpCWr6YeQHvC6ZTHk6yY50eBCyVnmDUwIrjI=')
   })
 
   it('sends Shared Key headers without appending a credential query', async () => {

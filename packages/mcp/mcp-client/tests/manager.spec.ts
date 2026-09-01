@@ -1,7 +1,10 @@
 /** Tests for the durable Web MCP server definition schema. */
 
 import { describe, expect, it } from 'vitest'
-import { McpSettingsSchema, mcpOAuthAppOrigin, mcpOAuthRedirectUri, oauthResultPage, validateMcpDefinitions } from '../src/manager.ts'
+import {
+  McpSettingsSchema, McpWorkflowsSettingsSchema, mcpOAuthAppOrigin, mcpOAuthRedirectUri, oauthResultPage,
+  validateMcpDefinitions, validateMcpWorkflowDefinitions, workflowPrompt,
+} from '../src/manager.ts'
 
 describe('McpServerManager settings', () => {
   it('rejects a literal environment instead of accepting a secret in settings', () => {
@@ -50,5 +53,43 @@ describe('McpServerManager settings', () => {
     expect(() => validateMcpDefinitions(settings, { catalog: {
       slack: { url: 'https://mcp.example.test/slack', clientIdRef: 'SLACK_CLIENT' },
     } })).toThrow('must use its administrator configuration')
+  })
+
+  it('requires an answer before an approval-gated external MCP action', () => {
+    const workflows = McpWorkflowsSettingsSchema({
+      workflows: [{
+        id: 'issue-triage', name: 'Issue triage', enabled: true,
+        trigger: { manual: true, automatic: true, rule: 'The user reports an issue.' },
+        steps: [{
+          kind: 'mcp-tool', serverName: 'linear', toolName: 'mcp__linear__create_issue',
+          instruction: 'Create a ticket.', requireApproval: true,
+        }],
+      }],
+    } as never)
+    const servers = McpSettingsSchema({
+      servers: [{ transport: 'stdio', serverName: 'linear', command: 'node' }],
+    } as never)
+
+    expect(() => { validateMcpWorkflowDefinitions(workflows, servers) }).toThrow('must answer before')
+  })
+
+  it('renders automatic matching, Knowledge Base, and approval guidance for enabled workflows', () => {
+    const prompt = workflowPrompt([{
+      id: 'issue-triage', name: 'Issue triage', enabled: true,
+      trigger: { manual: true, automatic: true, rule: 'The user reports an issue.' },
+      steps: [
+        { kind: 'knowledge-base' },
+        { kind: 'answer' },
+        {
+          kind: 'mcp-tool', serverName: 'linear', toolName: 'mcp__linear__create_issue',
+          instruction: 'Create a ticket from the report.', requireApproval: true,
+        },
+      ],
+    }])
+
+    expect(prompt).toContain('[Automation: issue-triage]')
+    expect(prompt).toContain('Search the Knowledge Base first')
+    expect(prompt).toContain('Give the user a clear answer before any external action')
+    expect(prompt).toContain('approval prompt')
   })
 })

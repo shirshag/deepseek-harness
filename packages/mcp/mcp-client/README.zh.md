@@ -79,11 +79,16 @@ Web profile 组合 `@gyaani/dsh-mcp-client/manager` 时，它拥有 `mcp` 用户
 
 HTTP 和 SSE 定义可使用 OAuth。设置只存储可选的客户端 ID 和客户端密钥引用以及请求的作用域；已注册的客户端、PKCE verifier、发现数据和 token 始终存储在凭据提供方中。编辑器会显示必须在提供方中注册的精确 `http://localhost:<port>/mcp/oauth/callback` URI。授权仅限回环地址：完成授权的浏览器必须运行在 Web host 所在的机器上。
 
+## 已配置的工作流
+
+管理器还拥有 `mcp-workflows` 设置命名空间。一个工作流可有手动的 composer 触发器、自动的自然语言规则或两者兼有；它可以指示模型搜索 Knowledge Base、回答用户，然后调用一个已选择的实时 MCP 工具。composer 在 **Automations** 下列出已启用的手动工作流，并插入激活标记而不发送消息。每个选择的外部 MCP 操作都由常规 approval 服务把关，因此不可用的确认通道会在调用发送前安全地失败。
+
 ## 消费的服务
 
 | 服务 | 用途 |
 |---|---|
 | `ctx.tools` | 注册／注销 MCP 工具 |
+| `ctx.systemPrompt` | 向模型发布已启用的工作流指令 |
 
 ## 模型体验
 

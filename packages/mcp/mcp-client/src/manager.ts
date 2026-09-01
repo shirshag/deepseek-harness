@@ -10,6 +10,7 @@ import { installSettingsSection, settingsNamespace } from '@gyaani/dsh-settings'
 import z from '@gyaani/schemastery'
 import type {} from '@gyaani/cordis-plugin-loader'
 import type {} from '@gyaani/dsh-credentials/types'
+import type {} from '@gyaani/dsh-system-prompt'
 import type {} from '@gyaani/dsh-tools'
 import { mcpCatalogEntry, MCP_CATALOG, type McpCatalogId } from './catalog.ts'
 import {
@@ -23,8 +24,13 @@ import {
 /** Settings namespace holding the Web MCP directory. */
 export const MCP_SETTINGS_NAMESPACE = settingsNamespace('mcp')
 
+/** Settings namespace holding user-configured, MCP-backed automations. */
+export const MCP_WORKFLOWS_SETTINGS_NAMESPACE = settingsNamespace('mcp-workflows')
+
 const SERVER_NAME_PATTERN = /^[A-Za-z0-9_-]{1,32}$/
+const WORKFLOW_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
 const MCP_OAUTH_CALLBACK_PATH = '/mcp/oauth/callback'
+const MCP_WORKFLOWS_PATH = '/mcp/workflows'
 
 /**
  * Build the fixed loopback callback URI that OAuth providers must register.
@@ -95,12 +101,90 @@ export interface McpSettings {
   servers: McpServerDefinition[]
 }
 
+/** One model-mediated step in a configured MCP workflow. */
+export type McpWorkflowStep = McpWorkflowKnowledgeBaseStep | McpWorkflowAnswerStep | McpWorkflowToolStep
+
+/** Direct the agent to search mounted cloud storage before it answers. */
+export interface McpWorkflowKnowledgeBaseStep {
+  kind: 'knowledge-base'
+}
+
+/** Direct the agent to present its answer before any configured external action. */
+export interface McpWorkflowAnswerStep {
+  kind: 'answer'
+}
+
+/** One selected external MCP action whose arguments the agent derives from the workflow context. */
+export interface McpWorkflowToolStep {
+  kind: 'mcp-tool'
+  /** Server namespace selected from the Web-managed MCP directory. */
+  serverName: string
+  /** Server-qualified public tool name currently exposed to the model. */
+  toolName: string
+  /** Extra instruction that tells the agent how to derive this tool's arguments. */
+  instruction: string
+  /** Every configured external MCP action is confirmation-gated in this release. */
+  requireApproval: true
+}
+
+/** Manual and model-evaluated automatic trigger configuration. */
+export interface McpWorkflowTrigger {
+  /** Offer the workflow from the composer's Automations menu. */
+  manual: boolean
+  /** Let the model evaluate the natural-language rule against a user message. */
+  automatic: boolean
+  /** Natural-language condition used only for automatic runs. */
+  rule: string
+}
+
+/** Durable definition of one generic MCP workflow. */
+export interface McpWorkflowDefinition {
+  /** Stable user-owned identifier. */
+  id: string
+  /** Friendly name shown in Settings and the composer. */
+  name: string
+  /** Whether the workflow contributes prompt guidance and may be manually run. */
+  enabled: boolean
+  /** How the workflow starts. */
+  trigger: McpWorkflowTrigger
+  /** Ordered steps performed by the model. */
+  steps: McpWorkflowStep[]
+}
+
+/** Durable settings document owned by {@link McpServerManager}. */
+export interface McpWorkflowsSettings {
+  /** Every configured workflow. */
+  workflows: McpWorkflowDefinition[]
+}
+
 /** Safe state shown by the management API. */
 export type McpServerView = McpServerDefinition & {
   /** Loader lifecycle state, or disabled when the definition is off. */
   status: 'disabled' | 'connecting' | 'connected' | 'failed'
   /** Public MCP tool names currently visible to agents. */
   tools: string[]
+}
+
+/** One live MCP tool exposed to the workflow editor. */
+export interface McpWorkflowToolView {
+  /** Hosting MCP server namespace. */
+  serverName: string
+  /** Model-facing tool name selected by workflow definitions. */
+  name: string
+  /** MCP-provided tool description. */
+  description: string
+  /** MCP-provided JSON input schema. */
+  parameters: unknown
+}
+
+/** Safe live inventory for the workflow editor and composer menu. */
+export interface McpWorkflowsView {
+  /** Managed servers and their current connection/tool state. */
+  servers: McpServerView[]
+  /** Currently callable MCP tools, with the metadata needed to choose one. */
+  tools: McpWorkflowToolView[]
+  /** User-owned workflow definitions. */
+  workflows: McpWorkflowDefinition[]
 }
 
 const Reconnect = z.object({
@@ -165,9 +249,38 @@ const Definition: z<McpServerDefinition> = z.union([
   }),
 ])
 
+const WorkflowStep: z<McpWorkflowStep> = z.union([
+  z.object({ kind: z.const('knowledge-base') }),
+  z.object({ kind: z.const('answer') }),
+  z.object({
+    kind: z.const('mcp-tool'),
+    serverName: z.string().required().pattern(SERVER_NAME_PATTERN),
+    toolName: z.string().required(),
+    instruction: z.string().default(''),
+    requireApproval: z.const(true),
+  }),
+])
+
+const WorkflowDefinition: z<McpWorkflowDefinition> = z.object({
+  id: z.string().required().pattern(WORKFLOW_ID_PATTERN),
+  name: z.string().required(),
+  enabled: z.boolean().default(true),
+  trigger: z.object({
+    manual: z.boolean().default(true),
+    automatic: z.boolean().default(true),
+    rule: z.string().default(''),
+  }),
+  steps: z.array(WorkflowStep).default([]),
+})
+
 /** Settings schema for the managed server directory. */
 export const McpSettingsSchema: z<McpSettings> = z.object({
   servers: z.array(Definition).default([]),
+})
+
+/** Settings schema for configured MCP workflows. */
+export const McpWorkflowsSettingsSchema: z<McpWorkflowsSettings> = z.object({
+  workflows: z.array(WorkflowDefinition).default([]),
 })
 
 declare module '@gyaani/cordis' {
@@ -179,11 +292,12 @@ declare module '@gyaani/cordis' {
 
 /** Host service that projects the saved directory into mcp-client Loader entries. */
 export class McpServerManager extends Service {
-  static inject = ['settings', 'loader', 'tools', 'webServer']
+  static inject = ['settings', 'loader', 'tools', 'webServer', 'systemPrompt']
   static Config: z<Config> = z.object({ catalog: z.dict(Catalog).default({}) })
 
   private readonly config: Config
   private source: () => McpSettings = () => ({ servers: [] })
+  private workflowSource: () => McpWorkflowsSettings = () => ({ workflows: [] })
   private readonly entries = new Map<string, string>()
   private readonly applied = new Map<string, string>()
   private chain: Promise<void> = Promise.resolve()
@@ -197,7 +311,25 @@ export class McpServerManager extends Service {
       setSource: (source) => { this.source = source },
       onChange: () => { void this.enqueueReconcile() },
     })
+    installSettingsSection(ctx, MCP_WORKFLOWS_SETTINGS_NAMESPACE, McpWorkflowsSettingsSchema, { workflows: [] }, {
+      validate: value => validateMcpWorkflowDefinitions(value, this.source()),
+      setSource: (source) => { this.workflowSource = source },
+      onChange: () => {},
+    })
     ctx.effect(() => () => this.disposeEntries(), 'mcp-server-manager.entries')
+    ctx.effect(() => ctx.systemPrompt.section({
+      name: 'mcp-workflows',
+      order: 114,
+      text: () => workflowPrompt(this.workflowSource().workflows),
+    }), 'mcp-server-manager.workflow-prompt')
+    ctx.effect(() => ctx.on('tools/pre-execute', async (execution, next) => {
+      const workflow = this.workflowRequiringApproval(execution.name)
+      if (workflow === undefined) return await next()
+      return {
+        kind: 'ask',
+        reason: `Workflow ${JSON.stringify(workflow.name)} requires confirmation before it can run ${JSON.stringify(execution.name)}.`,
+      }
+    }), 'mcp-server-manager.workflow-approval')
     const webServer = ctx.get('webServer') as WebServerLike | undefined
     if (webServer !== undefined) {
       ctx.effect(() => webServer.register({
@@ -220,6 +352,11 @@ export class McpServerManager extends Service {
         path: MCP_OAUTH_CALLBACK_PATH,
         handler: (request, response) => this.handleCallback(request, response),
       }), 'mcp-server-manager.oauth-callback-route')
+      ctx.effect(() => webServer.register({
+        kind: 'exact',
+        path: MCP_WORKFLOWS_PATH,
+        handler: (request, response) => this.handleWorkflows(request, response),
+      }), 'mcp-server-manager.workflows-route')
     }
     void this.enqueueReconcile()
   }
@@ -280,6 +417,24 @@ export class McpServerManager extends Service {
   }
 
   /**
+   * Read the live workflow editor inventory.
+   * @returns Managed server state, current MCP schemas, and saved workflows.
+   */
+  workflows(): McpWorkflowsView {
+    const servers = this.list()
+    const tools = this.ctx.tools.schemas().flatMap((schema) => {
+      const server = servers.find(candidate => schema.name.startsWith(`mcp__${candidate.serverName}__`))
+      return server === undefined ? [] : [{
+        serverName: server.serverName,
+        name: schema.name,
+        description: schema.description,
+        parameters: schema.parameters,
+      }]
+    })
+    return { servers, tools, workflows: this.workflowSource().workflows }
+  }
+
+  /**
    * Replace the user-owned directory, fencing a stale browser write by revision.
    * @param servers - Complete next directory.
    * @param expectedRevision - Revision observed by the caller before its write.
@@ -289,6 +444,17 @@ export class McpServerManager extends Service {
     validateMcpDefinitions({ servers })
     await this.ctx.settings.replace(MCP_SETTINGS_NAMESPACE, { servers }, expectedRevision)
     await this.enqueueReconcile()
+  }
+
+  /**
+   * Replace the user-owned workflow directory.
+   * @param workflows - Complete next set of workflow definitions.
+   * @param expectedRevision - Revision observed by the caller before its write.
+   * @returns Nothing after persistence completes.
+   */
+  async replaceWorkflows(workflows: McpWorkflowDefinition[], expectedRevision?: number): Promise<void> {
+    validateMcpWorkflowDefinitions({ workflows }, this.source())
+    await this.ctx.settings.replace(MCP_WORKFLOWS_SETTINGS_NAMESPACE, { workflows }, expectedRevision)
   }
 
   /**
@@ -464,6 +630,25 @@ export class McpServerManager extends Service {
       response.writeHead(400, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
       response.end(oauthResultPage(false, appOrigin))
     }
+  }
+
+  /** Serve the editor and composer a loopback-only projection with no credentials. */
+  private handleWorkflows(request: IncomingMessage, response: ServerResponse): void {
+    if (request.method !== 'GET' || !this.isLoopbackRequest(request)) {
+      response.writeHead(403)
+      response.end()
+      return
+    }
+    response.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' })
+    response.end(JSON.stringify(this.workflows()))
+  }
+
+  /** Return the enabled workflow that owns a selected external MCP action. */
+  private workflowRequiringApproval(toolName: string): McpWorkflowDefinition | undefined {
+    return this.workflowSource().workflows.find(workflow => workflow.enabled
+      && workflow.steps.some(step => step.kind === 'mcp-tool'
+        && step.requireApproval
+        && step.toolName === toolName))
   }
 
   /** Web MCP administration is deliberately unavailable to non-loopback peers. */
@@ -786,7 +971,13 @@ function validateCatalogDefinition(server: McpServerDefinition, config: Config):
   if (url === undefined || (entry.auth === 'admin' && provider?.clientIdRef === undefined)) {
     throw new Error(`MCP integration ${JSON.stringify(entry.id)} requires administrator configuration`)
   }
-  if (server.serverName !== entry.serverName || server.transport !== entry.transport || server.url !== url || server.oauth?.clientIdRef !== undefined || server.oauth?.clientSecretRef !== undefined) {
+  if (
+    server.serverName !== entry.serverName
+    || server.transport !== entry.transport
+    || server.url !== url
+    || server.oauth?.clientIdRef !== undefined
+    || server.oauth?.clientSecretRef !== undefined
+  ) {
     throw new Error(`MCP integration ${JSON.stringify(entry.id)} must use its administrator configuration`)
   }
 }
@@ -810,6 +1001,79 @@ function validateCatalogConfig(config: Config): void {
       throw new Error(`MCP integration ${JSON.stringify(entry.id)} has an OAuth client secret reference without a client id reference`)
     }
   }
+}
+
+/**
+ * Reject malformed workflows and target references that do not name a managed MCP server.
+ * @param settings - Candidate workflow directory.
+ * @param mcpSettings - Current managed MCP directory used to resolve server selections.
+ * @returns Nothing after every workflow is coherent.
+ */
+export function validateMcpWorkflowDefinitions(settings: McpWorkflowsSettings, mcpSettings: McpSettings): void {
+  const ids = new Set<string>()
+  const servers = new Map(mcpSettings.servers.map(server => [server.serverName, server]))
+  for (const workflow of settings.workflows) {
+    if (ids.has(workflow.id)) throw new Error(`MCP workflow id ${JSON.stringify(workflow.id)} is duplicated`)
+    ids.add(workflow.id)
+    if (workflow.name.trim() === '') throw new Error(`MCP workflow ${JSON.stringify(workflow.id)} needs a name`)
+    if (!workflow.trigger.manual && !workflow.trigger.automatic) {
+      throw new Error(`MCP workflow ${JSON.stringify(workflow.id)} needs a manual or automatic trigger`)
+    }
+    if (workflow.trigger.automatic && workflow.trigger.rule.trim() === '') {
+      throw new Error(`MCP workflow ${JSON.stringify(workflow.id)} needs a rule for automatic triggering`)
+    }
+    if (workflow.steps.length === 0) throw new Error(`MCP workflow ${JSON.stringify(workflow.id)} needs at least one step`)
+    let answered = false
+    for (const step of workflow.steps) {
+      switch (step.kind) {
+        case 'knowledge-base':
+          break
+        case 'answer':
+          answered = true
+          break
+        case 'mcp-tool': {
+          if (!answered) {
+            throw new Error(`MCP workflow ${JSON.stringify(workflow.id)} must answer before calling ${JSON.stringify(step.toolName)}`)
+          }
+          const server = servers.get(step.serverName)
+          if (server === undefined || !server.enabled) {
+            throw new Error(`MCP workflow ${JSON.stringify(workflow.id)} selects unavailable server ${JSON.stringify(step.serverName)}`)
+          }
+          if (!step.toolName.startsWith(`mcp__${step.serverName}__`)) {
+            throw new Error(`MCP workflow ${JSON.stringify(workflow.id)} tool ${JSON.stringify(step.toolName)} is outside server ${JSON.stringify(step.serverName)}`)
+          }
+          if (step.instruction.trim() === '') {
+            throw new Error(`MCP workflow ${JSON.stringify(workflow.id)} needs instructions for ${JSON.stringify(step.toolName)}`)
+          }
+          break
+        }
+      }
+    }
+  }
+}
+
+/** Render the configured workflow rules as model-facing runtime guidance. */
+export function workflowPrompt(workflows: readonly McpWorkflowDefinition[]): string {
+  const enabled = workflows.filter(workflow => workflow.enabled)
+  if (enabled.length === 0) return ''
+  const entries = enabled.map((workflow) => {
+    const trigger = [
+      workflow.trigger.manual ? `Manual activation arrives as [Automation: ${workflow.id}].` : '',
+      workflow.trigger.automatic ? `Automatically use it only when the user's message matches this rule: ${workflow.trigger.rule}` : '',
+    ].filter(Boolean).join(' ')
+    const steps = workflow.steps.map((step, index) => {
+      switch (step.kind) {
+        case 'knowledge-base':
+          return `${index + 1}. Search the Knowledge Base first. Use cloud_ls and cloud_pull, then inspect the staged files with workspace tools. If cloud tools are unavailable, say so clearly and continue only with what is available.`
+        case 'answer':
+          return `${index + 1}. Give the user a clear answer before any external action.`
+        case 'mcp-tool':
+          return `${index + 1}. Prepare ${step.toolName}: ${step.instruction} Explain the proposed external action, then call the tool. The runtime requires an approval prompt before it dispatches; never claim the action completed until the tool result succeeds.`
+      }
+    }).join('\n')
+    return `## ${workflow.name}\n${trigger}\n${steps}`
+  })
+  return `# Configured MCP workflows\nUse a workflow only when its trigger applies. Keep its steps in order and do not substitute a different MCP tool.\n\n${entries.join('\n\n')}`
 }
 
 export default McpServerManager

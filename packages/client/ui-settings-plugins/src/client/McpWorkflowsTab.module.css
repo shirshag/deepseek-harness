@@ -1,0 +1,41 @@
+.section { display: grid; gap: 16px; }
+.heading { display: flex; justify-content: space-between; gap: 20px; align-items: flex-start; }
+.heading h3, .form h4 { margin: 0; color: var(--dsh-fg, #172033); font-size: 18px; letter-spacing: -0.02em; }
+.heading p { margin: 6px 0 0; color: var(--dsh-fg-muted, #6f7785); max-width: 560px; }
+.headingActions, .actions, .footer, .actionHeading { display: flex; gap: 8px; flex-wrap: wrap; }
+.eyebrow { margin: 0 0 4px; color: var(--dsh-accent, #1473d1); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.list { display: grid; gap: 10px; list-style: none; margin: 0; padding: 0; }
+.card, .form { border: 1px solid var(--dsh-border, #dce0e7); border-radius: 12px; background: var(--dsh-panel, #fff); padding: 16px; }
+.cardTop { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.cardTop strong { color: var(--dsh-fg, #172033); }
+.cardTop p { margin: 4px 0 0; color: var(--dsh-fg-muted, #6f7785); font-size: 13px; }
+.enabled, .disabled { border-radius: 999px; padding: 3px 8px; font-size: 12px; font-weight: 600; }
+.enabled { color: #087443; background: #e8f7ee; }
+.disabled { color: #775b00; background: #fff6d6; }
+.steps { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 14px 0; padding-left: 20px; color: var(--dsh-fg-muted, #5f6877); font-size: 13px; }
+.actions button, .headingActions button, .footer button, .addAction, .actionHeading button { border: 1px solid var(--dsh-border, #dce0e7); border-radius: 8px; background: transparent; color: var(--dsh-fg, #253047); cursor: pointer; padding: 7px 10px; }
+.actions button:hover, .headingActions button:hover, .footer button:hover, .addAction:hover, .actionHeading button:hover { background: var(--dsh-hover, #f3f6f9); }
+.primary { border-color: #1473d1 !important; background: #1473d1 !important; color: #fff !important; }
+.primary:disabled { opacity: .55; cursor: not-allowed; }
+.error, .unavailable { margin: 0; border-radius: 8px; padding: 10px 12px; color: #a32929; background: #fff0f0; font-size: 13px; }
+.empty { margin: 0; color: var(--dsh-fg-muted, #6f7785); }
+.form { display: grid; gap: 14px; border-color: #a9c8eb; box-shadow: 0 12px 30px rgb(23 63 105 / 8%); }
+.formHeading { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.form label { display: grid; gap: 6px; color: var(--dsh-fg, #253047); font-size: 13px; font-weight: 600; }
+.form input, .form select, .form textarea { box-sizing: border-box; width: 100%; border: 1px solid var(--dsh-border, #dce0e7); border-radius: 8px; background: var(--dsh-input, #fff); color: inherit; font: inherit; font-weight: 400; padding: 8px 10px; }
+.form textarea { min-height: 72px; resize: vertical; }
+.trigger, .stepEditor { display: grid; gap: 10px; border: 1px solid var(--dsh-border, #dce0e7); border-radius: 10px; padding: 12px; }
+.trigger legend, .stepEditor legend { padding: 0 5px; color: var(--dsh-fg, #253047); font-size: 13px; font-weight: 700; }
+.check, .switch { display: flex !important; align-items: center; gap: 8px !important; }
+.check input, .switch input { width: auto !important; }
+.fixedStep { display: flex; gap: 10px; align-items: flex-start; border-radius: 8px; background: #f5f8fc; padding: 10px; }
+.fixedStep span { display: grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 50%; background: #d9eafb; color: #135d9d; font-size: 12px; font-weight: 700; }
+.fixedStep strong { color: var(--dsh-fg, #253047); font-size: 13px; }
+.fixedStep p, .approval { margin: 3px 0 0; color: var(--dsh-fg-muted, #6f7785); font-size: 12px; }
+.actionEditor { display: grid; gap: 10px; border-left: 3px solid #82b7e8; padding: 4px 0 4px 12px; }
+.actionHeading { justify-content: space-between; align-items: center; }
+.actionHeading button { padding: 4px 7px; font-size: 12px; }
+.approval { color: #087443; }
+.addAction { justify-self: start; color: #135d9d; }
+.footer { justify-content: flex-end; border-top: 1px solid var(--dsh-border, #dce0e7); padding-top: 14px; }
+@media (max-width: 640px) { .heading, .formHeading { flex-direction: column; } .headingActions { width: 100%; } }

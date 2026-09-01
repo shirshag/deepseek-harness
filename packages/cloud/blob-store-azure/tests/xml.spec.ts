@@ -57,6 +57,14 @@ describe('parseListBlobsResponse', () => {
     expect(page.prefixes).toEqual(['docs/sub/'])
   })
 
+  it('reads the Name element of a hierarchical-namespace BlobPrefix block', () => {
+    const page = parseListBlobsResponse(
+      '<Blobs><BlobPrefix><Name>docs/</Name><Properties><ResourceType>directory</ResourceType>'
+      + '<Content-Length>0</Content-Length></Properties></BlobPrefix></Blobs>',
+    )
+    expect(page.prefixes).toEqual(['docs/'])
+  })
+
   it('throws when a Blob block lacks a Name element', () => {
     expect(() => parseListBlobsResponse('<Blobs><Blob><Properties></Properties></Blob></Blobs>')).toThrow(/<Name> element is missing/)
   })
