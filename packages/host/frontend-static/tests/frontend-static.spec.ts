@@ -47,6 +47,7 @@ async function loadComposition(): Promise<Context> {
     "  name: '@gyaani/dsh-host-frontend-static'",
     '  config:',
     `    distIndex: '${distIndex}'`,
+    "    basePath: '/workbench/'",
     '',
   ].join('\n'))
 
@@ -94,40 +95,41 @@ describe('real Loader composition', () => {
     const port = server.port
 
     // Real assets with their MIME types; a live rebuild is served on the next read.
-    expect(await request(port, '/app.js')).toMatchObject({ status: 200, type: 'text/javascript; charset=utf-8', body: 'export {}' })
-    expect(await request(port, '/manifest.webmanifest')).toMatchObject({
+    expect(await request(port, '/workbench/app.js')).toMatchObject({ status: 200, type: 'text/javascript; charset=utf-8', body: 'export {}' })
+    expect(await request(port, '/workbench/manifest.webmanifest')).toMatchObject({
       status: 200,
       type: 'application/manifest+json',
       body: '{}',
     })
     await writeFile(join(root!, 'dist', 'app.js'), 'export const rebuilt = true')
-    expect(await request(port, '/app.js')).toMatchObject({ status: 200, body: 'export const rebuilt = true' })
+    expect(await request(port, '/workbench/app.js')).toMatchObject({ status: 200, body: 'export const rebuilt = true' })
 
     // Unknown extension ships as octet-stream.
-    expect(await request(port, '/blob.bin')).toMatchObject({ status: 200, type: 'application/octet-stream', body: 'BLOB' })
+    expect(await request(port, '/workbench/blob.bin')).toMatchObject({ status: 200, type: 'application/octet-stream', body: 'BLOB' })
 
     // `/`, the index path, and any miss all render index.html (SPA routing)
     // through the registered index taps.
     const untap = server.tapIndex(html => html.replace('<head>', '<head><script>window.__T__=1</script>'))
-    for (const path of ['/', '/index.html', '/no/such/route']) {
+    for (const path of ['/workbench', '/workbench/', '/workbench/index.html', '/workbench/no/such/route']) {
       const got = await request(port, path)
       expect(got.status).toBe(200)
       expect(got.body).toContain('__T__')
       expect(got.body).toContain('shell')
     }
     untap()
-    expect((await request(port, '/')).body).not.toContain('__T__')
+    expect((await request(port, '/workbench/')).body).not.toContain('__T__')
+    expect((await request(port, '/')).status).toBe(200)
 
     // Traversal outside the dist root is 403; non-GET/HEAD is 405.
-    expect((await request(port, '/..%2f..%2fetc%2fpasswd')).status).toBe(403)
-    expect((await request(port, '/nowhere', { method: 'POST' })).status).toBe(405)
+    expect((await request(port, '/workbench/..%2f..%2fetc%2fpasswd')).status).toBe(403)
+    expect((await request(port, '/workbench/nowhere', { method: 'POST' })).status).toBe(405)
 
     // HMR safety: disposing the frontend row releases the fallback seat (the
     // unclaimed webserver answers 404) and the seat is claimable again.
     const frontendEntry = [...loaded.loader.entries()].find(e => e.options.id === 'frontend')
     expect(frontendEntry).toBeDefined()
     await frontendEntry!.fiber?.dispose()
-    expect((await request(port, '/no/such/route')).status).toBe(404)
+    expect((await request(port, '/workbench/no/such/route')).status).toBe(404)
     expect(() => server.registerFallback(() => {})).not.toThrow()
   })
 })

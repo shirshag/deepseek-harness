@@ -1,5 +1,5 @@
 /**
- * Primary-nav panel: the GYAANi product navigation column. Static placeholder
+ * Primary-nav panel: the GYAANI product navigation column. Static placeholder
  * surface — the menu items highlight on click but navigate nowhere, and the
  * profile card is fixed copy. Collapse is a slide plus crossfade (the sidebar
  * shell's pattern, simplified): wide content freezes at its expanded width and
@@ -12,15 +12,10 @@ import type { ComponentType } from 'react'
 import clsx from 'clsx'
 import {
   BrandWordmark, FishLogo,
-  IconAgentPresetOutline16,
-  IconBellOutline16,
   IconChevronLeftOutline14, IconChevronRightOutline14,
   IconDashboardOutline16,
   IconFolderOpenOutline16,
-  IconListPenOutline16,
-  IconSparkle16,
   IconUserOutline16,
-  IconWarningOutline16,
 } from '@gyaani/dsh-client-ui-primitives'
 import type { NavPanelComponentProps } from './contract/slots.ts'
 import css from './NavPanel.module.css'
@@ -29,28 +24,17 @@ import css from './NavPanel.module.css'
 const COLLAPSE_SETTLE_MS = 150
 
 /** Placeholder menu ids (no routes exist yet — selection is highlight-only). */
-type NavItemId =
-  | 'dashboard'
-  | 'requests'
-  | 'assist'
-  | 'workspace'
-  | 'notifications'
-  | 'knowledge'
-  | 'itsm'
+type NavItemId = 'dashboard' | 'knowledge'
 
 /** Placeholder menu entries: id, label, and icon (plain data, render order fixed). */
 const NAV_ITEMS: ReadonlyArray<{
   id: NavItemId
   label: string
   icon: ComponentType<{ size?: number; className?: string }>
+  policy: 'dashboard' | 'knowledgeBase'
 }> = [
-  { id: 'dashboard', label: 'Dashboard', icon: IconDashboardOutline16 },
-  { id: 'requests', label: 'My Requests', icon: IconListPenOutline16 },
-  { id: 'assist', label: 'GYAANi AI Assist', icon: IconSparkle16 },
-  { id: 'workspace', label: 'Multi-LLM Workspace', icon: IconAgentPresetOutline16 },
-  { id: 'notifications', label: 'Notifications', icon: IconBellOutline16 },
-  { id: 'knowledge', label: 'Knowledge Base', icon: IconFolderOpenOutline16 },
-  { id: 'itsm', label: 'ITSM Incidents', icon: IconWarningOutline16 },
+  { id: 'dashboard', label: 'Dashboard', icon: IconDashboardOutline16, policy: 'dashboard' },
+  { id: 'knowledge', label: 'Knowledge Base', icon: IconFolderOpenOutline16, policy: 'knowledgeBase' },
 ]
 
 /**
@@ -62,6 +46,7 @@ export function NavPanel({
   collapsed,
   width,
   toggleNav,
+  access,
 }: NavPanelComponentProps) {
   /* jscpd:ignore-start -- the collapse state machine is the sidebar shell's
      settle pattern (ui-sidebar SidebarRoot): same freeze/fade contract, same
@@ -109,7 +94,7 @@ export function NavPanel({
       {/* Placeholder navigation: selection is a local highlight; no routes
           exist yet, so clicks never leave the panel. */}
       <nav className={css.items} aria-label="Primary navigation">
-        {NAV_ITEMS.map((item) => {
+        {NAV_ITEMS.filter(item => access.can(access.policies[item.policy])).map((item) => {
           const Icon = item.icon
           const isActive = active === item.id
           return (

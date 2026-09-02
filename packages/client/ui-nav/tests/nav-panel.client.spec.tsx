@@ -7,18 +7,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { NavPanel } from '../src/client/NavPanel.tsx'
+import { WORKBENCH_POLICIES, type AccessPolicy } from '@gyaani/dsh-client-access/client'
 
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
 })
 
-const MENU_LABELS = [
-  'Dashboard', 'My Requests', 'GYAANi AI Assist', 'Multi-LLM Workspace',
-  'Notifications', 'Knowledge Base', 'ITSM Incidents',
-]
+const MENU_LABELS = ['Dashboard', 'Knowledge Base']
 
-function mountPanel({ collapsed = false, width = 280 }: { collapsed?: boolean; width?: number } = {}) {
+function mountPanel({
+  collapsed = false,
+  width = 280,
+  allowed = ['dashboard', 'knowledgeBase'],
+}: { collapsed?: boolean; width?: number; allowed?: Array<'dashboard' | 'knowledgeBase'> } = {}) {
   const toggleNav = vi.fn()
   let current = { collapsed, width }
   // The panel never reads the global hooks itself, but they ride the
@@ -28,6 +30,10 @@ function mountPanel({ collapsed = false, width = 280 }: { collapsed?: boolean; w
     <NavPanel
       collapsed={current.collapsed} width={current.width}
       toggleNav={toggleNav} useSessions={neverHook} useWorkspaces={neverHook}
+      access={{
+        policies: WORKBENCH_POLICIES,
+        can: (policy: AccessPolicy) => allowed.some(key => WORKBENCH_POLICIES[key] === policy),
+      } as never}
     />
   )
   const view = render(root())
@@ -41,7 +47,7 @@ function mountPanel({ collapsed = false, width = 280 }: { collapsed?: boolean; w
 }
 
 describe('NavPanel', () => {
-  it('renders the brand header, the static profile card, and all seven menu items', () => {
+  it('renders the brand header, the static profile card, and both authorized menu items', () => {
     mountPanel()
     for (const label of MENU_LABELS) expect(screen.getByRole('button', { name: label })).toBeTruthy()
     expect(screen.getByText('Business User')).toBeTruthy()
@@ -55,6 +61,12 @@ describe('NavPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Knowledge Base' }))
     expect(screen.getByRole('button', { name: 'Knowledge Base' }).getAttribute('aria-current')).toBe('page')
     expect(screen.getByRole('button', { name: 'Dashboard' }).getAttribute('aria-current')).toBeNull()
+  })
+
+  it('hides menu entries whose centralized policy is not granted', () => {
+    mountPanel({ allowed: ['knowledgeBase'] })
+    expect(screen.queryByRole('button', { name: 'Dashboard' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Knowledge Base' })).toBeTruthy()
   })
 
   it('the collapse control routes through the injected toggle', () => {

@@ -28,10 +28,13 @@ export const inject = ['webServer']
 export interface Config {
   /** Absolute path of index.html inside the dist root. */
   distIndex: string
+  /** Application URL prefix with leading and trailing slashes. */
+  basePath: string
 }
 
 export const Config: z<Config> = z.object({
   distIndex: z.string().required(),
+  basePath: z.string().required(),
 })
 
 const MIME: Record<string, string> = {
@@ -52,12 +55,17 @@ const MIME: Record<string, string> = {
  * @param distIndex - absolute path of index.html inside distRoot.
  * @param renderIndex - produces the index.html body (index-tap injection) for
  * `/` and every SPA fallback.
+ * @param basePath - application prefix with leading and trailing slashes.
  */
 export async function serveStatic(
   pathname: string, res: ServerResponse, distRoot: string, distIndex: string,
-  renderIndex: () => Promise<string>,
+  renderIndex: () => Promise<string>, basePath = '/',
 ): Promise<void> {
-  const target = resolve(normalize(join(distRoot, pathname)))
+  const prefix = basePath === '/' ? '' : basePath.slice(0, -1)
+  const relativePath = prefix !== '' && (pathname === prefix || pathname.startsWith(basePath))
+    ? pathname.slice(prefix.length)
+    : pathname
+  const target = resolve(normalize(join(distRoot, relativePath)))
   // Traversal rejection: the target must be distRoot itself (`/`) or stay under
   // it. `sep`, not '/': resolve() emits backslash paths on Windows, where a '/'
   // suffix would reject every legitimate subpath as traversal.
@@ -105,6 +113,6 @@ export function apply(ctx: Context, config: Config): void {
     }
     /* v8 ignore next -- node:http always sets url on server requests */
     const rawPath = new URL(req.url ?? '/', 'http://x').pathname
-    await serveStatic(decodeURIComponent(rawPath), res, distRoot, distIndex, renderIndex)
+    await serveStatic(decodeURIComponent(rawPath), res, distRoot, distIndex, renderIndex, config.basePath)
   }), 'frontend-static: fallback seat')
 }
