@@ -820,6 +820,8 @@ Requires: `webServer`
 export interface Config {
   /** Absolute path of index.html inside the dist root. */
   distIndex: string
+  /** Application URL prefix with leading and trailing slashes. */
+  basePath: string
 }
 ```
 
@@ -2956,6 +2958,8 @@ export interface Config {
   surfaceContext: boolean
   /** Explicit `--trusted-host` authorities from this invocation. */
   trustedHosts: string[]
+  /** Browser application URL prefix. */
+  basePath: string
 }
 ```
 
@@ -3134,6 +3138,7 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 - `@gyaani/dsh-agent` ([`packages/core/agent/src/index.ts`](../packages/core/agent/src/index.ts))
 - `@gyaani/dsh-api-gateway` — requires `typert` ([`packages/api/gateway/src/index.ts`](../packages/api/gateway/src/index.ts))
 - `@gyaani/dsh-api-remotes` ([`packages/api/remotes/src/index.ts`](../packages/api/remotes/src/index.ts))
+- `@gyaani/dsh-client-access` ([`packages/client/access/src/index.ts`](../packages/client/access/src/index.ts))
 - `@gyaani/dsh-client-locale` ([`packages/client/locale/src/index.ts`](../packages/client/locale/src/index.ts))
 - `@gyaani/dsh-client-modules` — requires `webServer` · `loader` ([`packages/client/modules/src/index.ts`](../packages/client/modules/src/index.ts))
 - `@gyaani/dsh-client-runtime` ([`packages/client/runtime/src/index.ts`](../packages/client/runtime/src/index.ts))

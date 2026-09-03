@@ -45,10 +45,15 @@ import { APP_SHELL_ID } from './app-shell.ts'
 import { AppRoot } from './AppRoot.tsx'
 import { getStaticModules } from './seed.ts'
 import { STATE_LABELS, createLoaderStatusStore, createSignal } from './loader-status.ts'
+import { workbenchConfigProvider } from './workbench-config.ts'
+import type { WorkbenchConfig } from '@gyaani/dsh-client-access/client'
 import './base.css'
 
 /** Module transport hook the shell passes through (jsdom tests replace the <script> path). */
-export type BootSeams = Pick<ClientModuleSystemOptions, 'loadBundle'>
+export type BootSeams = Pick<ClientModuleSystemOptions, 'loadBundle'> & {
+  /** Build-validated deployment configuration for browser plugins. */
+  workbenchConfig: WorkbenchConfig
+}
 
 /**
  * The modules package's own graph row id. The kernel adopts that entry
@@ -67,7 +72,7 @@ const MODULES_ID = '@gyaani/dsh-client-modules'
  */
 export class AppWebEntry {
   private readonly el: HTMLElement
-  private readonly seams: BootSeams | undefined
+  private readonly seams: BootSeams
   private readonly status = createLoaderStatusStore()
   private readonly settled = createSignal(false)
   private readonly error = createSignal<string | undefined>(undefined)
@@ -80,9 +85,9 @@ export class AppWebEntry {
   /**
    * Hold the mount point; all work happens in {@link run}.
    * @param el - mount point (the app's #root).
-   * @param seams - Optional module transport overrides for test environments.
+   * @param seams - Required deployment configuration and optional module transport overrides.
    */
-  constructor(el: HTMLElement, seams?: BootSeams) {
+  constructor(el: HTMLElement, seams: BootSeams) {
     this.el = el
     this.seams = seams
   }
@@ -98,7 +103,9 @@ export class AppWebEntry {
     this.manifest = parseBootManifest((globalThis as DshWindow).__DSH_BOOT__)
 
     this.modules = new ClientModuleSystem({
-      modules: this.manifest.modules, staticModules: getStaticModules(), ...this.seams,
+      modules: this.manifest.modules,
+      staticModules: getStaticModules(),
+      ...(this.seams.loadBundle === undefined ? {} : { loadBundle: this.seams.loadBundle }),
     })
     // The app-shell assembly is the only shell-own module: every other graph
     // row is a plugin bundle arriving through fetch.
@@ -160,6 +167,7 @@ export class AppWebEntry {
   /** Plugin face: mount the Loader, inject the `internal` contract, adopt modules, create the graph entries, settle, sweep. */
   private async runPluginBoot(prefetching: Promise<void>): Promise<void> {
     const ctx = this.ctx
+    await ctx.plugin(workbenchConfigProvider, this.seams.workbenchConfig)
     await ctx.plugin(Loader)
     const loader = ctx.loader
     // Inject the module system BEFORE any entry exists: tree.import falls back

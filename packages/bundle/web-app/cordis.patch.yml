@@ -138,6 +138,7 @@
       config:
         printUrl: true
         surfaceContext: true
+        basePath: '/'
         trustedHosts: !!js ctx.webStartup.trustedHosts
 
     # The client-plugin reload chain, always mounted: it is idle until a
@@ -155,6 +156,11 @@
     # entry by the kernel, never fetched).
     - id: modules
       name: '@gyaani/dsh-client-modules'
+
+    # Immediate browser authentication and effective-access bootstrap. The Web
+    # shell supplies its deployment configuration before graph entries mount.
+    - id: client-access
+      name: '@gyaani/dsh-client-access'
 
     # Owns both ends of the web transport: node half binds the gateway to the
     # webserver under /api; browser half is the fetch/SSE client.

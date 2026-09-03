@@ -13,6 +13,7 @@ import { SlotRegistry } from '@gyaani/dsh-client-runtime/client'
 import { TestSessions, TestWorkspaces } from '@gyaani/dsh-client-test-runtime'
 import type { Stabilizer } from '@gyaani/dsh-client-test-runtime'
 import * as AppShell from '@gyaani/dsh-client-web/src/app-shell.ts'
+import { WORKBENCH_POLICIES } from '@gyaani/dsh-client-access/client'
 
 afterEach(cleanup)
 
@@ -25,6 +26,12 @@ async function bench() {
   ctx.provide('sessions', new TestSessions(stabilize, ctx))
   ctx.provide('workspaces', new TestWorkspaces(stabilize))
   ctx.provide('layout', { openDetails: vi.fn(), closeDetails: vi.fn() })
+  const readyState = { status: 'ready', access: {} } as const
+  ctx.provide('workbenchAccess', {
+    policies: WORKBENCH_POLICIES,
+    getSnapshot: () => readyState,
+    subscribe: () => () => {},
+  } as never)
   const fiber = ctx.plugin({ inject: [...AppShell.inject], apply: AppShell.apply })
   await fiber.await()
   return { ctx, slots, fiber }

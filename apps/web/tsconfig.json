@@ -97,6 +97,9 @@
   ],
   "references": [
     {
+      "path": "../../packages/client/access"
+    },
+    {
       "path": "../../packages/client/web"
     },
     {

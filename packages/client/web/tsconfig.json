@@ -9,6 +9,9 @@
   ],
   "references": [
     {
+      "path": "../access"
+    },
+    {
       "path": "../../../vendor/cordis"
     },
     {

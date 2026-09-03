@@ -20,6 +20,7 @@ const PLUGINS: readonly (WebBootEntry & { bundlePath: string })[] = [
   { id: '@gyaani/dsh-client-connection', bundlePath: 'packages/client/connection/lib/client.js', url: '/plugins/connection.js', rev: 'fx', inject: [], immediately: true },
   { id: '@gyaani/dsh-api-gateway', bundlePath: 'packages/api/gateway/lib/client.js', url: '/plugins/api-gateway.js', rev: 'fx', inject: ['@gyaani/dsh-typert-registry', '@gyaani/dsh-client-connection'], immediately: true },
   { id: '@gyaani/dsh-api-remotes', bundlePath: 'packages/api/remotes/lib/client.js', url: '/plugins/api-remotes.js', rev: 'fx', inject: ['@gyaani/dsh-api-gateway'], immediately: true },
+  { id: '@gyaani/dsh-client-access', bundlePath: 'packages/client/access/lib/client.js', url: '/plugins/access.js', rev: 'fx', inject: [], immediately: true },
   // The settings domain base: the only provider of ctx.settingsScope, which the
   // locale and ui-theme rows below inject for their preference rows. Without it
   // both stay pending and ui-layout never activates, so nothing renders.
@@ -122,6 +123,11 @@ export function mountAssembledApp(): void {
   win.__DSH_BOOT__ = { rev: 'fx', entries: PLUGINS.map(({ bundlePath: _bundlePath, ...plugin }) => plugin) }
   act(() => {
     const entry = new AppWebEntry(root, {
+      workbenchConfig: {
+        apiRoot: 'https://workbench.test/api/gyaani',
+        mainAppUrl: 'https://workbench.test/gyaaniV2/',
+        appBasePath: '/',
+      },
       loadBundle: async (url) => {
         const code = bundles.get(url)
         if (code === undefined) throw new Error(`missing built bundle ${url}`)
