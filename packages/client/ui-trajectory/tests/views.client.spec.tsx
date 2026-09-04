@@ -385,11 +385,17 @@ describe('tab switching in ConversationRoot', () => {
     const b = await bench()
     const labelOf = () => tabsOf(b.slots).find(tab => tab.id === 'trajectory')?.label
     expect(labelOf()).toBe('Trajectory')
-    const locale = b.ctx.get('locale') as { setLocale(id: string): void }
-    locale.setLocale('zh')
-    expect(labelOf()).toBe('轨迹')
-    locale.setLocale('en')
-    expect(labelOf()).toBe('Trajectory')
+    // Pinned spec: reach the dormant zh dictionary (production stays English).
+    Object.defineProperty(window, '__DSH_USE_BROWSER_LOCALE', { value: true, configurable: true })
+    try {
+      const locale = b.ctx.get('locale') as { setLocale(id: string): void }
+      locale.setLocale('zh')
+      expect(labelOf()).toBe('轨迹')
+      locale.setLocale('en')
+      expect(labelOf()).toBe('Trajectory')
+    } finally {
+      delete (window as unknown as Record<string, unknown>).__DSH_USE_BROWSER_LOCALE
+    }
   })
 
   it('opens a local record inspector and switches payload tabs without opening chat details', async () => {

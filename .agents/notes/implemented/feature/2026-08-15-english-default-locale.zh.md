@@ -10,7 +10,7 @@ Status: implemented
 
 ## 决策
 
-产品默认语言和词典回退均为英文。除非测试设置 `window.__DSH_USE_BROWSER_LOCALE`（`usePinnedBrowserLanguages` 助手会设置），UI 会忽略浏览器语言和已存储的 `zh` 偏好。语言行仍可显式切到中文。文档 `lang` 跟随当前语言。HTML 外壳为 `lang="en"`。
+产品默认语言和词典回退均为英文。除非测试设置 `window.__DSH_USE_BROWSER_LOCALE`（`usePinnedBrowserLanguages` 助手会设置），UI 会忽略浏览器语言和已存储的 `zh` 偏好。生产环境中语言行的中文切换会被强制回到英文：`setLocale` 经过产品门控，且语言行只提供英文，因此 `zh` 词典保持注册但处于休眠状态。文档 `lang` 跟随当前语言。HTML 外壳为 `lang="en"`。
 
 ## 曾考虑的替代方案
 
@@ -20,4 +20,4 @@ Status: implemented
 
 ## 后果
 
-新会话和既有会话默认显示英文，除非用户选择中文。调用 `usePinnedBrowserLanguages('zh-CN')` 的 spec 仍看到中文文案。
+新会话和既有会话默认显示英文。生产环境中语言行只提供英文，已存储的 `zh` 偏好会被忽略。调用 `usePinnedBrowserLanguages('zh-CN')` 的 spec 仍看到中文文案。
