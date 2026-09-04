@@ -12,7 +12,7 @@ Status: implemented
 
 产品名是 **Gyaani**。展示字符串、文档标题、agent 身份开场白、包描述和品牌标识使用该名称。DeepSeek 仍是默认模型提供方：目录显示名、`@gyaani` 包作用域、`DEEPSEEK_API_KEY` / `DEEPSEEK_BASE_URL`、`dsh-llm-deepseek` 以及模型 id 保持不变。公开 SDK 类型名（`DeepSeekHarness`）和 Python 导入路径保持不变。已归档且冻结的 Agent Note 不改动。
 
-Web UI 标题、PWA 名称、启动字标、侧栏字标和 favicon 呈现 Gyaani。欢迎声明版本为 `2026-08-15.1`，使既有确认记录会再次看到更名后的文案。
+Web UI 标题、PWA 名称、启动字标、侧栏字标和 favicon 呈现 Gyaani。欢迎声明版本曾为 `2026-08-15.1`，使既有确认记录会再次看到更名后的文案；该声明随后被[移除内测欢迎声明](../simplification/2026-09-04-remove-internal-testing-notice.md)删除。
 
 ## 曾考虑的替代方案
 

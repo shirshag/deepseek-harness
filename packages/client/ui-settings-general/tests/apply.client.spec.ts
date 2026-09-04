@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /** Ownerless-copy registrations: the five seats, dictionaries, thunked labels, and HMR recovery. */
 import { Context } from '@gyaani/cordis'
 import { describe, expect, it, vi } from 'vitest'
