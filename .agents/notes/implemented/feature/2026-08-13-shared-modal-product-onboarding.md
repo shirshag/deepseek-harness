@@ -10,7 +10,7 @@ First-run onboarding mixed two interaction models: a viewport takeover for produ
 
 ## Decision
 
-**One existing client Cordis plugin owns both shipped steps.** `ui-settings-models` registered `welcome-notice` at order `-100` and `deepseek-official` at order `0` in `settings.onboarding` until the [internal-testing notice removal](../../simplification/2026-09-04-remove-internal-testing-notice.md) deleted the welcome step; `deepseek-official` remains the only entry. The shell continues to mount only the first incomplete entry, so the dialogs cannot stack. No additional client package or plugin row is introduced.
+**One existing client Cordis plugin owned both shipped steps.** `ui-settings-models` registered `welcome-notice` at order `-100` and `deepseek-official` at order `0` in `settings.onboarding` until the [internal-testing notice removal](../../simplification/2026-09-04-remove-internal-testing-notice.md) deleted the welcome step; a follow-up streamlining then deleted `deepseek-official` and the shared modal, so no entries remain. The shell continued to mount only the first incomplete entry, so the dialogs could not stack. No additional client package or plugin row is introduced.
 
 **Both steps share one modal component.** `OnboardingModal` wraps the existing ui-primitives `Modal`, supplies the common title and content geometry, and owns `#root` inert for exactly the visible lifetime. Escape and mask clicks do not silently complete mandatory onboarding; each step exposes only its explicit actions. A step still loading private facts returns `null`, so it paints and blocks nothing.
 

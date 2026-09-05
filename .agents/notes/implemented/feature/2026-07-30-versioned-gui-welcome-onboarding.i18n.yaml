@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-07-30-versioned-gui-welcome-onboarding.md
-2026-07-30-versioned-gui-welcome-onboarding.md: e0f35a5add224e1dab3c50e1ce70d911a81f4241
-2026-07-30-versioned-gui-welcome-onboarding.zh.md: 13fb9036f0633154cb979c1a386845c726886e9d
+2026-07-30-versioned-gui-welcome-onboarding.md: f22465c47bf55213861808b12566fd9162ce8667
+2026-07-30-versioned-gui-welcome-onboarding.zh.md: 244faac8217d947d55f65e288d35368ae4ea47cb

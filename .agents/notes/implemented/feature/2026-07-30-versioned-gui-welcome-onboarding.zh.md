@@ -10,9 +10,9 @@ GUI 的凭据引导从 DeepSeek 专用的就绪状态检查开始，但内部测
 
 ## 决策
 
-**设置外壳协调有序步骤。** `settings.onboarding` 仍是根作用域 list，但 `ui-settings` 会把其中各条目的 id 和顺序投影到一个协调器中，并且只挂载第一个未完成的步骤。当前注册方会收到 `complete()` 和 `openSection(id)`；所有权转移前，不会挂载后续步骤。`ui-settings-models` 曾以顺序 `-100` 注册恢复后的欢迎声明、以顺序 `0` 注册 DeepSeek 条件式凭据步骤，直到[移除内测欢迎声明](../../simplification/2026-09-04-remove-internal-testing-notice.md)删除了欢迎步骤；如今只剩 DeepSeek 步骤，共用展示仍由[共用弹窗引导决策](2026-08-13-shared-modal-product-onboarding.md)持有。
+**设置外壳协调有序步骤。** `settings.onboarding` 仍是根作用域 list，但 `ui-settings` 会把其中各条目的 id 和顺序投影到一个协调器中，并且只挂载第一个未完成的步骤。当前注册方会收到 `complete()` 和 `openSection(id)`；所有权转移前，不会挂载后续步骤。`ui-settings-models` 曾以顺序 `-100` 注册恢复后的欢迎声明、以顺序 `0` 注册 DeepSeek 条件式凭据步骤，直到[移除内测欢迎声明](../../simplification/2026-09-04-remove-internal-testing-notice.md)删除了欢迎步骤；与 `development` 合并后，DeepSeek 步骤与共用弹窗也一并删除，如今已无任何引导条目。
 
-**产品欢迎步骤按版本管理并归功能插件所有。** 该声明曾由[移除首次启动内测声明](../simplification/2026-08-13-remove-first-run-beta-notice.md)历史决策移除，后以新的测试阶段文案恢复在 `ui-settings-models` 中，又被[移除内测欢迎声明](../../simplification/2026-09-04-remove-internal-testing-notice.md)再次移除。`ui-settings-general` 仍不注册任何引导步骤；持有剩余 DeepSeek 步骤的插件也持有共用弹窗。
+**产品欢迎步骤按版本管理并归功能插件所有。** 该声明曾由[移除首次启动内测声明](../simplification/2026-08-13-remove-first-run-beta-notice.md)历史决策移除，后以新的测试阶段文案恢复在 `ui-settings-models` 中，又被[移除内测欢迎声明](../../simplification/2026-09-04-remove-internal-testing-notice.md)再次移除。`ui-settings-general` 不注册引导步骤，如今各处已无任何引导步骤。
 
 **持久化的 `ui-onboarding` 分节曾持有确认状态，直到上述移除。** 宿主端在 user-settings seam 中注册它，存入当前 `$DSH_HOME/settings.yaml`；欢迎 store 通过既有公开 settings API 读写其中的 `welcomeNoticeVersion`。connection 插件通过 `ctx.connection.isLoopback` 统一发布当前页面是否使用 loopback authority；hostname 判定留在 connection 包内，其他客户端插件只消费服务状态，而不导入其实现。API Proxy 曾在可配置提供方 namespace 之外，通过封闭的允许列表暴露这一个产品 namespace，同时不把它的变更视为模型目录失效事件。
 
@@ -30,4 +30,4 @@ GUI 的凭据引导从 DeepSeek 专用的就绪状态检查开始，但内部测
 
 ## 后果
 
-全新 profile 曾先看到测试阶段声明；当没有任何可用提供方时，再看到条件式 DeepSeek 密钥弹窗，直到[移除内测欢迎声明](../../simplification/2026-09-04-remove-internal-testing-notice.md)删除了声明及其测试；如今只剩 DeepSeek 弹窗及其覆盖。真实 Chromium 场景曾在隔离的 harness 家目录下启动已发布 Web 组合，验证两个弹窗，通过既有凭据边界写入密钥，并检查 secret 未进入 DOM、ARIA 或浏览器控制台。
+全新 profile 曾先看到测试阶段声明；当没有任何可用提供方时，再看到条件式 DeepSeek 密钥弹窗，直到[移除内测欢迎声明](../../simplification/2026-09-04-remove-internal-testing-notice.md)删除了声明及其测试；合并后 DeepSeek 弹窗、共用弹窗及其覆盖也一并删除，已无任何引导条目。真实 Chromium 场景曾在隔离的 harness 家目录下启动已发布 Web 组合，验证两个弹窗，通过既有凭据边界写入密钥，并检查 secret 未进入 DOM、ARIA 或浏览器控制台。

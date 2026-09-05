@@ -2,10 +2,11 @@
  * App-shell assembly plugin. Its pseudo package id exists only in the host
  * graph and shell registry; there is no npm package behind it.
  */
-import type { ReactNode } from 'react'
+import { createElement, type ReactNode } from 'react'
 import type { Context } from '@gyaani/cordis'
 import { createSlotRenderer } from '@gyaani/dsh-client-web-react'
 import { buildRenderApp } from './app.tsx'
+import { AccessGate } from './AccessGate.tsx'
 
 /** Shell-owned pseudo entry id under which the host graph mounts this plugin. */
 export const APP_SHELL_ID = '@gyaani/dsh-client-app-shell'
@@ -27,7 +28,7 @@ declare module '@gyaani/cordis' {
 export const name = 'app-shell'
 
 /** Services required before shell assembly. */
-export const inject = ['slots', 'sessions', 'layout']
+export const inject = ['slots', 'sessions', 'layout', 'workbenchAccess']
 
 /** Installs the React renderer and exposes the assembled application.
  * @param ctx - Plugin context.
@@ -44,7 +45,7 @@ export function apply(ctx: Context): void {
   ctx.reflect.provide('appShell', {
     renderApp: (): ReactNode => {
       renderApp ??= buildRenderApp({ ctx })
-      return renderApp()
+      return createElement(AccessGate, { access: ctx.workbenchAccess, children: renderApp() })
     },
   })
 }

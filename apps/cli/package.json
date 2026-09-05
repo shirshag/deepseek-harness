@@ -31,6 +31,7 @@
     "@gyaani/dsh-base": "workspace:^",
     "@gyaani/dsh-cordis-client-runner": "workspace:^",
     "@gyaani/dsh-client-ui-agent-preset": "workspace:^",
+    "@gyaani/dsh-client-access": "workspace:^",
     "@gyaani/dsh-client-ui-cordis": "workspace:^",
     "@gyaani/dsh-command-compact": "workspace:^",
     "@gyaani/dsh-command-goal": "workspace:^",

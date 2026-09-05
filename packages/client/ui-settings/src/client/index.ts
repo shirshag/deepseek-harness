@@ -12,7 +12,7 @@ import type { ClientContext } from '@gyaani/dsh-client-runtime/client'
 import { SettingsScopeBinder } from './settings-scope.ts'
 
 export type {
-  SettingsGeneralItemOwnerProps, SettingsHeaderOwnerProps, SettingsOnboardingOwnerProps,
+  SettingsGeneralItemOwnerProps, SettingsHeaderOwnerProps,
   SettingsPluginsTabOwnerProps, SettingsSectionOwnerProps, SettingsTriggerOwnerProps,
 } from './contract/slots.ts'
 export { SettingsScopeController, SettingsScopeBinder } from './settings-scope.ts'

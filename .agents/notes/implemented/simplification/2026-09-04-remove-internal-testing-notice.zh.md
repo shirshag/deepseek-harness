@@ -10,7 +10,7 @@ Status: implemented
 
 ## 决策
 
-该声明已从线上代码、配置、schema 与测试中彻底移除。`ui-settings-models` 在 `settings.onboarding` 中只注册条件式 DeepSeek 凭据步骤；`WelcomeNotice` 组件、确认 store、`onboarding-copy.ts` 文案持有者，以及 `welcomeTitle`／`welcomeBody`／`welcomeContinue`／`welcomeError` 四组语言键全部删除。`ui-settings-general` 的宿主端不再注册 `ui-onboarding` 用户设置 namespace，API Proxy 也不再将其作为产品设置 namespace 暴露。`settings.onboarding` slot、外壳协调器与共用 `OnboardingModal` 保持不变。本次移除逆转了[版本化欢迎引导恢复](../feature/2026-07-30-versioned-gui-welcome-onboarding.md)与[共用弹窗引导](../feature/2026-08-13-shared-modal-product-onboarding.md)中的欢迎步骤；那两篇记录保留历史，其中的注册描述现已指向本文。
+不再发布任何引导弹窗。`ui-settings-models` 不再向 `settings.onboarding` 注册任何条目：`WelcomeNotice` 组件、确认 store、`onboarding-copy.ts` 文案持有者，以及 `welcomeTitle`／`welcomeBody`／`welcomeContinue`／`welcomeError` 四组语言键全部删除；与 `development` 合并后，条件式 DeepSeek 凭据步骤、共用 `OnboardingModal` 与外壳引导渲染一并删除。`ui-settings-general` 的宿主端不再注册 `ui-onboarding` 用户设置 namespace，API Proxy 也不再将其作为产品设置 namespace 暴露。本次移除逆转了[版本化欢迎引导恢复](../feature/2026-07-30-versioned-gui-welcome-onboarding.md)与[共用弹窗引导](../feature/2026-08-13-shared-modal-product-onboarding.md)中的两个步骤；那两篇记录保留历史，其中的注册描述现已指向本文。
 
 ## 曾考虑的替代方案
 
@@ -20,4 +20,4 @@ Status: implemented
 
 ## 后果
 
-DeepSeek 凭据步骤之前不再渲染任何弹窗。已存 `ui-onboarding` 分节变为惰性保留数据。e2e 脚手架的 `welcomeNoticePending` 选项与中文欢迎 golden 已无对应产品界面；迁移它们需要浏览器环境，作为后续工作。剩余 Models 测试继续覆盖凭据步骤、共用弹窗与 Models 页面。
+不再渲染任何引导弹窗。已存 `ui-onboarding` 分节变为惰性保留数据。e2e 欢迎场景及其 golden 随界面一并删除。剩余 Models 测试继续覆盖 Models 页面及其提供方编辑器。

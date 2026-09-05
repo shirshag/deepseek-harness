@@ -10,7 +10,7 @@ Status: implemented
 
 ## 决策
 
-**由同一个既有 client Cordis 插件持有两个已发布步骤。** `ui-settings-models` 曾在 `settings.onboarding` 中以顺序 `-100` 注册 `welcome-notice`、以顺序 `0` 注册 `deepseek-official`，直到[移除内测欢迎声明](../../simplification/2026-09-04-remove-internal-testing-notice.md)删除了欢迎步骤；如今 `deepseek-official` 是唯一条目。外壳仍然只挂载第一个未完成条目，因此两个弹窗不会堆叠。不新增 client 包或插件配置行。
+**由同一个既有 client Cordis 插件曾持有两个已发布步骤。** `ui-settings-models` 曾在 `settings.onboarding` 中以顺序 `-100` 注册 `welcome-notice`、以顺序 `0` 注册 `deepseek-official`，直到[移除内测欢迎声明](../../simplification/2026-09-04-remove-internal-testing-notice.md)删除了欢迎步骤；后续精简又删除了 `deepseek-official` 与共用弹窗，如今已无任何条目。外壳只挂载第一个未完成条目，因此两个弹窗不会堆叠。不新增 client 包或插件配置行。
 
 **两个步骤共用同一个弹窗组件。** `OnboardingModal` 包装既有 ui-primitives `Modal`，提供统一的标题和内容布局，并只在可见期间持有 `#root` 的 inert 状态。Escape 和遮罩点击不会静默完成强制引导；每个步骤只暴露自己的明确操作。步骤仍在加载私有事实时返回 `null`，因此不会绘制或阻塞界面。
 

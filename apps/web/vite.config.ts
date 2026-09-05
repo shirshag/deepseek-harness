@@ -1,7 +1,8 @@
 import { fileURLToPath } from 'node:url'
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import type { Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import { resolveWorkbenchConfig } from '../../packages/client/web/src/workbench-config.ts'
 
 const src = (rel: string): string => fileURLToPath(new URL(rel, import.meta.url))
 const STANDALONE_ERROR = 'apps/web is not a standalone application: bare Vite cannot inject window.__DSH_BOOT__. '
@@ -89,7 +90,12 @@ function npmPackageOf(id: string): string | undefined {
   return first
 }
 
-export default defineConfig({
+export default defineConfig(({ command, mode }) => {
+  const workbenchConfig = command === 'build'
+    ? resolveWorkbenchConfig(loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), 'VITE_'))
+    : { apiRoot: '', mainAppUrl: '', appBasePath: '/' }
+  return {
+  base: workbenchConfig.appBasePath,
   plugins: [rejectStandaloneServe(), react()],
   build: {
     sourcemap: true,
@@ -149,6 +155,7 @@ export default defineConfig({
     ],
   },
   define: {
+    __WORKBENCH_CONFIG__: JSON.stringify(workbenchConfig),
     // vendored loader internal.ts: fromInternal() probes the Node major —
     // "0.0.0" takes neither branch, returning undefined (exactly the empty
     // internal slot the shell boot fills with the client module loader).
@@ -157,4 +164,5 @@ export default defineConfig({
     // vendored loader index.ts: envData falls to its default branch.
     'process.env.CORDIS_SHARED': 'undefined',
   },
+  }
 })

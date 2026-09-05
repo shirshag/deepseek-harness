@@ -27,6 +27,7 @@
   },
   "license": "MIT",
   "dependencies": {
+    "@gyaani/dsh-client-access": "workspace:^",
     "@gyaani/dsh-client-modules": "workspace:^",
     "@gyaani/dsh-client-schema-form": "workspace:^",
     "@gyaani/dsh-client-ui-attachment": "workspace:^",

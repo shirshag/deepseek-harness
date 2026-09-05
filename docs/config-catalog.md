@@ -414,7 +414,7 @@ export interface Config {
   containerName: string
   /** Storage service endpoint, e.g. `https://acct.blob.core.windows.net`; required with {@link sasTokenEnv}. */
   accountUrl?: string
-  /** Literal SAS connection string; prefer {@link connectionStringEnv}. */
+  /** Literal SAS or account-key connection string; prefer {@link connectionStringEnv}. */
   connectionString?: string
   /** Credential reference holding a connection string or account SAS string. */
   connectionStringEnv?: string
@@ -425,7 +425,7 @@ export interface Config {
 }
 ```
 
-Source: [`packages/cloud/blob-store-azure/src/index.ts:44`](../packages/cloud/blob-store-azure/src/index.ts)
+Source: [`packages/cloud/blob-store-azure/src/index.ts:47`](../packages/cloud/blob-store-azure/src/index.ts)
 
 <a id="gyaanidsh-client-connection"></a>
 
@@ -820,6 +820,8 @@ Requires: `webServer`
 export interface Config {
   /** Absolute path of index.html inside the dist root. */
   distIndex: string
+  /** Application URL prefix with leading and trailing slashes. */
+  basePath: string
 }
 ```
 
@@ -1251,8 +1253,8 @@ Source: [`packages/lsp/lsp-stdio/src/index.ts:82`](../packages/lsp/lsp-stdio/src
 Requires: `tools`
 
 ```ts config-catalog
-/** Configuration for one stdio or Streamable HTTP MCP server. */
-export type Config = StdioConfig | StreamableHttpConfig
+/** Configuration for one stdio, Streamable HTTP, or legacy SSE MCP server. */
+export type Config = StdioConfig | StreamableHttpConfig | SseConfig
 
 /** Config for connecting to an MCP server via a spawned child process over stdio. */
 export interface StdioConfig {
@@ -1282,7 +1284,7 @@ export interface StdioConfig {
   reconnect?: ReconnectConfig
 }
 
-/** Config for connecting to an MCP server over Streamable HTTP (SSE). */
+/** Config for connecting to an MCP server over Streamable HTTP. */
 export interface StreamableHttpConfig {
   /** Selects Streamable HTTP transport. */
   transport: 'streamable-http'
@@ -1306,6 +1308,12 @@ export interface StreamableHttpConfig {
   reconnect?: ReconnectConfig
 }
 
+/** Config for connecting to a legacy MCP Server-Sent Events endpoint. */
+export interface SseConfig extends Omit<StreamableHttpConfig, 'transport'> {
+  /** Selects the legacy SSE transport. */
+  transport: 'sse'
+}
+
 /** Automatic reconnect policy for one MCP server connection. */
 export interface ReconnectConfig {
   /** Reconnect automatically after a lost connection (default true). */
@@ -1319,7 +1327,7 @@ export interface ReconnectConfig {
 }
 ```
 
-Source: [`packages/mcp/mcp-client/src/index.ts:104`](../packages/mcp/mcp-client/src/index.ts)
+Source: [`packages/mcp/mcp-client/src/index.ts:110`](../packages/mcp/mcp-client/src/index.ts)
 
 <a id="gyaanidsh-message-feedback"></a>
 
@@ -2442,7 +2450,7 @@ export interface Config {
 }
 ```
 
-Source: [`packages/cloud/tool-blob/src/index.ts:50`](../packages/cloud/tool-blob/src/index.ts)
+Source: [`packages/cloud/tool-blob/src/index.ts:54`](../packages/cloud/tool-blob/src/index.ts)
 
 <a id="gyaanidsh-tool-fs"></a>
 
@@ -2956,6 +2964,8 @@ export interface Config {
   surfaceContext: boolean
   /** Explicit `--trusted-host` authorities from this invocation. */
   trustedHosts: string[]
+  /** Browser application URL prefix. */
+  basePath: string
 }
 ```
 
@@ -3134,6 +3144,7 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 - `@gyaani/dsh-agent` ([`packages/core/agent/src/index.ts`](../packages/core/agent/src/index.ts))
 - `@gyaani/dsh-api-gateway` — requires `typert` ([`packages/api/gateway/src/index.ts`](../packages/api/gateway/src/index.ts))
 - `@gyaani/dsh-api-remotes` ([`packages/api/remotes/src/index.ts`](../packages/api/remotes/src/index.ts))
+- `@gyaani/dsh-client-access` ([`packages/client/access/src/index.ts`](../packages/client/access/src/index.ts))
 - `@gyaani/dsh-client-locale` ([`packages/client/locale/src/index.ts`](../packages/client/locale/src/index.ts))
 - `@gyaani/dsh-client-modules` — requires `webServer` · `loader` ([`packages/client/modules/src/index.ts`](../packages/client/modules/src/index.ts))
 - `@gyaani/dsh-client-runtime` ([`packages/client/runtime/src/index.ts`](../packages/client/runtime/src/index.ts))
@@ -3154,7 +3165,6 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 - `@gyaani/dsh-client-ui-permission-presets` ([`packages/client/ui-permission-presets/src/index.ts`](../packages/client/ui-permission-presets/src/index.ts))
 - `@gyaani/dsh-client-ui-plan` ([`packages/client/ui-plan/src/index.ts`](../packages/client/ui-plan/src/index.ts))
 - `@gyaani/dsh-client-ui-settings` ([`packages/client/ui-settings/src/index.ts`](../packages/client/ui-settings/src/index.ts))
-- `@gyaani/dsh-client-ui-settings-general` ([`packages/client/ui-settings-general/src/index.ts`](../packages/client/ui-settings-general/src/index.ts))
 - `@gyaani/dsh-client-ui-settings-models` ([`packages/client/ui-settings-models/src/index.ts`](../packages/client/ui-settings-models/src/index.ts))
 - `@gyaani/dsh-client-ui-settings-plugin-inventory` ([`packages/client/ui-settings-plugin-inventory/src/index.ts`](../packages/client/ui-settings-plugin-inventory/src/index.ts))
 - `@gyaani/dsh-client-ui-settings-plugins` ([`packages/client/ui-settings-plugins/src/index.ts`](../packages/client/ui-settings-plugins/src/index.ts))
@@ -3233,6 +3243,7 @@ Imported as libraries by other packages; a `cordis.yml` cannot load them.
 - `@gyaani/dsh-client-test-runtime` ([`packages/test-support/client-runtime/src/index.ts`](../packages/test-support/client-runtime/src/index.ts))
 - `@gyaani/dsh-client-ui-attachment` ([`packages/client/ui-attachment/src/index.ts`](../packages/client/ui-attachment/src/index.ts))
 - `@gyaani/dsh-client-ui-primitives` ([`packages/client/ui-primitives/src/index.ts`](../packages/client/ui-primitives/src/index.ts))
+- `@gyaani/dsh-client-ui-settings-general` ([`packages/client/ui-settings-general/src/index.ts`](../packages/client/ui-settings-general/src/index.ts))
 - `@gyaani/dsh-client-ui-slots` ([`packages/client/ui-slots/src/index.ts`](../packages/client/ui-slots/src/index.ts))
 - `@gyaani/dsh-client-web` ([`packages/client/web/src/index.ts`](../packages/client/web/src/index.ts))
 - `@gyaani/dsh-client-web-react` ([`packages/client/web-react/src/index.ts`](../packages/client/web-react/src/index.ts))

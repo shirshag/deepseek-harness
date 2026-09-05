@@ -44,6 +44,7 @@
     }
   },
   "dependencies": {
+    "@gyaani/dsh-client-access": "workspace:^",
     "@gyaani/dsh-agent-presets": "workspace:^",
     "@gyaani/dsh-api-remotes": "workspace:^",
     "@gyaani/dsh-app-boot": "workspace:^",

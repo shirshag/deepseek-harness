@@ -146,6 +146,15 @@ importers:
       '@gyaani/dsh-base':
         specifier: workspace:^
         version: link:../../packages/bundle/base
+      '@gyaani/dsh-blob-store':
+        specifier: workspace:^
+        version: link:../../packages/cloud/blob-store
+      '@gyaani/dsh-blob-store-azure':
+        specifier: workspace:^
+        version: link:../../packages/cloud/blob-store-azure
+      '@gyaani/dsh-client-access':
+        specifier: workspace:^
+        version: link:../../packages/client/access
       '@gyaani/dsh-client-ui-agent-preset':
         specifier: workspace:^
         version: link:../../packages/client/ui-agent-preset
@@ -245,6 +254,9 @@ importers:
       '@gyaani/dsh-tool-bash-persistent':
         specifier: workspace:^
         version: link:../../packages/shell/tool-bash-persistent
+      '@gyaani/dsh-tool-blob':
+        specifier: workspace:^
+        version: link:../../packages/cloud/tool-blob
       '@gyaani/dsh-tool-cordis':
         specifier: workspace:^
         version: link:../../packages/extensions/tool-cordis
@@ -348,6 +360,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@gyaani/dsh-client-access':
+        specifier: workspace:^
+        version: link:../../packages/client/access
       '@gyaani/dsh-client-web':
         specifier: workspace:^
         version: link:../../packages/client/web
@@ -1260,6 +1275,9 @@ importers:
       '@gyaani/dsh-app-boot':
         specifier: workspace:^
         version: link:../../boot/app-boot
+      '@gyaani/dsh-client-access':
+        specifier: workspace:^
+        version: link:../../client/access
       '@gyaani/dsh-client-connection':
         specifier: workspace:^
         version: link:../../client/connection
@@ -1398,6 +1416,9 @@ importers:
       '@gyaani/dsh-host-webserver':
         specifier: workspace:^
         version: link:../../host/webserver
+      '@gyaani/dsh-mcp-client':
+        specifier: workspace:^
+        version: link:../../mcp/mcp-client
       '@gyaani/dsh-message-feedback':
         specifier: workspace:^
         version: link:../../feedback/message-feedback
@@ -1447,6 +1468,18 @@ importers:
       '@gyaani/dsh-system-prompt':
         specifier: workspace:^
         version: link:../../core/system-prompt
+
+  packages/client/access:
+    devDependencies:
+      '@gyaani/cordis':
+        specifier: workspace:^
+        version: link:../../../vendor/cordis
+      '@gyaani/dsh-brand':
+        specifier: workspace:^
+        version: link:../../util/brand
+      '@gyaani/dsh-invariants':
+        specifier: workspace:^
+        version: link:../../runtime-diagnostics/invariants
 
   packages/client/connection:
     dependencies:
@@ -2234,6 +2267,9 @@ importers:
       '@gyaani/cordis':
         specifier: workspace:^
         version: link:../../../vendor/cordis
+      '@gyaani/dsh-client-access':
+        specifier: workspace:^
+        version: link:../access
       '@gyaani/dsh-client-runtime':
         specifier: workspace:^
         version: link:../runtime
@@ -2631,6 +2667,9 @@ importers:
       '@gyaani/dsh-client-test-runtime':
         specifier: workspace:^
         version: link:../../test-support/client-runtime
+      '@gyaani/dsh-client-ui-conversation':
+        specifier: workspace:^
+        version: link:../ui-conversation
       '@gyaani/dsh-client-ui-primitives':
         specifier: workspace:^
         version: link:../ui-primitives
@@ -3056,6 +3095,9 @@ importers:
       '@gyaani/cordis':
         specifier: workspace:^
         version: link:../../../vendor/cordis
+      '@gyaani/dsh-client-connection':
+        specifier: workspace:^
+        version: link:../connection
       '@gyaani/dsh-client-locale':
         specifier: workspace:^
         version: link:../locale
@@ -3068,6 +3110,9 @@ importers:
       '@gyaani/dsh-client-ui-conversation':
         specifier: workspace:^
         version: link:../ui-conversation
+      '@gyaani/dsh-client-ui-input-trigger':
+        specifier: workspace:^
+        version: link:../ui-input-trigger
       '@gyaani/dsh-client-ui-primitives':
         specifier: workspace:^
         version: link:../ui-primitives
@@ -3089,6 +3134,9 @@ importers:
 
   packages/client/web:
     dependencies:
+      '@gyaani/dsh-client-access':
+        specifier: workspace:^
+        version: link:../access
       '@gyaani/dsh-client-modules':
         specifier: workspace:^
         version: link:../modules
@@ -4875,6 +4923,9 @@ importers:
       '@gyaani/dsh-subagent':
         specifier: workspace:^
         version: link:../../subagent/subagent
+      '@gyaani/dsh-tool-blob':
+        specifier: workspace:^
+        version: link:../../cloud/tool-blob
       '@gyaani/dsh-tools':
         specifier: workspace:^
         version: link:../../core/tools
@@ -5599,15 +5650,27 @@ importers:
       '@gyaani/cordis':
         specifier: workspace:^
         version: link:../../../vendor/cordis
+      '@gyaani/cordis-plugin-loader':
+        specifier: workspace:^
+        version: link:../../../vendor/loader
+      '@gyaani/dsh-credentials':
+        specifier: workspace:^
+        version: link:../../credentials/credentials
       '@gyaani/dsh-invariants':
         specifier: workspace:^
         version: link:../../runtime-diagnostics/invariants
       '@gyaani/dsh-llm':
         specifier: workspace:^
         version: link:../../llm/llm
+      '@gyaani/dsh-settings':
+        specifier: workspace:^
+        version: link:../../settings/settings
       '@gyaani/dsh-subprocess':
         specifier: workspace:^
         version: link:../../subprocess/subprocess
+      '@gyaani/dsh-system-prompt':
+        specifier: workspace:^
+        version: link:../../core/system-prompt
       '@gyaani/dsh-timeout':
         specifier: workspace:^
         version: link:../../util/timeout

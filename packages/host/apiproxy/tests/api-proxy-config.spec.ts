@@ -183,8 +183,8 @@ async function harness(options?: {
   await ctx.plugin(LlmRuntime)
   if (options?.settings !== false) await ctx.plugin(MemorySettings, options?.settings)
   if (options?.credentials !== false) await ctx.plugin(MemoryCredentials, options?.credentials)
-  // Model-provider namespaces plus the explicit Web preference and product
-  // onboarding allowlists are the proxy's complete settings surface.
+  // Model-provider namespaces plus the explicit Web preference allowlists are
+  // the proxy's complete settings surface.
   if (options?.configurableProviders !== false) {
     ctx.llm.registerConfigurableProviders([
       { provider: 'deepseek-official', displayName: 'DeepSeek', settingsNs: 'llm-deepseek', settingsPath: [] },
@@ -325,8 +325,8 @@ describe('settings domain', () => {
     // The settings seam is general: any plugin may register a namespace for
     // its own configuration. The Web configuration plane remains opt-in, so a
     // future internal plugin cannot become remotely configurable just by
-    // registering; locale, permission, conversation, theme, and the product
-    // onboarding namespace are intentionally admitted by this surface.
+    // registering; locale, permission, conversation, and theme are
+    // intentionally admitted by this surface.
     const ctx = await harness()
     ctx.settings.register(NS, AdapterConfig)
     ctx.settings.register(settingsNamespace('some-other-plugin'), z.object({ secretPath: z.string() }))
@@ -410,24 +410,19 @@ describe('settings domain', () => {
 
   it('serves product preference namespaces without invalidating the model catalog', async () => {
     const ctx = await harness()
-    ctx.settings.register(settingsNamespace('locale'), z.object({ preference: z.string() }))
     ctx.settings.register(settingsNamespace('ui-theme'), z.object({
       preference: z.union(['light', 'dark', 'system']).default('system'),
     }))
     const api = createApiProxy(ctx, DEFAULTS)
     expect(expectOk(await api.settings.describe(request({}))).namespaces.map(view => view.ns))
-      .toEqual(['locale', 'ui-theme'])
-    const frames = await collectHost(api, ['host/remote-event'], 2, async () => {
-      expectOk(await api.settings.mutate(request({
-        ns: 'locale',
-        ops: [{ op: 'set', path: ['preference'], value: 'en' }],
-      })))
+      .toEqual(['ui-theme'])
+    const frames = await collectHost(api, ['host/remote-event'], 1, async () => {
       expectOk(await api.settings.mutate(request({
         ns: 'ui-theme',
         ops: [{ op: 'set', path: ['preference'], value: 'dark' }],
       })))
     })
-    expect(frames).toEqual([forwardedSettings('locale'), forwardedSettings('ui-theme')])
+    expect(frames).toEqual([forwardedSettings('ui-theme')])
   })
 
   it('serves the agent-preset namespace, so a browser preset picker can persist its choice', async () => {
