@@ -6,6 +6,7 @@ import { apply, inject, WORKBENCH_POLICIES } from '@gyaani/dsh-client-access/cli
 afterEach(() => {
   history.replaceState(null, '', '/')
   localStorage.clear()
+  sessionStorage.clear()
   vi.unstubAllGlobals()
 })
 
@@ -17,17 +18,48 @@ describe('access client plugin', () => {
       apiRoot: 'https://workbench.test/api/gyaani',
       mainAppUrl: 'https://workbench.test/gyaaniV2/',
       appBasePath: '/workbench/',
+      captchaSiteKey: 'test-site-key',
     })
     await ctx.plugin({ inject: [...inject], apply }).await()
     expect(ctx.workbenchAccess.getSnapshot().status).toBe('ready')
     expect(ctx.workbenchAccess.can(WORKBENCH_POLICIES.dashboard)).toBe(true)
+    const unsubscribe = ctx.workbenchAccess.subscribe(() => {})
+    unsubscribe()
+    await ctx.workbenchAccess.retryEffectiveAccess()
+    await expect(ctx.workbenchAccess.requestProtected('/v1/test')).rejects.toThrow('access fixture does not issue protected requests')
+    expect(ctx.workbenchAccess.can(WORKBENCH_POLICIES.dashboard)).toBe(true)
     expect(ctx.workbenchAccess.can(WORKBENCH_POLICIES.knowledgeBase)).toBe(true)
+  })
+
+  it('installs a denying service at the login route so injecting entries still activate', async () => {
+    history.replaceState(null, '', '/workbench/login')
+    vi.stubGlobal('fetch', vi.fn())
+    const ctx = new Context()
+    ctx.provide('workbenchConfig', {
+      apiRoot: 'https://workbench.test/api/gyaani',
+      mainAppUrl: 'https://workbench.test/gyaaniV2/',
+      appBasePath: '/workbench/',
+      captchaSiteKey: 'test-site-key',
+    })
+    await ctx.plugin({ inject: [...inject], apply }).await()
+    expect(ctx.workbenchAccess.getSnapshot().status).toBe('unauthorized')
+    expect(ctx.workbenchAccess.can(WORKBENCH_POLICIES.dashboard)).toBe(false)
+    expect(ctx.workbenchAccess.can(WORKBENCH_POLICIES.knowledgeBase)).toBe(false)
+    await expect(ctx.workbenchAccess.requestProtected('/v1/test'))
+      .rejects.toThrow('the login route issues no protected requests')
+    await ctx.workbenchAccess.retryEffectiveAccess()
+    ctx.workbenchAccess.subscribe(() => {})()
+    expect(globalThis.fetch).not.toHaveBeenCalled()
   })
 
   it('starts the browser service from shell configuration outside fixture mode', async () => {
     localStorage.setItem('access_token', 'browser-token')
-    localStorage.setItem('token_expires_at', String(Date.now() + 60_000))
-    const fetch = vi.fn(async () => new Response(JSON.stringify({
+    localStorage.setItem('refresh_token', 'refresh-token')
+    localStorage.setItem('token_expires_at', String(Date.now()))
+    const fetch = vi.fn(async (request: Request) => new Response(JSON.stringify(new URL(request.url).pathname.endsWith('/v1/auth/refresh') ? {
+      success: true,
+      data: { access_token: 'refreshed-token', token_expires_at: Date.now() + 60_000 },
+    } : {
       success: true,
       data: {
         user_id: 'browser-user', client_id: 'browser-client', orgs: [], roles: [],
@@ -40,12 +72,14 @@ describe('access client plugin', () => {
       apiRoot: 'https://workbench.test/api/gyaani',
       mainAppUrl: 'https://workbench.test/gyaaniV2/',
       appBasePath: '/workbench/',
+      captchaSiteKey: 'test-site-key',
     })
     const fiber = ctx.plugin({ inject: [...inject], apply })
     await fiber.await()
     await vi.waitFor(() => { expect(ctx.workbenchAccess.getSnapshot().status).toBe('ready') })
-    const request = (fetch.mock.calls as unknown as Array<[Request]>)[0]?.[0]
-    expect(request?.headers.get('authorization')).toBe('Bearer browser-token')
+    const request = (fetch.mock.calls as unknown as Array<[Request]>).map(([request]) => request)
+      .find(request => new URL(request.url).pathname.endsWith('/v1/access/effective'))
+    expect(request?.headers.get('authorization')).toBe('Bearer refreshed-token')
     await fiber.dispose()
   })
 })

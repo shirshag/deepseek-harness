@@ -43,6 +43,18 @@ export interface WorkbenchAccessPlatform {
 class UnauthorizedError extends Error {}
 
 /**
+ * Resolve the SPA path of the Workbench login route.
+ *
+ * The Web shell repeats this in `packages/client/web/src/workbench-config.ts`, because the
+ * shell and this plugin are bundled separately and cannot share a module.
+ * @param appBasePath - Normalized application mount path with a trailing slash.
+ * @returns the login route pathname.
+ */
+export function workbenchLoginPath(appBasePath: string): string {
+  return `${appBasePath}login`
+}
+
+/**
  * Normalize and validate one root-relative API path without permitting prefix escape.
  * @param apiRoot - Normalized deployment API root.
  * @param path - Root-relative API path.
@@ -53,8 +65,9 @@ export function resolveApiPath(apiRoot: string, path: string): URL {
     throw new Error(`workbench access: API path must be root-relative, received ${JSON.stringify(path)}`)
   }
   const root = new URL(apiRoot)
-  const url = new URL(`${root.pathname.replace(/\/$/, '')}${path}`, root.origin)
   const prefix = root.pathname.replace(/\/$/, '')
+  const suffix = prefix.endsWith('/v1') && path.startsWith('/v1/') ? path.slice(3) : path
+  const url = new URL(`${prefix}${suffix}`, root.origin)
   if (url.origin !== root.origin || (url.pathname !== prefix && !url.pathname.startsWith(`${prefix}/`))) {
     throw new Error(`workbench access: API path escapes configured root: ${JSON.stringify(path)}`)
   }
@@ -396,7 +409,7 @@ export class WorkbenchAccess implements WorkbenchAccessService {
     this.publish(Object.freeze({ status: 'unauthorized' }))
     this.platform.dispatch('auth:unauthorized')
     this.broadcast?.postMessage({ type: 'tokens-removed' })
-    this.platform.redirect(this.config.mainAppUrl)
+    this.platform.redirect(workbenchLoginPath(this.config.appBasePath))
   }
 
   private onStorage(event: Pick<StorageEvent, 'key' | 'newValue'>): void {
@@ -432,6 +445,6 @@ export class WorkbenchAccess implements WorkbenchAccessService {
     this.tokens = Object.freeze({})
     this.publish(Object.freeze({ status: 'unauthorized' }))
     this.platform.dispatch('auth:unauthorized')
-    this.platform.redirect(this.config.mainAppUrl)
+    this.platform.redirect(workbenchLoginPath(this.config.appBasePath))
   }
 }

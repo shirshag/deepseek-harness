@@ -127,6 +127,7 @@ export function mountAssembledApp(): void {
         apiRoot: 'https://workbench.test/api/gyaani',
         mainAppUrl: 'https://workbench.test/gyaaniV2/',
         appBasePath: '/',
+        captchaSiteKey: 'test-site-key',
       },
       loadBundle: async (url) => {
         const code = bundles.get(url)

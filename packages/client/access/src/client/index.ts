@@ -1,7 +1,7 @@
 /** Workbench access client plugin and public browser contract. */
 
 import type { Context } from '@gyaani/cordis'
-import { createBrowserAccessPlatform, WorkbenchAccess } from './service.ts'
+import { createBrowserAccessPlatform, WorkbenchAccess, workbenchLoginPath } from './service.ts'
 import type {
   EffectiveAccessSnapshot, WorkbenchAccessService, WorkbenchAccessState, WorkbenchConfig,
 } from './types.ts'
@@ -14,7 +14,7 @@ export type {
 } from './types.ts'
 export { WORKBENCH_POLICIES, canAccess } from './types.ts'
 export {
-  createBrowserAccessPlatform, WorkbenchAccess, normalizeEffectiveAccess, resolveApiPath,
+  createBrowserAccessPlatform, WorkbenchAccess, normalizeEffectiveAccess, resolveApiPath, workbenchLoginPath,
   type WorkbenchAccessPlatform,
 } from './service.ts'
 
@@ -74,11 +74,36 @@ function fixtureService(): WorkbenchAccessService {
 }
 
 /**
+ * Build the denying service the login route installs.
+ *
+ * Boot requires every graph entry to activate, and shipped plugins inject `workbenchAccess`,
+ * so the login path must provide something. This state authorizes nothing, issues no request,
+ * and never redirects, which keeps the form outside the effective-access gate without
+ * standing in for a session.
+ * @returns an unauthorized service that denies every policy.
+ */
+function signedOutService(): WorkbenchAccessService {
+  const state: WorkbenchAccessState = Object.freeze({ status: 'unauthorized' })
+  return {
+    policies: WORKBENCH_POLICIES,
+    getSnapshot: () => state,
+    subscribe: () => () => {},
+    can: () => false,
+    requestProtected: () => Promise.reject(new Error('workbench access: the login route issues no protected requests')),
+    retryEffectiveAccess: () => Promise.resolve(),
+  }
+}
+
+/**
  * Provide the access service and begin token/effective-access bootstrap.
  * @param ctx - Client root context carrying shell configuration.
  */
 export function apply(ctx: Context): void {
-  const search = typeof location === 'undefined' ? '' : location.search
+  const { pathname, search } = location
+  if (pathname === workbenchLoginPath(ctx.workbenchConfig.appBasePath)) {
+    ctx.provide('workbenchAccess', signedOutService())
+    return
+  }
   const params = new URLSearchParams(search)
   if (params.has('fixture') || params.has('access-fixture')) {
     ctx.provide('workbenchAccess', fixtureService())

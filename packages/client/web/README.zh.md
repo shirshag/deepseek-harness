@@ -12,6 +12,10 @@ Web 外壳内核：`new AppWebEntry(el, seams?).run()` 通过两阶段启动（w
 
 外壳拥有浏览器标题投影。选中带有持久标题的会话时，它会渲染 `<session title> — <existing HTML title>` 并响应后续标题修订；未选择会话或选中无标题会话时，会保留现有标题；外壳卸载时恢复标题。现有 HTML 标题仍是可配置的产品后缀。
 
+## 登录路由
+
+`<app-base>/login` 是一个带租户品牌的两步入口路由。它在录入凭据前发送 `GET /v1/organization_logo?organisation_code=<code>`，用返回的 `organisation_name` 作为第二步标题，并在 `logo_url` 非空时显示该标志。随后以精确的 `{ login_name, password, org_code }` 发送 `POST /v1/auth/login/password`，保存返回的访问令牌、刷新令牌以及由 `expires_in` 推导的过期时间，然后返回 Workbench 走常规的有效访问引导流程。API 根路径可以包含 `/v1`，也可以省略。`VITE_RECAPTCHA_SITE_KEY` 为必填项，并渲染 Google reCAPTCHA v2；没有有效的 widget token 时，表单不能提交。密码登录 API 未发布 CAPTCHA 字段，因此在 token 可以发送前，服务端 CAPTCHA 验证需要兼容的后端字段。`mockLoginApi` 只由聚焦的 UI 测试注入。
+
 ## 模型体验
 
 无。入口外壳负责启动浏览器插件树；这里没有任何内容进入模型请求。

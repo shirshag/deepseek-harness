@@ -17,6 +17,8 @@ export interface WorkbenchConfig {
   mainAppUrl: string
   /** Normalized application mount path with leading and trailing slashes. */
   appBasePath: string
+  /** Public Google reCAPTCHA v2 site key required by the login route. */
+  captchaSiteKey: string
 }
 
 /** Tokens hydrated from same-origin browser storage. */

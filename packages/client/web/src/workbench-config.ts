@@ -11,6 +11,8 @@ export interface WorkbenchEnv {
   VITE_MAIN_APP_URL?: string
   /** Browser application mount path. */
   VITE_APP_BASE_PATH?: string
+  /** Public Google reCAPTCHA v2 site key. */
+  VITE_RECAPTCHA_SITE_KEY?: string
 }
 
 function required(env: WorkbenchEnv, key: keyof WorkbenchEnv): string {
@@ -37,7 +39,7 @@ function normalizedAbsoluteUrl(value: string, name: keyof WorkbenchEnv, trailing
 }
 
 /**
- * Validate and normalize the three required Vite deployment variables.
+ * Validate and normalize the required Vite deployment variables and reCAPTCHA key.
  * @param env - Raw environment variables loaded by Vite.
  * @returns deployment values safe to provide to browser plugins.
  */
@@ -52,7 +54,17 @@ export function resolveWorkbenchConfig(env: WorkbenchEnv): WorkbenchConfig {
     apiRoot: normalizedAbsoluteUrl(required(env, 'VITE_API_ROOT'), 'VITE_API_ROOT', false),
     mainAppUrl: normalizedAbsoluteUrl(required(env, 'VITE_MAIN_APP_URL'), 'VITE_MAIN_APP_URL', true),
     appBasePath,
+    captchaSiteKey: required(env, 'VITE_RECAPTCHA_SITE_KEY'),
   })
+}
+
+/**
+ * Resolve the SPA path of the dedicated Workbench login route.
+ * @param appBasePath - Normalized application mount path with a trailing slash.
+ * @returns the absolute pathname of the login route.
+ */
+export function workbenchLoginPath(appBasePath: string): string {
+  return `${appBasePath}login`
 }
 
 declare module '@gyaani/cordis' {

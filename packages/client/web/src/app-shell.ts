@@ -7,6 +7,8 @@ import type { Context } from '@gyaani/cordis'
 import { createSlotRenderer } from '@gyaani/dsh-client-web-react'
 import { buildRenderApp } from './app.tsx'
 import { AccessGate } from './AccessGate.tsx'
+import { LoginRoute } from './LoginRoute.tsx'
+import { workbenchLoginPath } from './workbench-config.ts'
 
 /** Shell-owned pseudo entry id under which the host graph mounts this plugin. */
 export const APP_SHELL_ID = '@gyaani/dsh-client-app-shell'
@@ -28,7 +30,7 @@ declare module '@gyaani/cordis' {
 export const name = 'app-shell'
 
 /** Services required before shell assembly. */
-export const inject = ['slots', 'sessions', 'layout', 'workbenchAccess']
+export const inject = ['slots', 'sessions', 'layout', 'workbenchConfig']
 
 /** Installs the React renderer and exposes the assembled application.
  * @param ctx - Plugin context.
@@ -44,8 +46,13 @@ export function apply(ctx: Context): void {
   let renderApp: (() => ReactNode) | undefined
   ctx.reflect.provide('appShell', {
     renderApp: (): ReactNode => {
+      if (location.pathname === workbenchLoginPath(ctx.workbenchConfig.appBasePath)) {
+        return createElement(LoginRoute, { config: ctx.workbenchConfig })
+      }
+      const access = ctx.get('workbenchAccess')
+      if (access === undefined) throw new Error('app shell: workbench access service is unavailable')
       renderApp ??= buildRenderApp({ ctx })
-      return createElement(AccessGate, { access: ctx.workbenchAccess, children: renderApp() })
+      return createElement(AccessGate, { access, children: renderApp() })
     },
   })
 }
