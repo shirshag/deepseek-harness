@@ -1,4 +1,4 @@
 /** Host loader entry for the browser implementation exported from `./client`. */
 
-/** Host plugin body - the general settings implementation runs in the browser. */
+/** Host plugin body — no host-side behavior for the settings shell plugin. */
 export function apply(): void {}

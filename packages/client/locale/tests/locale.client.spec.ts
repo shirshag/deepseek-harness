@@ -93,6 +93,9 @@ describe('LocaleRuntime', () => {
 
   it('serves the LocaleFace: snapshot revision moves on switch and registration, subscribers fire, unsubscribe stops them', () => {
     const { svc } = make()
+    // Construction ran in production mode (English-only); pin after so the
+    // dormant zh dictionary is reachable for this spec alone.
+    Object.defineProperty(window, '__DSH_USE_BROWSER_LOCALE', { value: true, configurable: true })
     const seen: number[] = []
     const off = svc.subscribe(() => { seen.push(svc.getSnapshot().revision) })
     expect(svc.getSnapshot()).toBe(svc.getLocale())
@@ -108,6 +111,7 @@ describe('LocaleRuntime', () => {
 
   it('isolates a throwing subscriber: the rest still see the new revision', () => {
     const { svc } = make()
+    Object.defineProperty(window, '__DSH_USE_BROWSER_LOCALE', { value: true, configurable: true })
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
       const seen: number[] = []
@@ -135,6 +139,7 @@ describe('LocaleRuntime', () => {
   it('setLocale writes through the scope, republishes an immutable snapshot, and no-ops on same value', () => {
     const host = stubSettingsScope<LocaleSettings>()
     const { svc, events } = make(host)
+    Object.defineProperty(window, '__DSH_USE_BROWSER_LOCALE', { value: true, configurable: true })
     svc.setLocale('zh')
     expect(svc.getLocale().active).toBe('zh')
     expect(host.set).toHaveBeenCalledWith('preference', 'zh')
@@ -148,9 +153,19 @@ describe('LocaleRuntime', () => {
 
   it('setLocale without a host scope stays process-local', () => {
     const { svc, events } = make()
+    Object.defineProperty(window, '__DSH_USE_BROWSER_LOCALE', { value: true, configurable: true })
     svc.setLocale('zh')
     expect(svc.getLocale().active).toBe('zh')
     expect(events).toHaveLength(1)
+  })
+
+  it('a zh request stays English in production (dormant dictionary)', () => {
+    const host = stubSettingsScope<LocaleSettings>()
+    const { svc, events } = make(host)
+    svc.setLocale('zh')
+    expect(svc.getLocale().active).toBe('en')
+    expect(events).toHaveLength(0)
+    expect(host.set).not.toHaveBeenCalled()
   })
 
   it('throws on unknown locale ids', () => {
@@ -227,19 +242,23 @@ describe('LocaleRuntime', () => {
     const { svc } = make()
     expect(svc.getLocale().active).toBe('en')
     svc.setLocale('zh')
-    expect(svc.getLocale().active).toBe('zh')
+    expect(svc.getLocale().active).toBe('en')
   })
 
   it('lets an explicit in-process preference replace the browser-derived value', () => {
+    Object.defineProperty(window, '__DSH_USE_BROWSER_LOCALE', { value: true, configurable: true })
     stubLanguages('en-US')
     const { svc } = make()
     svc.setLocale('zh')
     expect(svc.getLocale().active).toBe('zh')
   })
 
-  it('exposes the two shipped locales with self-described labels', () => {
-    const { svc } = make()
-    expect(svc.getLocale().locales).toEqual([
+  it('offers English only in production; pinned specs keep both locales', () => {
+    expect(make().svc.getLocale().locales).toEqual([
+      { id: 'en', label: 'English' },
+    ])
+    Object.defineProperty(window, '__DSH_USE_BROWSER_LOCALE', { value: true, configurable: true })
+    expect(make().svc.getLocale().locales).toEqual([
       { id: 'en', label: 'English' },
       { id: 'zh', label: '中文' },
     ])

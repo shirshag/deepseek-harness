@@ -95,16 +95,27 @@ export const COMMON_NS = 'common'
 /** Namespace owning this feature's settings-row copy. */
 export const SETTINGS_NS = 'settings.locale'
 
-/** The two shipped locales. */
+/** The two shipped locales (zh stays registered but dormant: never offered in production). */
 const LOCALES: readonly LocaleDefinition[] = Object.freeze([
   { id: 'en', label: 'English' },
   { id: 'zh', label: '中文' },
 ])
 
 /**
+ * Locales offered to the UI. Production offers English only so no Chinese
+ * copy can render; pinned specs (window.__DSH_USE_BROWSER_LOCALE) keep the
+ * full list to cover the dormant zh dictionaries.
+ * @returns the locale definitions visible to the current runtime.
+ */
+function visibleLocales(): readonly LocaleDefinition[] {
+  if (allowBrowserLocale()) return LOCALES
+  return LOCALES.filter(l => l.id === FALLBACK_LOCALE)
+}
+
+/**
  * Dictionary registry plus locale preference. Lookup chain per key: the
- * entry's namespace in the active locale -> that namespace's zh fallback ->
- * the shared common namespace (active, then zh) -> the key itself (missing
+ * entry's namespace in the active locale -> that namespace's en fallback ->
+ * the shared common namespace (active, then en) -> the key itself (missing
  * text stays visible, fail loud in the UI rather than blank). Reads go
  * through {@link getLocale}; writes only through {@link setLocale};
  * continuous sync through the `locale/change` event, or through the
@@ -131,7 +142,7 @@ export class LocaleRuntime {
     this.ctx = ctx
     this.host = host
     this.provisional = resolveInitialLocale()
-    this.snapshot = Object.freeze({ active: productLocale(this.provisional), locales: LOCALES, revision: 0 })
+    this.snapshot = Object.freeze({ active: productLocale(this.provisional), locales: visibleLocales(), revision: 0 })
     if (host !== undefined) {
       ctx.effect(() => host.subscribe(() => { this.adopt(host) }), 'locale: settings scope adoption')
       this.adopt(host)
@@ -169,14 +180,19 @@ export class LocaleRuntime {
 
   /**
    * Switch the active locale — the only user preference write entry.
+   * The request passes through the product gate so a zh selection stays
+   * English in production; pinned specs still reach zh to cover the
+   * dormant dictionaries.
    * @param id - a registered locale id; unknown ids throw.
    */
   setLocale(id: string): void {
     const match = this.snapshot.locales.find(l => l.id === id)
+      ?? LOCALES.find(l => l.id === id)
     if (match === undefined) throw new Error(`locale "${id}" is not registered`)
-    if (this.snapshot.active === match.id) return
-    this.publish(match.id, true)
-    void this.host?.set(LOCALE_PREFERENCE_FIELD, match.id)
+    const target = productLocale(match.id)
+    if (this.snapshot.active === target) return
+    this.publish(target, true)
+    void this.host?.set(LOCALE_PREFERENCE_FIELD, target)
   }
 
   /**

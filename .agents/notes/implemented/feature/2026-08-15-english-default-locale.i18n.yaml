@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-08-15-english-default-locale.md
-2026-08-15-english-default-locale.md: 054b12c89e916024878b509d58399f47153b74d8
-2026-08-15-english-default-locale.zh.md: 5c62f99e36af1e6f6e9c6b2de7438f2bbc577522
+2026-08-15-english-default-locale.md: 9e7251533a94abfcc1ed3712404d3d2123965103
+2026-08-15-english-default-locale.zh.md: 81abf2c675e6617079c464ca349487fef179bd84

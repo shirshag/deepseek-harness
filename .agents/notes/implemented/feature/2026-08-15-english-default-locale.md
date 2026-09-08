@@ -10,7 +10,7 @@ The Web UI opened in Chinese whenever the browser preferred `zh`, and missing En
 
 ## Decision
 
-The product locale default and dictionary fallback are English. The UI ignores the browser language and a stored `zh` preference unless a spec sets `window.__DSH_USE_BROWSER_LOCALE` (the `usePinnedBrowserLanguages` helper). An explicit Language-row switch to Chinese still works. The document `lang` attribute follows the active locale. The HTML shell is `lang="en"`.
+The product locale default and dictionary fallback are English. The UI ignores the browser language and a stored `zh` preference unless a spec sets `window.__DSH_USE_BROWSER_LOCALE` (the `usePinnedBrowserLanguages` helper). A Language-row switch to Chinese is forced back to English in production: `setLocale` passes through the product gate and the row offers English only, so the `zh` dictionaries stay registered but dormant. The document `lang` attribute follows the active locale. The HTML shell is `lang="en"`.
 
 ## Alternatives considered
 
@@ -20,4 +20,4 @@ The product locale default and dictionary fallback are English. The UI ignores t
 
 ## Consequences
 
-New and existing sessions show English unless the user picks 中文. Specs that call `usePinnedBrowserLanguages('zh-CN')` still see Chinese copy.
+New and existing sessions show English. The Language row offers English only in production and a stored `zh` preference is ignored. Specs that call `usePinnedBrowserLanguages('zh-CN')` still see Chinese copy.

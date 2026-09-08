@@ -12,7 +12,7 @@ User-visible product copy, titles, and marks still named the product DeepSeek Ha
 
 The product name is **Gyaani**. Display strings, document titles, the agent identity opener, package descriptions, and brand marks use that name. DeepSeek remains the default model provider: catalog display names, `@gyaani` package scope, `DEEPSEEK_API_KEY` / `DEEPSEEK_BASE_URL`, `dsh-llm-deepseek`, and model ids stay as they are. Public SDK type names (`DeepSeekHarness`) and Python import paths stay as they are. Frozen archived Agent Notes are untouched.
 
-The Web UI title, PWA name, boot wordmark, sidebar wordmark, and favicon render Gyaani. The welcome notice version is `2026-08-15.1` so existing acknowledgements see the renamed copy.
+The Web UI title, PWA name, boot wordmark, sidebar wordmark, and favicon render Gyaani. The welcome notice version was `2026-08-15.1` so existing acknowledgements saw the renamed copy; the notice itself was later deleted by the [internal-testing notice removal](../simplification/2026-09-04-remove-internal-testing-notice.md).
 
 ## Alternatives considered
 

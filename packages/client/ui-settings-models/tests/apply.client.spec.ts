@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /** Models section registration: slot declaration injection, the locale-following label thunk, and HMR recovery. */
 import { Context } from '@gyaani/cordis'
 import { describe, expect, it } from 'vitest'

@@ -113,22 +113,23 @@ describe('locale apply', () => {
     declareItems(b.slots)
     await b.ctx.plugin({ inject: [...inject], apply }).await()
     const locale = b.ctx.get('locale') as LocaleRuntime
-    // An event ahead of any inject hits the unbound-actions arm.
+    // A zh request stays English in production (node boot: no window, so no
+    // browser-locale pin): the row mirror offers English only.
     locale.setLocale('zh')
 
     const { entry, instance, face } = faceOf(b.slots)
     // The inject-time re-sync sealed the init window: the mirror is current.
-    expect(instance.getSnapshot().active).toBe('zh')
-    expect(instance.getSnapshot().options.map(o => o.id)).toEqual(['en', 'zh'])
+    expect(instance.getSnapshot().active).toBe('en')
+    expect(instance.getSnapshot().options.map(o => o.id)).toEqual(['en'])
     // Copy rides the standard locale seat: the entry declares the namespace.
     expect(entry.locale).toBe(SETTINGS_NS)
-    expect(locale.bind(SETTINGS_NS)('language.title')).toBe('语言')
+    expect(locale.bind(SETTINGS_NS)('language.title')).toBe('Language')
 
     face.setLocale('en')
     expect(locale.getLocale().active).toBe('en')
     expect(instance.getSnapshot().active).toBe('en')
     expect(locale.bind(SETTINGS_NS)('language.title')).toBe('Language')
-    await vi.waitFor(() => { expect(b.mutate).toHaveBeenCalledTimes(2) })
+    expect(b.mutate).not.toHaveBeenCalled()
   })
 
   it('loads and refreshes the explicit Host preference after nonblocking activation', async () => {
