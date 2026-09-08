@@ -22,7 +22,7 @@ Both endpoints resolve through the configured `apiRoot`, and both accept a root 
 
 `LoginApi` is the browser-facing adapter for both calls, injectable through `LoginRouteProps`. `createPasswordLoginApi` is the default provider and validates a non-empty `organisation_code`, a string `logo_url` when present, non-empty tokens, and a positive integer `expires_in`; it treats an empty `logo_url` as no logo and falls back to the code when `organisation_name` is absent. It surfaces the API's `message` for a failed envelope, so `Invalid email or password` reaches the form. `mockLoginApi` remains injectable for deterministic UI tests and is not the production default.
 
-`VITE_RECAPTCHA_SITE_KEY` is a required deployment variable carried on `WorkbenchConfig` as `captchaSiteKey`. The route loads Google reCAPTCHA v2 once per document and renders the widget explicitly. A deployment without a key fails configuration, and the form has no local CAPTCHA bypass.
+`VITE_RECAPTCHA_SITE_KEY` is a required deployment variable carried on `WorkbenchConfig` as `captchaSiteKey`. The route loads Google reCAPTCHA v2 once per document and renders the widget explicitly. It waits for the API's own `onload` callback rather than the script element's load event: `window.grecaptcha` is defined before `render` is installed on it, so rendering on the load event fails with `render is not a function` and leaves the form with no way to produce a token. A deployment without a key fails configuration, and the form has no local CAPTCHA bypass.
 
 A successful injected mock sign-in only navigates in its test; it writes no browser session marker.
 

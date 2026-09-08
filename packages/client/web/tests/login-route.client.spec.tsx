@@ -6,6 +6,7 @@ import { LoginRoute, type LoginApi } from '../src/LoginRoute.tsx'
 afterEach(() => {
   cleanup()
   sessionStorage.clear()
+  delete window.grecaptcha
 })
 
 const config = {
@@ -51,7 +52,11 @@ describe('LoginRoute', () => {
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret' } })
     fireEvent.click(screen.getByRole('button', { name: 'Sign In →' }))
     expect(await screen.findByText('Complete the CAPTCHA before signing in.')).toBeTruthy()
-    fireEvent.load(document.querySelector('script[src*="recaptcha"]')!)
+    // The loader waits for reCAPTCHA's own `onload` callback, not the script element's
+    // load event: `grecaptcha` exists before `render` is installed on it.
+    const script = document.querySelector('script[src*="recaptcha"]')!
+    expect(script.getAttribute('src')).toContain('onload=__gyaaniCaptchaReady')
+    await act(async () => { window.__gyaaniCaptchaReady!() })
     await waitFor(() => { expect(verify).toBeDefined() })
     await act(async () => { verify!('verified-captcha-token') })
     fireEvent.click(screen.getByRole('button', { name: 'Sign In →' }))
@@ -60,6 +65,16 @@ describe('LoginRoute', () => {
       tenantCode: 'GYAANI001', email: 'anika@example.com', password: 'secret', captchaToken: 'verified-captcha-token',
     })
     expect(sessionStorage.getItem('gyaani.workbench.mock-session')).toBeNull()
+  })
+
+  it('reports a reCAPTCHA object that never installed its explicit-render API', async () => {
+    const { client } = api()
+    window.grecaptcha = { reset: vi.fn() } as never
+    render(<LoginRoute config={config} api={client} />)
+    fireEvent.change(screen.getByLabelText('Sub-tenant Code'), { target: { value: 'GYAANI001' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Continue →' }))
+    await screen.findByRole('heading', { name: 'Taabi' })
+    expect(await screen.findByText('Google reCAPTCHA could not be initialized.')).toBeTruthy()
   })
 
   it('toggles password visibility and lets the user change the selected tenant', async () => {

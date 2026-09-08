@@ -22,7 +22,7 @@ Workbench 需要自己的租户品牌入口界面。未认证访客到达访问�
 
 `LoginApi` 是两次调用的面向浏览器适配器，可通过 `LoginRouteProps` 注入。`createPasswordLoginApi` 是默认提供方，并验证非空 `organisation_code`、存在时为字符串的 `logo_url`、非空 token 和正整数 `expires_in`；它把空 `logo_url` 视为没有标志，并在缺少 `organisation_name` 时回退到组织代码。它透出失败信封的 API `message`，因此 `Invalid email or password` 会显示在表单中。`mockLoginApi` 仍可注入到确定性 UI 测试中，但不是生产默认值。
 
-`VITE_RECAPTCHA_SITE_KEY` 是必填部署变量，并以 `captchaSiteKey` 存在于 `WorkbenchConfig` 中。路由每个文档只加载一次 Google reCAPTCHA v2 并显式渲染控件。缺少该键的部署会使配置失败，表单不存在本地 CAPTCHA 绕过。
+`VITE_RECAPTCHA_SITE_KEY` 是必填部署变量，并以 `captchaSiteKey` 存在于 `WorkbenchConfig` 中。路由每个文档只加载一次 Google reCAPTCHA v2 并显式渲染控件。它等待该 API 自己的 `onload` 回调，而不是 script 元素的 load 事件：`window.grecaptcha` 在 `render` 被装上之前就已存在，因此在 load 事件里渲染会以 `render is not a function` 失败，并让表单无法产生 token。缺少该键的部署会使配置失败，表单不存在本地 CAPTCHA 绕过。
 
 成功的注入 mock 登录仅在测试中导航；它不写入浏览器会话标记。
 

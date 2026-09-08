@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-08-workbench-tenant-login-route.md
-2026-09-08-workbench-tenant-login-route.md: 137d4dbeafcc2fdb31aa7404417b348a286d17c6
-2026-09-08-workbench-tenant-login-route.zh.md: a895f489e97427576e210065c64099cf84df1477
+2026-09-08-workbench-tenant-login-route.md: e69a1db48c2b69325c5449743f7cc2191a6012f4
+2026-09-08-workbench-tenant-login-route.zh.md: 6031d78901d2422e75d6acb365ad5ebf716bb133

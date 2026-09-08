@@ -38,18 +38,25 @@ interface Grecaptcha {
 declare global {
   interface Window {
     grecaptcha?: Grecaptcha
+    __gyaaniCaptchaReady?: () => void
   }
 }
+
+/** Global the reCAPTCHA loader calls once the explicit-render API is installed. */
+const CAPTCHA_READY_CALLBACK = '__gyaaniCaptchaReady'
 
 let captchaScript: Promise<void> | undefined
 
 function loadCaptchaScript(): Promise<void> {
   captchaScript ??= new Promise((resolve, reject) => {
+    // The API defines `window.grecaptcha` before `render` exists on it, so the script's own
+    // load event is too early: rendering there fails with `render is not a function`. Only
+    // the documented `onload` callback reports that the explicit-render entry points are up.
+    window[CAPTCHA_READY_CALLBACK] = () => { resolve() }
     const script = document.createElement('script')
-    script.src = 'https://www.google.com/recaptcha/api.js?render=explicit'
+    script.src = `https://www.google.com/recaptcha/api.js?render=explicit&onload=${CAPTCHA_READY_CALLBACK}`
     script.async = true
     script.defer = true
-    script.onload = () => { resolve() }
     script.onerror = () => { reject(new Error('Google reCAPTCHA could not be loaded.')) }
     document.head.append(script)
   })
@@ -72,7 +79,7 @@ function CaptchaControl({ siteKey, onChange }: CaptchaControlProps): ReactNode {
     void loadCaptchaScript().then(() => {
       const captcha = window.grecaptcha
       if (!active || mount.current === null) return
-      if (captcha === undefined) {
+      if (typeof captcha?.render !== 'function') {
         setError('Google reCAPTCHA could not be initialized.')
         return
       }
