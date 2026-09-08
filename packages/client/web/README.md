@@ -12,6 +12,10 @@ The optional override parameter `seams` forwards the module system's `loadBundle
 
 The shell owns browser-title projection. With a selected session carrying a durable title, it renders `<session title> — <existing HTML title>` and reacts to later title revisions; no selection or a selected untitled session preserves the existing title, and shell unmount restores it. The existing HTML title remains the configurable product suffix.
 
+## Login route
+
+`<app-base>/login` is a two-step, tenant-branded entry route. It sends `GET /v1/organization_logo?organisation_code=<code>` before credential entry, heads step two with the returned `organisation_name`, and shows the returned `logo_url` when it is non-empty. It then sends `POST /v1/auth/login/password` with exactly `{ login_name, password, org_code }`, stores the returned access/refresh tokens and `expires_in`-derived expiry, and returns to the Workbench for normal effective-access bootstrap. The API root may include `/v1` or omit it. `VITE_RECAPTCHA_SITE_KEY` is required and renders Google reCAPTCHA v2; without a valid widget token, the form cannot submit. The password-login API does not publish a CAPTCHA field, so server-side CAPTCHA verification requires a compatible backend field before the token can be transmitted. `mockLoginApi` is injected only by focused UI tests.
+
 ## Model Experience
 
 None, as the entry shell boots the browser plugin tree; nothing here reaches a model request.

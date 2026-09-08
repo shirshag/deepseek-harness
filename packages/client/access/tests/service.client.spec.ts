@@ -9,6 +9,7 @@ const CONFIG = {
   apiRoot: 'https://staging.example.test/api/gyaani',
   mainAppUrl: 'https://staging.example.test/gyaaniV2/',
   appBasePath: '/workbench/',
+  captchaSiteKey: 'test-site-key',
 }
 const NOW = 2_000_000_000_000
 
@@ -89,6 +90,8 @@ describe('API path and effective-access normalization', () => {
   it('composes paths beneath the normalized API root and rejects unsafe paths', () => {
     expect(resolveApiPath(`${CONFIG.apiRoot}/`, '/v1/access/effective').toString())
       .toBe('https://staging.example.test/api/gyaani/v1/access/effective')
+    expect(resolveApiPath(`${CONFIG.apiRoot}/v1`, '/v1/access/effective').toString())
+      .toBe('https://staging.example.test/api/gyaani/v1/access/effective')
     for (const path of ['v1/access/effective', '//evil.test/x', '/../../x', '/v1\\x']) {
       expect(() => resolveApiPath(CONFIG.apiRoot, path)).toThrow()
     }
@@ -167,7 +170,7 @@ describe('storage bootstrap and effective access', () => {
       await b.service.retryEffectiveAccess()
       expect(b.service.getSnapshot().status).toBe('unauthorized')
       expect(fetcher).not.toHaveBeenCalled()
-      expect(b.redirects).toEqual([CONFIG.mainAppUrl])
+      expect(b.redirects).toEqual(['/workbench/login'])
     }
   })
 
@@ -300,7 +303,7 @@ describe('protected requests and refresh', () => {
       expect(b.service.getSnapshot().status).toBe('unauthorized')
       expect(b.storage.values.size).toBe(0)
       expect(b.events.at(-1)).toBe('auth:unauthorized')
-      expect(b.redirects).toEqual([CONFIG.mainAppUrl])
+      expect(b.redirects).toEqual(['/workbench/login'])
     }
   })
 })
@@ -321,7 +324,7 @@ describe('cross-tab synchronization', () => {
     expect(b.channel.messages).toEqual([])
     b.storageListeners.values().next().value?.({ key: 'access_token', newValue: null })
     expect(b.service.getSnapshot().status).toBe('unauthorized')
-    expect(b.redirects).toEqual([CONFIG.mainAppUrl])
+    expect(b.redirects).toEqual(['/workbench/login'])
     dispose()
     expect(b.channel.close).toHaveBeenCalledOnce()
   })
