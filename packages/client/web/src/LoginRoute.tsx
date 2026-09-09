@@ -63,6 +63,15 @@ function loadCaptchaScript(): Promise<void> {
   return captchaScript
 }
 
+/**
+ * Report whether a hostname is a loopback address that may use the development bypass.
+ * @param hostname - Hostname of the page serving the login route.
+ * @returns whether the host is loopback.
+ */
+export function isLoopbackHost(hostname: string): boolean {
+  return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]' || hostname === '::1'
+}
+
 interface CaptchaControlProps {
   siteKey: string | undefined
   onChange: (token: string | undefined) => void
@@ -71,6 +80,7 @@ interface CaptchaControlProps {
 function CaptchaControl({ siteKey, onChange }: CaptchaControlProps): ReactNode {
   const mount = useRef<HTMLDivElement>(null)
   const [error, setError] = useState<string | undefined>()
+  const [bypassed, setBypassed] = useState(false)
   const widget = useRef<number>()
 
   useEffect(() => {
@@ -99,7 +109,21 @@ function CaptchaControl({ siteKey, onChange }: CaptchaControlProps): ReactNode {
   }, [onChange, siteKey])
 
   if (siteKey === undefined) {
-    return <p className={css.fieldError} role="alert">Google reCAPTCHA is not configured for this deployment.</p>
+    // No key: a loopback host gets an explicit, labelled bypass so local development can sign
+    // in; every other host is refused, so a deployed build without a key has nothing to enable.
+    if (!isLoopbackHost(globalThis.location.hostname)) {
+      return <p className={css.fieldError} role="alert">Google reCAPTCHA is not configured for this deployment.</p>
+    }
+    return (
+      <label className={css.captchaBypass}>
+        <input type="checkbox" checked={bypassed} onChange={(event) => {
+          const next = event.target.checked
+          setBypassed(next)
+          onChange(next ? 'development-bypass' : undefined)
+        }} />
+        <span><strong>Development CAPTCHA</strong><small>Local-only verification bypass</small></span>
+      </label>
+    )
   }
   return <><div ref={mount} className={css.captchaWidget} />{error === undefined ? null : <p className={css.fieldError} role="alert">{error}</p>}</>
 }

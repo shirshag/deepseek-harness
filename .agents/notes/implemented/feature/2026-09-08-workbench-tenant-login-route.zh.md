@@ -22,7 +22,7 @@ Workbench 需要自己的租户品牌入口界面。未认证访客到达访问�
 
 `LoginApi` 是两次调用的面向浏览器适配器，可通过 `LoginRouteProps` 注入。`createPasswordLoginApi` 是默认提供方，并验证非空 `organisation_code`、存在时为字符串的 `logo_url`、非空 token 和正整数 `expires_in`；它把空 `logo_url` 视为没有标志，并在缺少 `organisation_name` 时回退到组织代码。它透出失败信封的 API `message`，因此 `Invalid email or password` 会显示在表单中。`mockLoginApi` 仍可注入到确定性 UI 测试中，但不是生产默认值。
 
-`VITE_RECAPTCHA_SITE_KEY` 是必填部署变量，并以 `captchaSiteKey` 存在于 `WorkbenchConfig` 中。路由每个文档只加载一次 Google reCAPTCHA v2 并显式渲染控件。它等待该 API 自己的 `onload` 回调，而不是 script 元素的 load 事件：`window.grecaptcha` 在 `render` 被装上之前就已存在，因此在 load 事件里渲染会以 `render is not a function` 失败，并让表单无法产生 token。缺少该键的部署会使配置失败，表单不存在本地 CAPTCHA 绕过。
+`VITE_RECAPTCHA_SITE_KEY` 是可选的部署变量，并以 `captchaSiteKey` 存在于 `WorkbenchConfig` 中。路由每个文档只加载一次 Google reCAPTCHA v2 并显式渲染控件。它等待该 API 自己的 `onload` 回调，而不是 script 元素的 load 事件：`window.grecaptcha` 在 `render` 被装上之前就已存在，因此在 load 事件里渲染会以 `render is not a function` 失败，并让表单无法产生 token。缺少该键时，表单依据主机名回退：回环主机会得到一个带标签的开发绕过复选框，产出字面 token `development-bypass`，其他任何主机都会得到阻断提示而没有登录路径。因此本地开发可以不带键运行，而丢失了键的已部署构建谁也登录不了——绕过由主机推导，而不是由谁都能设置的开关决定。
 
 成功的注入 mock 登录仅在测试中导航；它不写入浏览器会话标记。
 
@@ -38,7 +38,7 @@ Workbench 需要自己的租户品牌入口界面。未认证访客到达访问�
 
 **保留登录路径 fixture**被否决。就绪 fixture 会将 `/login` 变成授权绕过，并掩盖真实密码登录是否建立了可用 token 快照。
 
-**保留回环 CAPTCHA 绕过**被否决。已部署的认证表单必须只有一条 Google reCAPTCHA 路径，不能以浏览器本地机制替代 widget token。
+**在每个构建中都强制要求该键**在它让本地工作无法进行后被否决：reCAPTCHA 站点密钥按域名注册，因此 staging 的密钥会拒绝回环来源，而回环也无法申请到密钥。用“缺少密钥加回环主机名”推导绕过，既让已部署路径保持唯一——已部署主机没有可启用的绕过——又让开发能够走到登录调用。
 
 **在 `/login` 上启动浏览器访问服务**被否决。它的启动流程找不到 token，会判定会话未认证并重定向——现在的目标正是 `/login` 本身。该路由需要的是一个供注入的服务对象，而不是会话生命周期，因此登录分支提供只拒绝的服务，并在 `start()` 之前返回。
 

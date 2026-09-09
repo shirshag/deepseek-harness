@@ -60,7 +60,16 @@ export const inject = ['slots', 'locale', 'connection', 'remote', 'settingsScope
  * @param ctx - the browser plugin context.
  */
 export function apply(ctx: ClientContext): void {
-  const { api } = ctx.get('connection') as ConnectionHandle
+  const { api, isLoopback } = ctx.get('connection') as ConnectionHandle
+  // Every half of this section is configuration plane: the MCP tabs read `mcp`
+  // and `mcp-workflows` through `settings.describe` and write them back, and
+  // the cards beside them read and write the credential store. All of those
+  // are loopback-only, so off the plane the section would mount a tab strip
+  // whose every page opens on its own 403. Loopback is the configuration
+  // surface
+  // (.agents/notes/implemented/architecture/2026-07-30-config-plane-boundaries.md).
+  if (!isLoopback) return
+
   const t = ctx.locale.bind(NS)
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-settings-plugins: section dictionaries')
 

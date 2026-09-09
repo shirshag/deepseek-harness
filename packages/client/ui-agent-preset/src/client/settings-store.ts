@@ -166,10 +166,11 @@ export interface AgentPresetSettingsState {
   status: 'idle' | 'loading' | 'ready' | 'saving' | 'unavailable' | 'error'
   error: string | null
   /**
-   * Whether this browser may persist the choice at all. `settings.describe` is
-   * loopback-only and reports a read-only provider as `writable: false`; the
-   * row then shows the current default and disables the control rather than
-   * offering a write the gateway will refuse.
+   * Whether this browser may persist the choice at all. False both when the
+   * host reports a read-only provider and when the configuration plane is out
+   * of reach (`settings.describe` is loopback-only); either way the row shows
+   * the current default and disables the control rather than offering a write
+   * the gateway will refuse.
    */
   writable: boolean
   currentValue: string
@@ -191,7 +192,15 @@ export class AgentPresetSettingsController {
   /** Row snapshot the renderer subscribes to. */
   readonly store: SnapshotStore<AgentPresetSettingsState> = createSnapshotStore(INITIAL)
 
-  constructor(private readonly api: IApiClient) {}
+  /**
+   * @param api - the agent-preset and settings wire faces.
+   * @param settingsReachable - whether this browser reaches the loopback-only
+   * configuration plane; false leaves the row read-only without asking.
+   */
+  constructor(
+    private readonly api: IApiClient,
+    private readonly settingsReachable: boolean = true,
+  ) {}
 
   private set(patch: Partial<AgentPresetSettingsState>): void {
     this.store.set({ ...this.store.getSnapshot(), ...patch })
@@ -212,24 +221,37 @@ export class AgentPresetSettingsController {
       this.set({ status: 'unavailable', options: [], currentValue: '' })
       return
     }
-    try {
-      // The roster says what may be chosen; `settings.describe` says whether
-      // this browser may write the choice down. A non-loopback browser reaches
-      // neither method, so a refused describe leaves the row read-only rather
-      // than offering a control whose write answers `settings-not-exposed`.
-      const described = await this.api.settings.describe({})
-      this.set({
-        status: 'ready',
-        error: null,
-        writable: described.result.ok && described.result.value.writable,
-        options: presetOptions(presets),
-        // A roster can mark nothing default: settings can name a preset that
-        // was since deleted, and the picker still has to show something.
-        currentValue: presets.find(preset => preset.isDefault)?.id ?? first.id,
-      })
-    } catch (error) {
-      this.set({ status: 'error', error: messageOf(error) })
+    // The roster says what may be chosen; `settings.describe` says whether this
+    // browser may write the choice down. The roster is unprivileged and the
+    // describe is not, so a browser off the configuration plane legitimately
+    // reaches one and not the other — it is asked nothing and the row simply
+    // renders read-only. Asking anyway would spend a guaranteed 403 to reach
+    // the same answer through an error state, discarding a roster this surface
+    // already holds; the session header label shares this controller and has
+    // no settings surface to fall back to.
+    //
+    // A describe that rejects while the plane IS reachable is a different
+    // fact — the host went away mid-read — and still fails the row rather than
+    // quietly claiming a default it never confirmed.
+    let writable = false
+    if (this.settingsReachable) {
+      try {
+        const described = await this.api.settings.describe({})
+        writable = described.result.ok && described.result.value.writable
+      } catch (error) {
+        this.set({ status: 'error', error: messageOf(error) })
+        return
+      }
     }
+    this.set({
+      status: 'ready',
+      error: null,
+      writable,
+      options: presetOptions(presets),
+      // A roster can mark nothing default: settings can name a preset that
+      // was since deleted, and the picker still has to show something.
+      currentValue: presets.find(preset => preset.isDefault)?.id ?? first.id,
+    })
   }
 
   /**

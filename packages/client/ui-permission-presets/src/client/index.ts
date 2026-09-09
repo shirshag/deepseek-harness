@@ -110,40 +110,56 @@ export function apply(ctx: ClientContext): void {
   const sessionFor = (session: ClientSessionContext): SessionFace | undefined =>
     sessions.binding(session.sessionId)?.session
 
-  ctx.effect(() => ctx.locale.register('settings.permission', { zh, en }), 'ui-permission: settings row dictionaries')
-
   const connection = ctx.get('connection') as ConnectionHandle
-  const controller = new PermissionPresetSettingsController(connection.api)
-  const load = (): Promise<void> => controller.load()
-  const select = (preset: string): Promise<void> => controller.select(preset)
-  const injected = (): PermissionRowInjected => ({
-    hooks: { permission: controller.store },
-    load,
-    select,
-  })
 
-  ctx.effect(() => {
-    const refresh = (): void => { refreshPermissionIfLoaded(controller) }
-    const disposers = [
-      ctx.remote.$on('settings/document-updated', (ns) => {
-        if (ns !== PERMISSION_SETTINGS_NS) return
-        refresh()
-      }),
-      ctx.on('connection/reset', () => { refresh() }),
-    ]
-    return () => {
-      controller.dispose()
-      for (const dispose of disposers) dispose()
-    }
-  }, 'ui-permission: settings invalidations')
+  // The General row is the only surface here that touches the configuration
+  // plane, and that plane is loopback-only: its whole descriptor comes from
+  // `settings.describe`, which the gateway refuses to a `trustedHosts` browser
+  // with a 403 the transport raises as a rejection. There is no unprivileged
+  // half to fall back to, so a deployed host gets no row rather than one
+  // rendering its own transport failure — loopback is the configuration
+  // surface
+  // (.agents/notes/implemented/architecture/2026-07-30-config-plane-boundaries.md).
+  //
+  // The `/permission` decoration below is deliberately OUTSIDE this gate: it
+  // reads the session's own `permissions` projection and writes through the
+  // host command, never through Settings, so the picker keeps working on every
+  // deployment the session itself reaches.
+  if (connection.isLoopback) {
+    ctx.effect(() => ctx.locale.register('settings.permission', { zh, en }), 'ui-permission: settings row dictionaries')
 
-  ctx.slots.inject('settings.general.item', () => ctx.slots.register({
-    name: 'settings.general.item',
-    id: 'permission',
-    order: -20,
-    locale: 'settings.permission',
-    inject: injected,
-  }, PermissionRow))
+    const controller = new PermissionPresetSettingsController(connection.api)
+    const load = (): Promise<void> => controller.load()
+    const select = (preset: string): Promise<void> => controller.select(preset)
+    const injected = (): PermissionRowInjected => ({
+      hooks: { permission: controller.store },
+      load,
+      select,
+    })
+
+    ctx.effect(() => {
+      const refresh = (): void => { refreshPermissionIfLoaded(controller) }
+      const disposers = [
+        ctx.remote.$on('settings/document-updated', (ns) => {
+          if (ns !== PERMISSION_SETTINGS_NS) return
+          refresh()
+        }),
+        ctx.on('connection/reset', () => { refresh() }),
+      ]
+      return () => {
+        controller.dispose()
+        for (const dispose of disposers) dispose()
+      }
+    }, 'ui-permission: settings invalidations')
+
+    ctx.slots.inject('settings.general.item', () => ctx.slots.register({
+      name: 'settings.general.item',
+      id: 'permission',
+      order: -20,
+      locale: 'settings.permission',
+      inject: injected,
+    }, PermissionRow))
+  }
 
   ctx.effect(() => command.decorate({
     name: 'permission',

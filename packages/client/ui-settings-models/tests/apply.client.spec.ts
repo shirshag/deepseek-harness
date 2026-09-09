@@ -13,7 +13,7 @@ import { ModelsSection } from '../src/client/ModelsSection.tsx'
 // the shipped Chinese copy, so they state the browser they assume.
 usePinnedBrowserLanguages('zh-CN')
 
-async function bench() {
+async function bench(isLoopback = true) {
   const ctx = new Context()
   await ctx.plugin(SlotRegistry).await()
   const locale = new LocaleRuntime(ctx)
@@ -23,7 +23,8 @@ async function bench() {
   new TestRemote(ctx)
   // The apply path only captures the wire face; no call leaves this fake
   // until a section actually loads.
-  ctx.provide('connection', { api: {} } as never)
+  // The Models page is configuration-plane, so it mounts only on loopback.
+  ctx.provide('connection', { api: {}, isLoopback } as never)
   return { ctx, slots: ctx.get('slots') as SlotRegistry, locale }
 }
 
@@ -40,6 +41,22 @@ function declare(slots: SlotRegistry): () => void {
 describe('ui-settings-models apply', () => {
   it('declares the services it uses', () => {
     expect(inject).toEqual(['slots', 'locale', 'connection', 'remote'])
+  })
+
+  it('mounts nothing on a browser that cannot reach the configuration plane', async () => {
+    const b = await bench(false)
+    declare(b.slots)
+
+    await b.ctx.plugin({ inject: [...inject], apply }).await()
+
+    // The page reads `settings.describe` on every load, and that method is
+    // loopback-only: a trustedHosts browser gets a 403 the transport raises as
+    // a rejection, so the section could only ever render its own failure. The
+    // model catalog it also reads is unprivileged and reaches other surfaces
+    // unaffected.
+    expect(b.slots.entries('settings.section')).toHaveLength(0)
+    // No page, no copy: the dictionaries belong to the section that is absent.
+    expect(b.locale.bind('settings.models')('nav')).toBe('nav')
   })
 
   it('registers the models nav entry for declarations before or after apply', async () => {

@@ -17,7 +17,7 @@ import type {
 // the shipped Chinese copy, so they state the browser they assume.
 usePinnedBrowserLanguages('zh-CN')
 
-async function bench() {
+async function bench(isLoopback = true) {
   const ctx = new Context()
   await ctx.plugin(SlotRegistry).await()
   const locale = new LocaleRuntime(ctx)
@@ -28,7 +28,7 @@ async function bench() {
   // connection sink makes.
   new TestRemote(ctx)
   ctx.provide('connection', {
-    isLoopback: true,
+    isLoopback,
     api: {
       settings: { describe: vi.fn(() => Promise.resolve({ rpcId: 's', result: { ok: false, error: {} } })) },
       credentials: { describe: describeCredentials },
@@ -48,6 +48,20 @@ function declareRoot(slots: SlotRegistry): () => void {
 describe('ui-settings-plugins apply', () => {
   it('declares the services it uses', () => {
     expect(inject).toEqual(['slots', 'locale', 'connection', 'remote', 'settingsScope'])
+  })
+
+  it('mounts nothing off the configuration plane', async () => {
+    const { ctx, slots, describeCredentials } = await bench(false)
+    declareRoot(slots)
+
+    await ctx.plugin({ inject: [...inject], apply }).await()
+
+    // The MCP tabs read and write settings namespaces and the cards read the
+    // credential store — all loopback-only, so every page here would open on
+    // its own 403. Nothing mounts, and nothing is asked of the wire.
+    expect(slots.entries('settings.section')).toHaveLength(0)
+    expect(slots.entries('settings.plugins.tab')).toHaveLength(0)
+    expect(describeCredentials).not.toHaveBeenCalled()
   })
 
   it('registers one Plugins section and declares the tab and card slots', async () => {

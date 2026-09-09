@@ -24,6 +24,7 @@ function fakeApi(
     failList?: string
     failWriteWith?: Error
     readOnly?: boolean
+    refuseDescribe?: Error
   } = {},
 ): IApiClient {
   return {
@@ -33,15 +34,18 @@ function fakeApi(
         : { rpcId: 'r', result: { ok: false as const, error: { code: 'internal', message: options.failList, details: {} } } }),
     },
     settings: {
-      // Loopback-only in production; a read-only provider answers writable:false
-      // and the row disables its control instead of offering a refused write.
-      describe: () => Promise.resolve({
-        rpcId: 'r',
-        result: {
-          ok: true as const,
-          value: { writable: options.readOnly !== true, hasDocument: true, namespaces: [] },
-        },
-      }),
+      // Loopback-only in production, and it refuses in two shapes: a read-only
+      // provider answers writable:false, while a deployed browser never gets an
+      // envelope at all — the gateway replies 403 and the transport rejects.
+      describe: () => (options.refuseDescribe === undefined
+        ? Promise.resolve({
+          rpcId: 'r',
+          result: {
+            ok: true as const,
+            value: { writable: options.readOnly !== true, hasDocument: true, namespaces: [] },
+          },
+        })
+        : Promise.reject(options.refuseDescribe)),
       update: (payload: { ns: string; patch: unknown }) => {
         options.writes?.push({ ns: payload.ns, patch: payload.patch })
         if (options.failWriteWith !== undefined) return Promise.reject(options.failWriteWith)
@@ -71,6 +75,29 @@ describe('the agent-preset settings controller', () => {
     // promise a switch the host refuses.
     expect(controller.store.getSnapshot().writable).toBe(false)
     expect(controller.store.getSnapshot().currentValue).toBe('standard')
+  })
+
+  it('renders read-only without asking when the configuration plane is out of reach', async () => {
+    // `settings.describe` is loopback-only, so a deployed browser is refused
+    // whatever it asks; the describe here rejects the way that 403 does, and
+    // the assertion is that the controller never spends the call.
+    const controller = new AgentPresetSettingsController(fakeApi([
+      { id: 'standard', trust: 'system', isDefault: true },
+      { id: 'review', trust: 'user', isDefault: false },
+    ], { refuseDescribe: new Error('transport failure for /api/settings.describe: HTTP 403') }), false)
+
+    await controller.load()
+
+    const snapshot = controller.store.getSnapshot()
+    // The roster is unprivileged and already arrived, so the row has everything
+    // it needs to render; only the write is out of reach. Failing here would
+    // discard a roster the surface holds — and this controller also backs the
+    // session header label, which has no settings surface to fall back to.
+    expect(snapshot.status).toBe('ready')
+    expect(snapshot.error).toBeNull()
+    expect(snapshot.writable).toBe(false)
+    expect(snapshot.currentValue).toBe('standard')
+    expect(snapshot.options.map(option => option.id)).toEqual(['standard', 'review'])
   })
 
   it('derives options and the current default from one roster call', async () => {

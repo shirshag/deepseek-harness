@@ -53,8 +53,14 @@ export const inject = ['slots', 'locale', 'connection', 'remote']
  * @param ctx - the browser plugin context.
  */
 export function apply(ctx: ClientContext): void {
-  const { api } = ctx.get('connection') as ConnectionHandle
-  const controller = new AgentPresetSettingsController(api)
+  const { api, isLoopback } = ctx.get('connection') as ConnectionHandle
+  // The roster behind every surface here is unprivileged, but the default it
+  // marks is a setting and the management section acts through
+  // `agentPreset.read/copy/openDocument/remove` — all loopback-only. So the
+  // browser's reach decides how much of this plugin is real: the row and the
+  // label always render from the roster, the row's control follows this flag,
+  // and the section is not mounted off the configuration plane at all.
+  const controller = new AgentPresetSettingsController(api, isLoopback)
   // One roster, four surfaces. The chip is registered in a later scope, so it
   // subscribes here rather than being reached from this one.
   const rosterReaders = new Set<() => void>()
@@ -211,6 +217,11 @@ export function apply(ctx: ClientContext): void {
     locale: 'settings.agentPreset',
     inject: injected,
   }, AgentPresetRow))
+  // Every action this section offers — read, copy, openDocument, remove — is
+  // loopback-only, so off the configuration plane it would render a roster
+  // whose every control answers 403. The row above survives because it can
+  // still show the current default; this cannot show anything it can act on.
+  if (!isLoopback) return
   // Ordered after Models: choosing a model is routine, and composing an
   // agent is the deployment-shaping act behind it.
   ctx.slots.inject('settings.section', () => ctx.slots.register({

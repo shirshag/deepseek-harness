@@ -22,7 +22,7 @@ Both endpoints resolve through the configured `apiRoot`, and both accept a root 
 
 `LoginApi` is the browser-facing adapter for both calls, injectable through `LoginRouteProps`. `createPasswordLoginApi` is the default provider and validates a non-empty `organisation_code`, a string `logo_url` when present, non-empty tokens, and a positive integer `expires_in`; it treats an empty `logo_url` as no logo and falls back to the code when `organisation_name` is absent. It surfaces the API's `message` for a failed envelope, so `Invalid email or password` reaches the form. `mockLoginApi` remains injectable for deterministic UI tests and is not the production default.
 
-`VITE_RECAPTCHA_SITE_KEY` is a required deployment variable carried on `WorkbenchConfig` as `captchaSiteKey`. The route loads Google reCAPTCHA v2 once per document and renders the widget explicitly. It waits for the API's own `onload` callback rather than the script element's load event: `window.grecaptcha` is defined before `render` is installed on it, so rendering on the load event fails with `render is not a function` and leaves the form with no way to produce a token. A deployment without a key fails configuration, and the form has no local CAPTCHA bypass.
+`VITE_RECAPTCHA_SITE_KEY` is an optional deployment variable carried on `WorkbenchConfig` as `captchaSiteKey`. The route loads Google reCAPTCHA v2 once per document and renders the widget explicitly. It waits for the API's own `onload` callback rather than the script element's load event: `window.grecaptcha` is defined before `render` is installed on it, so rendering on the load event fails with `render is not a function` and leaves the form with no way to produce a token. Without a key the form falls back on hostname: a loopback host gets a labelled development bypass checkbox that produces the literal token `development-bypass`, and every other host gets a blocking message instead of a sign-in path. Local development therefore runs without a key, while a deployed build that lost its key cannot sign anyone in — the bypass is derived from the host, not from a flag anyone can set.
 
 A successful injected mock sign-in only navigates in its test; it writes no browser session marker.
 
@@ -38,7 +38,7 @@ A successful injected mock sign-in only navigates in its test; it writes no brow
 
 **Keeping the login-path fixture** was rejected. A ready fixture turns `/login` into an authorization bypass and hides whether a real password login established a usable token snapshot.
 
-**Keeping the loopback CAPTCHA bypass** was rejected. A deployed authentication form must have one Google reCAPTCHA path, with no browser-local substitute for a widget token.
+**Requiring the key in every build** was rejected after it made local work impossible: reCAPTCHA site keys are registered per domain, so a staging key refuses a loopback origin and no key can be obtained for one. Deriving the bypass from an absent key plus a loopback hostname keeps the deployed path single — a deployed host has no bypass to enable — while leaving development able to reach the sign-in call.
 
 **Starting the browser access service on `/login`** was rejected. Its bootstrap finds no token, declares the session unauthorized, and redirects — now to `/login` itself. The route needs a service object for injection, not a session lifecycle, which is why the login branch provides a denying service and returns before `start()`.
 

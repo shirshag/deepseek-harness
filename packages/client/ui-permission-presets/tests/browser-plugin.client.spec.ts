@@ -32,7 +32,7 @@ const SELECT: PermissionSelect = {
   currentValue: 'workspace-write',
 }
 
-async function bench() {
+async function bench(isLoopback = true) {
   const ctx = new Context()
   await ctx.plugin(SlotRegistry)
   const locale = new LocaleRuntime(ctx)
@@ -48,6 +48,8 @@ async function bench() {
     },
   } as never, () => null)
   ctx.provide('connection', {
+    // The General row is configuration-plane, so it mounts only on loopback.
+    isLoopback,
     api: {
       settings: {
         describe: () => Promise.resolve({
@@ -97,6 +99,26 @@ async function bench() {
 }
 
 describe('ui-permission browser plugin', () => {
+  it('drops the settings row off the configuration plane but keeps the picker', async () => {
+    const b = await bench(false)
+
+    // The row's whole descriptor comes from `settings.describe`, which is
+    // loopback-only — there is no unprivileged half to render, so a deployed
+    // browser gets no row rather than one showing a transport failure.
+    expect(b.permissionRow()).toBeUndefined()
+
+    // The picker is not configuration plane at all: it reads the session's own
+    // permissions projection and writes through the host command, so it must
+    // survive the gate that removes the row beside it.
+    const c = b.decoration()!
+    const proj = { sessionId: sid('s1') }
+    b.values.set(sid('s1'), SELECT)
+    expect(c.name).toBe('permission')
+    expect(c.available(proj)).toBe(true)
+    await c.ui.onSelect({ id: 'read-only', label: 'read-only' }, proj)
+    expect(b.commands).toEqual(['/permission read-only'])
+  })
+
   it('hangs the /permission popup decoration on the host command', async () => {
     const b = await bench()
     const c = b.decoration()!

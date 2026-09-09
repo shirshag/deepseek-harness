@@ -58,9 +58,21 @@ export const inject = ['slots', 'locale', 'connection', 'remote']
  * @param ctx - client root context.
  */
 export function apply(ctx: ClientContext): void {
+  const connection = ctx.get('connection') as ConnectionHandle
+  // The configuration plane is loopback-only: `settings.describe` is in the
+  // gateway's privileged set, so a `trustedHosts` browser is refused with a
+  // 403 the transport raises as a rejection. This page reads it on every load
+  // alongside the provider directory, so on a deployed host it can only render
+  // its own transport failure — the page is not mounted there at all, the same
+  // shape ui-settings-general uses for the local settings document. Loopback
+  // is the configuration surface
+  // (.agents/notes/implemented/architecture/2026-07-30-config-plane-boundaries.md).
+  // The model catalog itself (`llm.providers`, `llm.models`) is deliberately
+  // unprivileged and unaffected: the surfaces that pick a model keep working.
+  if (!connection.isLoopback) return
+
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-settings-models: copy dictionaries')
 
-  const connection = ctx.get('connection') as ConnectionHandle
   const controller = new ModelsSettingsStore(connection.api)
   const useSnapshot = bindSnapshotSelector(controller.store)
   // Registration-time text (the nav label thunk) and the inject faces share

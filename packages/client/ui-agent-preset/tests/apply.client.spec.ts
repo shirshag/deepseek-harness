@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * Registration: the General row, the settings section, the new-session chip,
  * and the header label all come from one apply, and each defers until the slot
@@ -69,7 +70,7 @@ const ROSTER_MOVED = {
   },
 }
 
-async function bench() {
+async function bench(isLoopback = true) {
   const ctx = new Context()
   // The host's answer, mutable so a spec can move the default the way the
   // settings surface does and watch who re-reads it.
@@ -83,6 +84,8 @@ async function bench() {
   new TestRemote(ctx)
   const calls: string[] = []
   ctx.provide('connection', {
+    // The management section and the row's control are configuration-plane.
+    isLoopback,
     api: {
       agentPresets: {
         list: () => { calls.push('list'); return Promise.resolve(ROSTER) },
@@ -108,11 +111,15 @@ async function bench() {
         },
       },
       settings: {
-        // The row reads this to learn whether this browser may write at all.
-        describe: () => Promise.resolve({
-          rpcId: 'r',
-          result: { ok: true as const, value: { writable: true, hasDocument: true, namespaces: [] } },
-        }),
+        // The row reads this to learn whether this browser may write at all —
+        // recorded because off the configuration plane it must not be asked.
+        describe: () => {
+          calls.push('describe')
+          return Promise.resolve({
+            rpcId: 'r',
+            result: { ok: true as const, value: { writable: true, hasDocument: true, namespaces: [] } },
+          })
+        },
         update: (payload: { patch: unknown }) => { calls.push(`settings:${JSON.stringify(payload.patch)}`); return Promise.resolve({ rpcId: 'r', result: { ok: true as const, value: {} } }) },
       },
     },
@@ -195,6 +202,29 @@ describe('ui-agent-preset apply', () => {
     expect(section.options).toMatchObject({ id: 'agent-presets', order: 20 })
     // The nav label is a locale-following thunk; owners resolve it at read time.
     expect(resolveSlotLabel(section.options.label)).toBe('Agent 预设')
+  })
+
+  it('keeps the row read-only and drops the section off the configuration plane', async () => {
+    const { ctx, slots, calls } = await bench(false)
+    declareRoot(slots)
+
+    await ctx.plugin({ inject: [...inject], apply }).await()
+
+    // Every action the section offers is loopback-only, so it has nothing it
+    // could act on; the row reads the unprivileged roster and still renders.
+    expect(slots.entries('settings.section')).toHaveLength(0)
+    const row = slots.entries('settings.general.item')[0]!
+    expect(row.component).toBe(AgentPresetRow)
+
+    const injected = (row.inject as unknown as () => AgentPresetRowInjected)()
+    await injected.load()
+    const snapshot = injected.hooks.agentPreset.getSnapshot()
+    expect(snapshot.status).toBe('ready')
+    expect(snapshot.writable).toBe(false)
+    // The roster is what the row rendered from, and `settings.describe` was
+    // never spent to learn an answer the gateway had already decided.
+    expect(calls).toContain('list')
+    expect(calls).not.toContain('describe')
   })
 
   it('registers into a declaration that arrives after apply', async () => {

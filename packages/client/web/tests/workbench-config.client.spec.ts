@@ -30,8 +30,15 @@ describe('Workbench build configuration', () => {
       VITE_RECAPTCHA_SITE_KEY: 'site-key',
     }
     for (const key of Object.keys(valid) as Array<keyof typeof valid>) {
+      if (key === 'VITE_RECAPTCHA_SITE_KEY') continue
       expect(() => resolveWorkbenchConfig({ ...valid, [key]: '' })).toThrow(`${key} is required`)
     }
+    // The reCAPTCHA key is optional: an absent or blank value leaves the field off entirely,
+    // which the login route accepts only on a loopback host.
+    expect(resolveWorkbenchConfig({ ...valid, VITE_RECAPTCHA_SITE_KEY: '' }))
+      .not.toHaveProperty('captchaSiteKey')
+    const { VITE_RECAPTCHA_SITE_KEY: _omitted, ...withoutKey } = valid
+    expect(resolveWorkbenchConfig(withoutKey)).not.toHaveProperty('captchaSiteKey')
     expect(() => resolveWorkbenchConfig({ ...valid, VITE_API_ROOT: '/api' })).toThrow('absolute HTTP(S)')
     expect(() => resolveWorkbenchConfig({ ...valid, VITE_MAIN_APP_URL: 'https://user@example.test/main/' })).toThrow('without credentials')
     expect(() => resolveWorkbenchConfig({ ...valid, VITE_APP_BASE_PATH: 'workbench' })).toThrow('absolute URL pathname')
