@@ -68,7 +68,31 @@ function construct(packageNames: string[]): ClientModuleRegistry {
   return constructWithRoute(packageNames).service
 }
 
+/** Construct only the composed graph, as a non-HTTP carrier such as Electron does. */
+function constructWithoutRoute(packageNames: string[]): ClientModuleRegistry {
+  const ctx = new Context()
+  ctx.baseUrl = pathToFileURL(root!).href + '/'
+  ctx.provide('loader', {
+    *entries() {
+      for (const packageName of packageNames) {
+        yield { options: { name: packageName }, fiber: {}, disabled: false }
+      }
+    },
+  })
+  return new ClientModuleRegistry(ctx)
+}
+
 describe('client bundle activation', () => {
+  it('composes a client graph without an HTTP server', () => {
+    const packageName = '@fixture/ipc-carrier'
+    const clientPath = writePackage(packageName)
+    mkdirSync(dirname(clientPath), { recursive: true })
+    writeFileSync(clientPath, 'module.exports = {}\n')
+    const modules = constructWithoutRoute([packageName])
+    expect(modules.graph().entries).toMatchObject([{ id: packageName }])
+    expect(modules.clientPath(packageName)).toBe(clientPath)
+  })
+
   it('allows sibling dsh roles', () => {
     const currentName = '@fixture/current-client-field'
     const clientPath = writePackage(currentName, {

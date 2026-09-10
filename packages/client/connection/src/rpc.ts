@@ -1,6 +1,14 @@
 /** Generic unary RPC contracts shared by the Host and Client Connection halves. */
 
 import type { RpcResult } from '@gyaani/dsh-host-apiproxy/api'
+/** Transport-neutral Fetch handler used to compose a logical channel. */
+export interface FetchHandler {
+  /** Dispatch one standard Fetch request. */
+  fetch(request: Request): Promise<Response>
+}
+
+/** Physical carrier the deployment composes its client over. */
+export type ConnectionCarrier = 'web' | 'ipc'
 
 /** Trust fence applied before a Host RPC channel reaches its handler. */
 export type ConnectionRpcAuthority = 'trusted-host' | 'loopback'
@@ -56,6 +64,24 @@ export interface HostConnectionRpc {
 export interface HostConnectionHandle {
   /** Generic RPC channel registry. */
   readonly rpc: HostConnectionRpc
+  /** Maximum buffered `/api` request body the active carrier must enforce. */
+  readonly maxRequestBodyBytes: number
+  /**
+   * Overlay registered `/api` interceptors on one carrier fallback.
+   * @param channel - the shared transport prefix.
+   * @param fallback - handler for endpoints no interceptor owns.
+   * @returns the handler consumed by the active carrier.
+   */
+  createSharedFetchHandler(channel: '/api', fallback: FetchHandler): FetchHandler
+
+  /**
+   * The complete `/api` handler for the configured carrier: registered
+   * interceptors over the shared privileged-method fence and API proxy.
+   * A carrier owning its own transport dispatches through this and never
+   * composes its own fallback.
+   * @returns the handler consumed by the active carrier.
+   */
+  apiFetchHandler(): FetchHandler
 }
 
 /** Client caller for logical RPC channels carried by the current transport. */

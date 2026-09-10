@@ -7,6 +7,7 @@ import {
 } from '@gyaani/dsh-host-apiproxy/api'
 import type { ClientConnectionRpc } from '../rpc.ts'
 import { randomUuid } from './random-uuid.ts'
+import { carrierFetch, getElectronDesktopBridge } from './electron-bridge.ts'
 
 const INTERNAL_BASE = 'http://dsh.internal'
 const CHANNEL_PATTERN = /^\/[A-Za-z0-9._~-]+$/
@@ -27,7 +28,7 @@ export function createWebConnectionRpc(): ClientConnectionRpc {
         method: endpoint,
         payload,
       }
-      const response = await globalThis.fetch(
+      const response = await carrierFetch(
         new URL(`${channel}/${endpoint}`, resolveBase()),
         {
           method: 'POST',
@@ -49,6 +50,7 @@ export function createWebConnectionRpc(): ClientConnectionRpc {
 }
 
 function resolveBase(): string {
+  if (getElectronDesktopBridge() !== undefined) return INTERNAL_BASE
   const location = (globalThis as { location?: { origin?: string } }).location
   return location?.origin !== undefined && location.origin !== 'null' ? location.origin : INTERNAL_BASE
 }

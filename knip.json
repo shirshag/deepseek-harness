@@ -792,6 +792,26 @@
       "ignoreDependencies": [
         "@gyaani/.+"
       ]
+    },
+    "packages/bundle/desktop-app": {
+      "entry": [
+        "tests/**/*.spec.ts"
+      ],
+      "project": [
+        "src/**/*.ts",
+        "tests/**/*.ts"
+      ],
+      "ignoreDependencies": [
+        "@gyaani/.+"
+      ]
+    },
+    "apps/desktop": {
+      "entry": [
+        "src/startup.ts"
+      ],
+      "project": [
+        "src/**/*.ts"
+      ]
     }
   }
 }

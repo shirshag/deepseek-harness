@@ -113,6 +113,7 @@ export function resolveProfileDir(name: string, home: string = resolveDshHome())
 /** The shipped profile templates auto-initialized on first use, by name. */
 export const PROFILE_TEMPLATES: Record<string, readonly string[]> = {
   web: ['@gyaani/dsh-base', '@gyaani/dsh-web-app'],
+  desktop: ['@gyaani/dsh-base', '@gyaani/dsh-web-app', '@gyaani/dsh-desktop-app'],
   headless: ['@gyaani/dsh-base', '@gyaani/dsh-headless'],
 }
 

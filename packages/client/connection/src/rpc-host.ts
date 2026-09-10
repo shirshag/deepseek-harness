@@ -11,15 +11,18 @@ import {
   type RpcId as RpcIdType,
   type ServerResponse as RpcServerResponse,
 } from '@gyaani/dsh-host-apiproxy/api'
-import { bridge, type FetchHandler } from './http-bridge.ts'
+import { bridge } from './http-bridge.ts'
 import { isTrustedApiRequest } from './api-request-trust.ts'
 import { API_PATH } from './api-path.ts'
+import { createApiFetchHandler } from './api-dispatch.ts'
 import type {
+  ConnectionCarrier,
   ConnectionRpcEndpointMatcher,
   ConnectionRpcHandler,
   ConnectionRpcHandlerOptions,
   HostConnectionHandle,
   HostConnectionRpc,
+  FetchHandler,
 } from './rpc.ts'
 
 const INVALID_REQUEST_RPC_ID = RpcId('invalid-request')
@@ -44,11 +47,18 @@ export class HostConnectionService extends Service implements HostConnectionHand
   private readonly interceptors = new Map<string, ConnectionRpcInterceptor>()
 
   /**
-   * Provide the Host half over the active HTTP server.
+   * Provide the Host half for the configured carrier.
    * @param ctx - owning Connection plugin context.
    * @param trustedHosts - deployment authorities accepted by trusted-host channels.
+   * @param carrier - physical carrier selecting how event endpoints are answered.
+   * @param maxRequestBodyBytes - buffered `/api` body limit the carrier enforces.
    */
-  constructor(ctx: Context, private readonly trustedHosts: readonly string[]) {
+  constructor(
+    ctx: Context,
+    private readonly trustedHosts: readonly string[],
+    private readonly carrier: ConnectionCarrier,
+    readonly maxRequestBodyBytes: number,
+  ) {
     super(ctx, 'connection')
   }
 
@@ -79,12 +89,33 @@ export class HostConnectionService extends Service implements HostConnectionHand
         if (endpoint === undefined || interceptor === undefined || !interceptor.matches(endpoint)) {
           return fallback.fetch(request)
         }
-        if (interceptor.options.authority === 'loopback' && !isTrustedApiRequest(request, [])) {
+        if (interceptor.options.authority === 'loopback' && !this.privilegedTrust(request)) {
           return Promise.resolve(new Response('forbidden', { status: 403 }))
         }
         return interceptor.fetchHandler.fetch(request)
       },
     }
+  }
+
+  /**
+   * Compose the carrier's complete `/api` handler.
+   * @returns interceptors over the shared privileged-method fence and API proxy.
+   */
+  apiFetchHandler(): FetchHandler {
+    return this.createSharedFetchHandler(API_PATH, createApiFetchHandler(this.ctx, {
+      events: this.carrier === 'ipc' ? 'stream' : 'upgrade',
+      privilegedTrust: request => this.privilegedTrust(request),
+    }))
+  }
+
+  /**
+   * Whether one request satisfies the loopback pin on privileged endpoints.
+   * The `ipc` carrier has no socket and no request authority to read: its
+   * transport admits only the application renderer running on this machine,
+   * which is what the pin asks of a web request's Host and Origin.
+   */
+  private privilegedTrust(request: Request): boolean {
+    return this.carrier === 'ipc' || isTrustedApiRequest(request, [])
   }
 
   private register(
@@ -94,6 +125,10 @@ export class HostConnectionService extends Service implements HostConnectionHand
     options: ConnectionRpcHandlerOptions,
   ): () => Promise<void> {
     assertChannel(channel)
+    const webServer = owner.get('webServer')
+    if (webServer === undefined) {
+      throw new Error(`connection: ${channel} RPC channels require an HTTP carrier`)
+    }
     const trustedHosts = options.authority === 'loopback' ? [] : this.trustedHosts
     const fetchHandler = rpcFetchHandler(channel, handler)
     const route: WebRoute = {
@@ -109,7 +144,7 @@ export class HostConnectionService extends Service implements HostConnectionHand
       },
     }
     return owner.effect(
-      () => owner.webServer.register(route),
+      () => webServer.register(route),
       `client-connection: ${channel} rpc channel`,
     )
   }

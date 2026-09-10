@@ -8,12 +8,65 @@ import { apply, type ConnectionHandle } from '../src/client/index.ts'
 import type { RpcMessage } from '../src/client/api.ts'
 import { RpcId } from '../src/client/api.ts'
 import { FixtureApiClient } from '../src/client/fixture.ts'
+import { ElectronApiClient } from '../src/client/electron-api-client.ts'
+import { carrierFetch, getElectronDesktopBridge, type ElectronDesktopBridge, type ElectronStreamSinks } from '../src/client/electron-bridge.ts'
 import { WebApiClient } from '../src/client/web-api-client.ts'
 
 type Win = { location?: { hostname: string; search: string; origin?: string } }
 type WebSocketGlobal = { WebSocket?: typeof WebSocket }
+type WindowGlobal = { window?: Window }
+
+/** One recorded unary request plus the sinks of any stream the case opened. */
+interface DesktopStub {
+  readonly bridge: ElectronDesktopBridge
+  readonly seen: { url: string; method: string; body?: Uint8Array }[]
+  sinks?: ElectronStreamSinks
+  stopped: number
+}
+
+/** Publish a narrow `window.gyaaniDesktop` for one case and record its traffic. */
+function installDesktopBridge(respond?: (request: { url: string; body?: Uint8Array }) => Uint8Array): DesktopStub {
+  const stub: DesktopStub = {
+    seen: [],
+    stopped: 0,
+    bridge: {
+      async fetch(request) {
+        stub.seen.push({
+          url: request.url,
+          method: request.method,
+          ...(request.body === undefined ? {} : { body: request.body }),
+        })
+        return {
+          status: 200,
+          headers: [['content-type', 'application/json']],
+          body: respond === undefined ? new Uint8Array() : respond(request),
+        }
+      },
+      async openStream(_path, sinks) {
+        stub.sinks = sinks
+        return () => { stub.stopped += 1 }
+      },
+      async bundleUrl(url) { return `gyaani-plugin://bundle/?url=${encodeURIComponent(url)}` },
+      async checkForUpdates() { /* the desktop shell owns the update check */ },
+      async restartToUpdate() { /* the desktop shell owns the restart */ },
+    },
+  }
+  ;(globalThis as WindowGlobal).window = { gyaaniDesktop: stub.bridge } as unknown as Window
+  return stub
+}
+
+/** Echo one RPC envelope back as its successful server response. */
+function rpcEcho(value: unknown): (request: { body?: Uint8Array }) => Uint8Array {
+  return (request) => {
+    const envelope = JSON.parse(new TextDecoder().decode(request.body)) as { rpcId: string }
+    return new TextEncoder().encode(JSON.stringify({
+      type: 'server-response', rpcId: envelope.rpcId, result: { ok: true, value },
+    }))
+  }
+}
 
 const originalWebSocket = globalThis.WebSocket
+const originalWindow = (globalThis as WindowGlobal).window
 const sockets: FakeWebSocket[] = []
 
 class FakeWebSocket extends EventTarget {
@@ -52,6 +105,8 @@ afterEach(() => {
   sockets.length = 0
   if (originalWebSocket === undefined) delete (globalThis as WebSocketGlobal).WebSocket
   else globalThis.WebSocket = originalWebSocket
+  if (originalWindow === undefined) delete (globalThis as WindowGlobal).window
+  else (globalThis as WindowGlobal).window = originalWindow
 })
 
 async function mount(): Promise<ConnectionHandle> {
@@ -82,6 +137,17 @@ describe('connection client apply', () => {
   it('reports non-loopback page authority through the connection handle', async () => {
     ;(globalThis as Win).location = { hostname: '192.0.2.20', search: '' }
     expect((await mount()).isLoopback).toBe(false)
+  })
+
+  it('selects the Electron carrier, keeps it loopback-only, and sends RPC through its internal authority', async () => {
+    const stub = installDesktopBridge(rpcEcho({ ref: 'goal-1' }))
+    ;(globalThis as Win).location = { hostname: 'desktop.invalid', search: '', origin: 'gyaani-app://desktop' }
+    const handle = await mount()
+    expect(handle.api).toBeInstanceOf(ElectronApiClient)
+    expect(handle.isLoopback).toBe(true)
+    await expect(handle.rpc.call('/api', 'goals/create', { args: {} }))
+      .resolves.toEqual({ ok: true, value: { ref: 'goal-1' } })
+    expect(stub.seen[0]?.url).toBe('http://dsh.internal/api/goals/create')
   })
 
   it('start() hands out one loop, rejects a second consumer, and stop() aborts the streams', async () => {
@@ -394,5 +460,154 @@ describe('connection client apply', () => {
     await expect(handle.rpc.call('/other', 'goals/create', {})).rejects.toThrow(/channel.*unavailable/)
     await expect(handle.rpc.call('/api', 'unknown/read', { args: { agentId: 'fx-alpha' } }))
       .rejects.toThrow(/endpoint.*unavailable/)
+  })
+})
+
+/** Reach the carrier's protected transport aspects the way the base class does. */
+class ProbeElectronApiClient extends ElectronApiClient {
+  probeFetch(input: URL, init?: RequestInit): Promise<Response> {
+    return this.doFetch(input, init)
+  }
+
+  probeBase(): string {
+    return this.resolveBase()
+  }
+}
+
+/** Read one stream response until it closes or errors. */
+async function drain(response: Response): Promise<string> {
+  const reader = response.body?.getReader()
+  if (reader === undefined) throw new Error('stream response has no body')
+  let text = ''
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) return text
+    text += new TextDecoder().decode(value)
+  }
+}
+
+describe('Electron API carrier', () => {
+  it('marshals a unary request across the bridge and rebuilds its response', async () => {
+    const stub = installDesktopBridge(() => new TextEncoder().encode('{"ok":true}'))
+    const client = new ProbeElectronApiClient()
+    const response = await client.probeFetch(new URL('http://dsh.internal/api/session.list'), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{"payload":{}}',
+    })
+    expect(response.status).toBe(200)
+    await expect(response.json()).resolves.toEqual({ ok: true })
+    expect(stub.seen[0]?.method).toBe('POST')
+    expect(new TextDecoder().decode(stub.seen[0]?.body)).toBe('{"payload":{}}')
+  })
+
+  it('sends no body for a GET and pins the internal authority', async () => {
+    const stub = installDesktopBridge()
+    const client = new ProbeElectronApiClient()
+    await client.probeFetch(new URL('http://dsh.internal/api/session.list'))
+    expect(stub.seen[0]).toEqual({ url: 'http://dsh.internal/api/session.list', method: 'GET' })
+    expect(client.probeBase()).toBe('http://dsh.internal')
+  })
+
+  it('refuses to dispatch when the renderer has no bridge', async () => {
+    delete (globalThis as WindowGlobal).window
+    await expect(new ProbeElectronApiClient().probeFetch(new URL('http://dsh.internal/api/session.list')))
+      .rejects.toThrow('Electron bridge is unavailable')
+    expect(getElectronDesktopBridge()).toBeUndefined()
+  })
+
+  it('turns the stream sinks into a Fetch body and ends with the host', async () => {
+    const stub = installDesktopBridge()
+    const response = await new ProbeElectronApiClient().probeFetch(new URL('http://dsh.internal/api/events.mux'))
+    expect(response.headers.get('content-type')).toBe('text/event-stream')
+    stub.sinks?.onChunk(new TextEncoder().encode('data: one\n\n'))
+    stub.sinks?.onEnd()
+    await expect(drain(response)).resolves.toBe('data: one\n\n')
+    // A closed stream ignores late frames instead of enqueueing onto a closed controller.
+    expect(() => { stub.sinks?.onChunk(new TextEncoder().encode('late')) }).not.toThrow()
+    stub.sinks?.onEnd()
+  })
+
+  it('fails the stream body when the host reports an error', async () => {
+    const stub = installDesktopBridge()
+    const response = await new ProbeElectronApiClient().probeFetch(new URL('http://dsh.internal/api/events.host'))
+    stub.sinks?.onError('host stream failed')
+    await expect(drain(response)).rejects.toThrow('host stream failed')
+    stub.sinks?.onError('ignored after close')
+  })
+
+  it('stops the host stream when the caller aborts', async () => {
+    const stub = installDesktopBridge()
+    const abort = new AbortController()
+    const response = await new ProbeElectronApiClient()
+      .probeFetch(new URL('http://dsh.internal/api/events.mux'), { signal: abort.signal })
+    abort.abort()
+    expect(stub.stopped).toBe(1)
+    await expect(drain(response)).resolves.toBe('')
+  })
+
+  it('stops a stream whose caller aborted before the host answered', async () => {
+    const stub = installDesktopBridge()
+    const abort = new AbortController()
+    abort.abort()
+    const response = await new ProbeElectronApiClient()
+      .probeFetch(new URL('http://dsh.internal/api/events.mux'), { signal: abort.signal })
+    expect(stub.stopped).toBe(1)
+    await expect(drain(response)).resolves.toBe('')
+  })
+
+  it('stops the host stream when the reader cancels', async () => {
+    const stub = installDesktopBridge()
+    const response = await new ProbeElectronApiClient().probeFetch(new URL('http://dsh.internal/api/events.mux'))
+    await response.body?.cancel()
+    expect(stub.stopped).toBe(1)
+  })
+
+  it('releases a stream handle that arrives after the caller already aborted', async () => {
+    installDesktopBridge()
+    const window = (globalThis as WindowGlobal).window as unknown as { gyaaniDesktop: ElectronDesktopBridge }
+    let answer: (() => void) | undefined
+    let stopped = 0
+    window.gyaaniDesktop = {
+      ...window.gyaaniDesktop,
+      openStream: async () => {
+        await new Promise<void>((resolve) => { answer = resolve })
+        return () => { stopped += 1 }
+      },
+    }
+    const abort = new AbortController()
+    const pending = new ProbeElectronApiClient()
+      .probeFetch(new URL('http://dsh.internal/api/events.mux'), { signal: abort.signal })
+    // The abort lands while the host is still opening, so there is no handle
+    // to stop yet; it must be released the moment it arrives.
+    abort.abort()
+    answer?.()
+    const response = await pending
+    expect(stopped).toBe(1)
+    await expect(drain(response)).resolves.toBe('')
+  })
+
+  it('surfaces a bridge that refuses to open the stream', async () => {
+    installDesktopBridge()
+    const window = (globalThis as WindowGlobal).window as unknown as { gyaaniDesktop: ElectronDesktopBridge }
+    window.gyaaniDesktop = {
+      ...window.gyaaniDesktop,
+      openStream: () => Promise.reject(new Error('stream path is not allowed')),
+    }
+    await expect(new ProbeElectronApiClient().probeFetch(new URL('http://dsh.internal/api/events.mux')))
+      .rejects.toThrow('stream path is not allowed')
+  })
+
+  it('carrierFetch uses the bridge in the shell and browser fetch outside it', async () => {
+    const stub = installDesktopBridge(() => new TextEncoder().encode('bridged'))
+    await expect((await carrierFetch('http://dsh.internal/api/goals/create', { method: 'POST', body: 'x' })).text())
+      .resolves.toBe('bridged')
+    expect(stub.seen).toHaveLength(1)
+
+    delete (globalThis as WindowGlobal).window
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('browser'))
+    await expect((await carrierFetch('http://dsh.internal/api/goals/create')).text()).resolves.toBe('browser')
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    fetchSpy.mockRestore()
   })
 })

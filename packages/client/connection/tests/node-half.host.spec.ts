@@ -77,6 +77,7 @@ function fakeResponse(): { response: ServerResponse; state: { status?: number; b
 async function mounted(config?: { trustedHosts?: string[] }): Promise<{
   routes: WebRoute[]
   upgrades: WebUpgradeRoute[]
+  handle: HostConnectionHandle
   dispose: () => Promise<void>
 }> {
   const ctx = new Context()
@@ -86,7 +87,7 @@ async function mounted(config?: { trustedHosts?: string[] }): Promise<{
   ctx.provide('apiProxy', {} as unknown as ApiProxy)
   const fiber = ctx.plugin({ inject: [...inject], apply }, config)
   await fiber.await()
-  return { routes, upgrades, dispose: () => fiber.dispose() }
+  return { routes, upgrades, handle: ctx.connection, dispose: () => fiber.dispose() }
 }
 
 describe('connection node half', () => {
@@ -113,6 +114,77 @@ describe('connection node half', () => {
     await expect(fiber).rejects.toThrow(/not a bare host\[:port\] authority/)
     expect(routes).toHaveLength(0)
     expect(upgrades).toHaveLength(0)
+  })
+
+  it('provides the transport-neutral API carrier without a web server in IPC mode', async () => {
+    const ctx = new Context()
+    ctx.provide('apiProxy', {} as unknown as ApiProxy)
+    const fiber = ctx.plugin({ inject: [...inject], apply }, { carrier: 'ipc' })
+    await fiber.await()
+    expect(ctx.connection.createSharedFetchHandler('/api', {
+      fetch: async () => new Response('fallback'),
+    })).toBeDefined()
+    await fiber.dispose()
+  })
+
+  it('reaches privileged methods and event streams over the IPC carrier', async () => {
+    const ctx = new Context()
+    // Only the event group is exercised here; the unary path proves the fence
+    // passed by reaching the proxy's own 404.
+    ctx.provide('apiProxy', {
+      events: { mux: () => (async function* () { /* no frames before the case ends */ })() },
+    } as unknown as ApiProxy)
+    const fiber = ctx.plugin({ inject: [...inject], apply }, { carrier: 'ipc' })
+    await fiber.await()
+    const handler = ctx.connection.apiFetchHandler()
+    // No socket carried these, so they have no Host to read: the carrier's own
+    // sender check is what pins them. A 404 from the empty proxy proves the
+    // request passed the fence rather than being refused by it.
+    const privileged = await handler.fetch(new Request(`http://dsh.internal${API_PATH}/credentials.describe`))
+    expect(privileged.status).toBe(404)
+    // Events reach the proxy's SSE responses instead of demanding a WebSocket.
+    const events = await handler.fetch(new Request(`http://dsh.internal${MUX_EVENTS_PATH}`))
+    expect(events.status).not.toBe(426)
+    expect(ctx.connection.maxRequestBodyBytes).toBeGreaterThan(0)
+    await fiber.dispose()
+  })
+
+  it('refuses privileged methods and demands a WebSocket upgrade on the web carrier', async () => {
+    const { handle, dispose } = await mounted()
+    const handler = handle.apiFetchHandler()
+    const denied = await handler.fetch(new Request(`http://harness.example${API_PATH}/credentials.describe`))
+    expect(denied.status).toBe(403)
+    const events = await handler.fetch(new Request(`http://127.0.0.1${MUX_EVENTS_PATH}`))
+    expect(events.status).toBe(426)
+    await dispose()
+  })
+
+  it('answers a bare prefix and a missing proxy without reaching the fence', async () => {
+    const ctx = new Context()
+    const fiber = ctx.plugin({ inject: [...inject], apply }, { carrier: 'ipc' })
+    await fiber.await()
+    const handler = ctx.connection.apiFetchHandler()
+    // `/api` itself names no method, so there is nothing to pin.
+    expect((await handler.fetch(new Request(`http://dsh.internal${API_PATH}`))).status).toBe(404)
+    // A profile with no gateway answers 404 rather than throwing at the carrier.
+    expect((await handler.fetch(new Request(`http://dsh.internal${API_PATH}/session.list`))).status).toBe(404)
+    await fiber.dispose()
+  })
+
+  it('refuses a generic RPC channel when no HTTP carrier can route it', async () => {
+    const ctx = new Context()
+    ctx.provide('apiProxy', {} as unknown as ApiProxy)
+    const fiber = ctx.plugin({ inject: [...inject], apply }, { carrier: 'ipc' })
+    await fiber.await()
+    expect(() => ctx.connection.rpc.handle('/rpc', async () => ({ ok: true, value: null }), { authority: 'loopback' }))
+      .toThrow('/rpc RPC channels require an HTTP carrier')
+    await fiber.dispose()
+  })
+
+  it('fails loud when the web carrier has no web server', () => {
+    const ctx = new Context()
+    ctx.provide('apiProxy', {} as unknown as ApiProxy)
+    expect(() => { apply(ctx) }).toThrow('web carrier requires webServer')
   })
 
   it('registers one HTTP route plus one upgrade route per downlink and removes all three with the fiber', async () => {

@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-09-10-electron-desktop-ipc-carrier.md
+2026-09-10-electron-desktop-ipc-carrier.md: bfee2f58ca9e02c4643d86c10301ab3052d6ee0d
+2026-09-10-electron-desktop-ipc-carrier.zh.md: 10c73a6f374a751f96db98f319b21a71bc120f56

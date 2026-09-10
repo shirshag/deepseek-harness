@@ -14,6 +14,13 @@
   "bin": {
     "dsh": "lib/bin.js"
   },
+  "exports": {
+    "./profile-boot": {
+      "types": "./lib/types/profile-boot.d.ts",
+      "default": "./lib/profile-boot.js"
+    },
+    "./package.json": "./package.json"
+  },
   "files": [
     "lib/*.js",
     "config"
@@ -37,6 +44,7 @@
     "@gyaani/dsh-goal": "workspace:^",
     "@gyaani/dsh-goal-round-driver": "workspace:^",
     "@gyaani/dsh-cmdline": "workspace:^",
+    "@gyaani/dsh-desktop-app": "workspace:^",
     "@gyaani/dsh-launch-environment": "workspace:^",
     "@gyaani/dsh-fs-local": "workspace:^",
     "@gyaani/dsh-headless": "workspace:^",
