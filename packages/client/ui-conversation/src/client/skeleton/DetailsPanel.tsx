@@ -213,6 +213,7 @@ export function DetailsPanel({
   closeDetails,
   readFile,
   openFile,
+  canOpenPath,
   listWorkspaceFiles,
   useWorkspaceFileInChat,
   t,
@@ -249,14 +250,22 @@ export function DetailsPanel({
       </div>
       <div className={css.body}>
         {previewFile !== null
-          ? <FilePreview path={previewFile} readFile={readFile} openFile={openFile} t={t} />
+          ? (
+            <FilePreview
+              path={previewFile}
+              readFile={readFile}
+              openFile={openFile}
+              canOpenPath={canOpenPath}
+              t={t}
+            />
+          )
           : selection === null || callId === undefined
             ? <WorkspaceOverview
               todos={todos}
               sessionCwd={sessionCwd}
-                openFile={openFile}
-                listWorkspaceFiles={listWorkspaceFiles}
-                useWorkspaceFileInChat={useWorkspaceFileInChat}
+              openFile={openFile}
+              listWorkspaceFiles={listWorkspaceFiles}
+              useWorkspaceFileInChat={useWorkspaceFileInChat}
               useProjection={useProjection}
               t={t}
             />

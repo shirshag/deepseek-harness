@@ -50,7 +50,8 @@
   "dependencies": {
     "@gyaani/dsh-settings": "workspace:^",
     "clsx": "^2.0.0",
-    "@gyaani/schemastery": "workspace:^"
+    "@gyaani/schemastery": "workspace:^",
+    "fflate": "^0.8.2"
   },
   "peerDependencies": {
     "@gyaani/cordis": "workspace:^",

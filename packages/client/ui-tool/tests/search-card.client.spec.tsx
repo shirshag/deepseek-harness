@@ -412,6 +412,7 @@ describe('DetailsPanel Output section (search)', () => {
         readFile={vi.fn()}
         openFile={vi.fn()}
         listWorkspaceFiles={async () => []}
+        canOpenPath
         useWorkspaceFileInChat={() => true}
         t={t}
       />,

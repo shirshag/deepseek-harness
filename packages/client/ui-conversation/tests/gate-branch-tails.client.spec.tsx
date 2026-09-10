@@ -91,6 +91,7 @@ describe('render branch tails', () => {
         readFile={vi.fn()}
         openFile={openFile}
         listWorkspaceFiles={listWorkspaceFiles}
+        canOpenPath
         useWorkspaceFileInChat={useWorkspaceFileInChat}
         t={t}
       />,
@@ -193,6 +194,7 @@ describe('render branch tails', () => {
         readFile={vi.fn()}
         openFile={vi.fn()}
         listWorkspaceFiles={noWorkspaceFiles}
+        canOpenPath
         useWorkspaceFileInChat={() => true}
         t={t}
       />,
@@ -254,6 +256,7 @@ describe('render branch tails', () => {
         readFile={vi.fn()}
         openFile={vi.fn()}
         listWorkspaceFiles={noWorkspaceFiles}
+        canOpenPath
         useWorkspaceFileInChat={() => true}
         t={t}
       />,
@@ -309,6 +312,7 @@ describe('render branch tails', () => {
         readFile={readFile}
         openFile={openFile}
         listWorkspaceFiles={noWorkspaceFiles}
+        canOpenPath
         useWorkspaceFileInChat={() => true}
         t={t}
       />,

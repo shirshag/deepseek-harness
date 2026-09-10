@@ -51,7 +51,7 @@ declare module '@gyaani/dsh-client-ui-slots' {
 declare module '@gyaani/cordis' {
   interface Context {
     /** Shared browser API client supplied by the connection plugin. */
-    connection: { api: IApiClient }
+    connection: { api: IApiClient; isLoopback: boolean }
   }
 }
 
@@ -476,6 +476,9 @@ export function apply(ctx: Context): void {
           // its own error dialog.
         })
       },
+      // The native opener acts on the Host, so it is only an affordance when
+      // the browser is the Host machine; a served deployment downloads instead.
+      canOpenPath: ctx.connection.isLoopback,
       listWorkspaceFiles: async () => {
         const response = await ctx.connection.api.cloud.staged({ sessionId })
         if (!response.result.ok) throw new Error(response.result.error.message)

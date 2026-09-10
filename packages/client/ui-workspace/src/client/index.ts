@@ -30,7 +30,7 @@ export type { WorkspaceKey } from './locales.ts'
 declare module '@gyaani/cordis' {
   interface Context {
     /** Shared browser API client supplied by the connection plugin. */
-    connection: { api: IApiClient }
+    connection: { api: IApiClient; isLoopback: boolean }
   }
 }
 

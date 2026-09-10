@@ -242,6 +242,7 @@ describe('DetailsPanel web Output section', () => {
         readFile={vi.fn()}
         openFile={vi.fn()}
         listWorkspaceFiles={async () => []}
+        canOpenPath
         useWorkspaceFileInChat={() => true}
         t={t}
       />,

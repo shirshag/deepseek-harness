@@ -1,0 +1,123 @@
+/* Office package preview: Word body text, slide cards, worksheet grids. */
+
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* A slide or worksheet is a card; a Word body flows without one. */
+.root[data-kind='pptx'] .section,
+.root[data-kind='xlsx'] .section {
+  padding: 10px 12px;
+  border: 1px solid var(--dsw-alias-border-secondary);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-base);
+}
+
+.sectionLabel {
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.paragraph {
+  margin: 0;
+  font-size: 13px;
+  line-height: 21px;
+  color: var(--dsw-alias-label-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.paragraph[data-heading='1'] {
+  font-size: 18px;
+  line-height: 26px;
+  font-weight: 600;
+  margin-top: 6px;
+}
+
+.paragraph[data-heading='2'] {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+  margin-top: 4px;
+}
+
+.paragraph[data-heading='3'] {
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 600;
+}
+
+.paragraph[data-heading='4'] {
+  font-size: 13px;
+  line-height: 21px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.paragraph[data-bullet]::before {
+  content: '•';
+  margin-inline-end: 8px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.paragraph span[data-bold] {
+  font-weight: 600;
+}
+
+.paragraph span[data-italic] {
+  font-style: italic;
+}
+
+.tableScroll {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.table {
+  border-collapse: collapse;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.table th,
+.table td {
+  padding: 4px 8px;
+  border: 1px solid var(--dsw-alias-border-secondary);
+  text-align: start;
+  vertical-align: top;
+  white-space: pre-wrap;
+  max-width: 240px;
+}
+
+.table th {
+  font-weight: 600;
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.truncated {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.empty {
+  padding: 8px 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-tertiary);
+}

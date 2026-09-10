@@ -357,7 +357,10 @@ describe('details inject API', () => {
     const instance = b.runtime.storeOf('details', ROOT) as ChatInstance
     const injected = (entry.inject as unknown as (sessionId: SessionId, actions: ChatActions) => DetailsInjected)(
       ROOT, instance.actions)
-    expect(Object.keys(injected)).toEqual(['closeDetails', 'readFile', 'openFile', 'listWorkspaceFiles', 'useWorkspaceFileInChat'])
+    expect(Object.keys(injected)).toEqual(
+      ['closeDetails', 'readFile', 'openFile', 'canOpenPath', 'listWorkspaceFiles', 'useWorkspaceFileInChat'])
+    // The bench connection is not loopback, so the Host opener is not offered.
+    expect(injected.canOpenPath).toBe(false)
     // closeDetails retires the preview target before closing the panel.
     instance.actions.setPreviewFile('/proj/out.md')
     injected.closeDetails()

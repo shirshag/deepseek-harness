@@ -1,15 +1,17 @@
 // @vitest-environment jsdom
 /** FilePreview: read lifecycle (loading → bytes), render routing by media type,
- *  structured-error mapping, abort on supersession, and the open-in-app action. */
+ *  the download affordance, the loopback-gated Host opener, structured-error
+ *  mapping, and abort on supersession. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { zipSync, strToU8 } from 'fflate'
 import { makeTranslate } from '@gyaani/dsh-client-test-runtime'
 import type { RpcError } from '@gyaani/dsh-api-remotes/client'
 import { FileReadError, type WorkspaceFileContents } from '@gyaani/dsh-client-runtime/client'
 import { zh as commonZh } from '@gyaani/dsh-client-locale/src/locales/zh.ts'
 import {
-  decodePreviewText, previewErrorMessage, FilePreview,
-  type FilePreviewReader,
+  decodePreviewBytes, decodePreviewText, isTextPreview, officeResult, previewErrorMessage,
+  previewUrl, FilePreview, type FilePreviewReader,
 } from '../src/client/skeleton/FilePreview.tsx'
 import { zh } from '../src/client/locales.ts'
 
@@ -21,6 +23,13 @@ const readError = (code: string, message = 'failed'): FileReadError =>
 /** Text payload whose canonical base64 round-trips to the given string. */
 function textContents(mediaType: string, text: string): WorkspaceFileContents {
   return { path: '/proj/out.md', name: 'out.md', mediaType, byteLength: text.length, contentBase64: btoa(text) }
+}
+
+/** A minimal single-paragraph .docx as canonical base64. */
+function docxBase64(text: string): string {
+  const document = `<?xml version="1.0"?><w:document xmlns:w="w"><w:body><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:body></w:document>`
+  const zip = zipSync({ 'word/document.xml': strToU8(document) })
+  return btoa(String.fromCharCode(...zip))
 }
 
 beforeEach(() => { localStorage.clear() })
@@ -35,6 +44,46 @@ describe('decodePreviewText', () => {
     // the same base64 alphabet, so it round-trips through the decoder.
     const encoded = Buffer.from('你好, world', 'utf8').toString('base64')
     expect(decodePreviewText(encoded)).toBe('你好, world')
+    expect(Array.from(decodePreviewBytes(btoa('ab')))).toEqual([97, 98])
+  })
+})
+
+describe('isTextPreview', () => {
+  it('claims text/* and the JSON/XML/JS application types only', () => {
+    expect(isTextPreview('text/markdown')).toBe(true)
+    expect(isTextPreview('application/json')).toBe(true)
+    expect(isTextPreview('application/xml')).toBe(true)
+    expect(isTextPreview('application/javascript')).toBe(true)
+    expect(isTextPreview('application/pdf')).toBe(false)
+  })
+})
+
+describe('previewUrl', () => {
+  it('prefers an object URL and falls back to a data URL where none exists', () => {
+    const contents = textContents('text/plain', 'hi')
+    const bytes = decodePreviewBytes(contents.contentBase64)
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:preview')
+    expect(previewUrl(bytes, contents)).toBe('blob:preview')
+
+    // Embeddings without the object-URL pair still get a usable preview.
+    const descriptor = Object.getOwnPropertyDescriptor(URL, 'createObjectURL')!
+    Object.defineProperty(URL, 'createObjectURL', { value: undefined, configurable: true })
+    try {
+      expect(previewUrl(bytes, contents)).toBe(`data:text/plain;base64,${btoa('hi')}`)
+    } finally {
+      Object.defineProperty(URL, 'createObjectURL', descriptor)
+    }
+  })
+})
+
+describe('officeResult', () => {
+  it('parses a claimed package and reports the reason when the bytes are not one', () => {
+    const kind = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+    const parsed = officeResult(kind, decodePreviewBytes(docxBase64('hello')))
+    expect(parsed).toMatchObject({ ok: true, parsed: { kind: 'docx' } })
+    expect(officeResult(kind, decodePreviewBytes(btoa('not a zip')))).toMatchObject({ ok: false })
+    // A type no Office renderer claims declines rather than failing.
+    expect(officeResult('application/pdf', new Uint8Array())).toBeNull()
   })
 })
 
@@ -55,6 +104,7 @@ describe('FilePreview', () => {
     path,
     readFile,
     openFile: vi.fn<(path: string) => void>(),
+    canOpenPath: true,
     t,
   })
 
@@ -76,14 +126,56 @@ describe('FilePreview', () => {
       { path: '/proj/logo.png', name: 'logo.png', mediaType: 'image/png', byteLength: 4, contentBase64: 'AAAA' }))
     rerender(<FilePreview {...fileProps(png, '/proj/logo.png')} />)
     const img = (await screen.findByRole('img')) as HTMLImageElement
-    expect(img.src).toBe('data:image/png;base64,AAAA')
+    expect(img.src.startsWith('blob:')).toBe(true)
   })
 
-  it('embeds PDFs through a data-URL frame', async () => {
+  it('embeds PDFs through the preview URL', async () => {
     const readFile = vi.fn<FilePreviewReader['readFile']>(() => Promise.resolve(textContents('application/pdf', '%PDF')))
     render(<FilePreview {...fileProps(readFile)} />)
     const frame = await screen.findByTitle('文件预览') as HTMLIFrameElement
-    expect(frame.src).toBe('data:application/pdf;base64,' + btoa('%PDF'))
+    // A multi-megabyte data: URL is refused by embedded PDF viewers; the pane
+    // hands the frame an object URL over the same bytes instead.
+    expect(frame.src.startsWith('blob:')).toBe(true)
+  })
+
+  it('offers every readable file as a download named after the file', async () => {
+    const readFile = vi.fn<FilePreviewReader['readFile']>(() => Promise.resolve(textContents('text/markdown', '# hi')))
+    render(<FilePreview {...fileProps(readFile)} />)
+    const link = await screen.findByText('下载') as HTMLAnchorElement
+    expect(link.getAttribute('download')).toBe('out.md')
+    expect(link.getAttribute('href')?.startsWith('blob:')).toBe(true)
+  })
+
+  it('releases the object URL when the panel moves to another file', async () => {
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:preview')
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    const readFile = vi.fn<FilePreviewReader['readFile']>(() => Promise.resolve(textContents('text/markdown', '# hi')))
+    const { unmount } = render(<FilePreview {...fileProps(readFile)} />)
+    expect((await screen.findByText('下载')).getAttribute('href')).toBe('blob:preview')
+    unmount()
+    expect(revoke).toHaveBeenCalledWith('blob:preview')
+  })
+
+  it('renders a claimed Office package and reports one it cannot parse', async () => {
+    const docx = vi.fn<FilePreviewReader['readFile']>(() => Promise.resolve({
+      path: '/proj/brief.docx',
+      name: 'brief.docx',
+      mediaType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      byteLength: 64,
+      contentBase64: docxBase64('Quarterly brief'),
+    }))
+    const { rerender } = render(<FilePreview {...fileProps(docx, '/proj/brief.docx')} />)
+    expect(await screen.findByText('Quarterly brief')).toBeTruthy()
+
+    const broken = vi.fn<FilePreviewReader['readFile']>(() => Promise.resolve({
+      path: '/proj/broken.docx',
+      name: 'broken.docx',
+      mediaType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      byteLength: 9,
+      contentBase64: btoa('not a zip'),
+    }))
+    rerender(<FilePreview {...fileProps(broken, '/proj/broken.docx')} />)
+    expect(await screen.findByText(/无法解析该文档/)).toBeTruthy()
   })
 
   it('shows the unsupported placeholder for unknown media types', async () => {
@@ -99,6 +191,26 @@ describe('FilePreview', () => {
     expect(await screen.findByText('文件不存在或已被移动')).toBeTruthy()
     screen.getByText('在应用中打开').click()
     expect(openFile).toHaveBeenCalledWith('/proj/out.md')
+  })
+
+  it('offers the Host opener from the preview, and withholds it off loopback', async () => {
+    const readFile = vi.fn<FilePreviewReader['readFile']>(() => Promise.resolve(textContents('text/markdown', '# hi')))
+    const openFile = vi.fn()
+    const { rerender } = render(<FilePreview {...fileProps(readFile)} openFile={openFile} />)
+    ;(await screen.findByText('在应用中打开')).click()
+    expect(openFile).toHaveBeenCalledWith('/proj/out.md')
+
+    rerender(<FilePreview {...fileProps(readFile)} openFile={openFile} canOpenPath={false} />)
+    await waitFor(() => { expect(screen.queryByText('在应用中打开')).toBeNull() })
+    // The download stays: it is the affordance a networked viewer actually has.
+    expect(screen.getByText('下载')).toBeTruthy()
+  })
+
+  it('withholds the Host opener from a read failure off loopback', async () => {
+    const readFile = vi.fn<FilePreviewReader['readFile']>(() => Promise.reject(readError('file-not-found')))
+    render(<FilePreview {...fileProps(readFile)} canOpenPath={false} />)
+    expect(await screen.findByText('文件不存在或已被移动')).toBeTruthy()
+    expect(screen.queryByText('在应用中打开')).toBeNull()
   })
 
   it('aborts the superseded read when the panel moves to another path', async () => {

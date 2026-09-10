@@ -32,8 +32,13 @@ export interface DirectoryListing {
   truncated: boolean
 }
 
-/** Byte ceiling for one `host.readFile` response. */
-export const HOST_READ_FILE_MAX_BYTES = 2 * 1024 * 1024
+/**
+ * Byte ceiling for one `host.readFile` response. Matched to the composer's
+ * per-document upload ceiling: a file the browser was allowed to send into the
+ * workspace must also be readable back into the preview pane, and produced
+ * PDFs and Office documents routinely clear a couple of megabytes.
+ */
+export const HOST_READ_FILE_MAX_BYTES = 25 * 1024 * 1024
 
 /** One workspace file read for in-app preview. */
 export interface HostFileContents {

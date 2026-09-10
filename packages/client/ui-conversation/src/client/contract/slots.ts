@@ -742,6 +742,12 @@ export interface DetailsInjected {
   readFile: (path: string, signal?: AbortSignal) => Promise<WorkspaceFileContents>
   /** Open a previewed path with the host OS default application. */
   openFile: (path: string) => void
+  /**
+   * Whether the Host's native opener can reach the viewer's screen: true only
+   * when the browser is the Host machine. A networked deployment leaves it
+   * false, and the preview offers the file as a download instead.
+   */
+  canOpenPath: boolean
   /** List cloud files durably staged in this session's workspace. */
   listWorkspaceFiles: () => Promise<readonly CloudStagedFile[]>
   /** Append a staged workspace file as a structured reference in the active draft. */

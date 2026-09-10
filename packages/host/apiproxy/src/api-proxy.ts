@@ -5,7 +5,7 @@
 
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile as readFileBytes, stat } from 'node:fs/promises'
-import { basename, dirname, extname } from 'node:path'
+import { basename, dirname } from 'node:path'
 import type { Context } from '@gyaani/cordis'
 import { installModelSelection } from '@gyaani/dsh-agent'
 import type { Agent, ModelSelection, ModelSelectionRef, AgentOptions, AgentStatus } from '@gyaani/dsh-agent'
@@ -55,6 +55,7 @@ import type {
 } from './api/index.ts'
 import { HOST_READ_FILE_MAX_BYTES } from './api/index.ts'
 import { savePromptDocuments } from './document-prompt.ts'
+import { previewMediaType } from './preview-media-type.ts'
 import {
   DEFAULT_SESSION_LOG_COMPRESSION_LEVEL,
   flushLiveSessionLog,
@@ -1971,35 +1972,6 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
     return openTarget(request, path, signal, open)
   }
 
-  /** Best-effort media type from a path suffix, used only for preview blobs. */
-  function mediaTypeFor(path: string): string {
-    switch (extname(path).toLowerCase()) {
-      case '.md':
-      case '.markdown':
-      case '.mdx': return 'text/markdown'
-      case '.html':
-      case '.htm':
-      case '.xhtml': return 'text/html'
-      case '.css': return 'text/css'
-      case '.js':
-      case '.mjs':
-      case '.cjs': return 'text/javascript'
-      case '.json': return 'application/json'
-      case '.csv': return 'text/csv'
-      case '.xml': return 'application/xml'
-      case '.svg': return 'image/svg+xml'
-      case '.png': return 'image/png'
-      case '.jpg':
-      case '.jpeg': return 'image/jpeg'
-      case '.gif': return 'image/gif'
-      case '.webp': return 'image/webp'
-      case '.pdf': return 'application/pdf'
-      case '.txt':
-      case '.log': return 'text/plain'
-      default: return 'application/octet-stream'
-    }
-  }
-
   /** Read one Host-resolved regular file for in-app preview. */
   async function readPreviewFile(
     request: RpcRequest<unknown>, path: string, signal: AbortSignal,
@@ -2034,7 +2006,7 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
       return {
         path: target,
         name: basename(target),
-        mediaType: mediaTypeFor(target),
+        mediaType: previewMediaType(target),
         contentBase64: bytes.toString('base64'),
         byteLength: bytes.byteLength,
       }
