@@ -37,6 +37,7 @@
     "@gyaani/cordis": "workspace:^"
   },
   "dependencies": {
+    "@gyaani/dsh-fs": "workspace:^",
     "koffi": "^3.1.0",
     "@gyaani/schemastery": "workspace:^"
   },

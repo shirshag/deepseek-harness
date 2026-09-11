@@ -39,6 +39,8 @@
     "@gyaani/cordis": "workspace:^"
   },
   "dependencies": {
+    "@gyaani/dsh-fs": "workspace:^",
+    "@gyaani/dsh-sandbox": "workspace:^",
     "@gyaani/schemastery": "workspace:^"
   },
   "devDependencies": {

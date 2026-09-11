@@ -202,15 +202,32 @@ export class ClientModuleRegistry extends Service {
    */
   constructor(ctx: Context) {
     super(ctx, 'clientModules')
-    // Resolution anchor: the config tree's baseUrl (the cordis.yml directory,
-    // whose package declares every composed plugin as a dependency). The
-    // modules package's own URL would miss sibling packages under pnpm's
-    // isolated node_modules.
+    // Resolution anchors, host first. `ctx.baseUrl` is the config tree's
+    // directory (the cordis.yml's, whose package declares every composed plugin
+    // as a dependency); the modules package's own URL would miss sibling
+    // packages under pnpm's isolated node_modules. That anchor is right for a
+    // configuration project but wrong for a packaged runtime, where the config
+    // tree is the user's profile directory and holds none of the composed
+    // plugins — those ship inside the installation, which is what
+    // `hostModuleBaseUrl` points at. Every lookup still falls back to the
+    // profile so a plugin the user installed there resolves too.
     if (ctx.baseUrl === undefined) {
       throw new Error('client-modules: ctx.baseUrl is unset — the node half needs the config-tree anchor to resolve plugin packages')
     }
-    const require = createRequire(ctx.baseUrl)
-    this.resolvePkgJson = spec => require.resolve(`${spec}/package.json`)
+    const requires = [ctx.hostModuleBaseUrl, ctx.baseUrl]
+      .filter((base): base is string => base !== undefined)
+      .map(base => createRequire(base))
+    this.resolvePkgJson = (spec) => {
+      let last: unknown
+      for (const require of requires) {
+        try {
+          return require.resolve(`${spec}/package.json`)
+        } catch (error) {
+          last = error
+        }
+      }
+      throw last
+    }
 
     // Subscribe before seeding so a fiber arriving mid-activation lands in the
     // same dirty set (Set idempotence makes the overlap harmless). An entry-less

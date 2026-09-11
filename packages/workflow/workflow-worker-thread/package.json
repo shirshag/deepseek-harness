@@ -48,6 +48,7 @@
     "@gyaani/cordis": "workspace:^"
   },
   "dependencies": {
+    "@gyaani/dsh-workflow": "workspace:^",
     "@gyaani/schemastery": "workspace:^"
   },
   "devDependencies": {

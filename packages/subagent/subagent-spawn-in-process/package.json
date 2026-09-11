@@ -38,6 +38,7 @@
     "@gyaani/cordis": "workspace:^"
   },
   "dependencies": {
+    "@gyaani/dsh-subagent-in-process-driver": "workspace:^",
     "@gyaani/schemastery": "workspace:^"
   },
   "devDependencies": {

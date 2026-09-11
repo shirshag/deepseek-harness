@@ -32,10 +32,10 @@
   ],
   "license": "MIT",
   "dependencies": {
+    "@gyaani/cordis-plugin-group": "workspace:^",
     "js-yaml": "^4.2.0"
   },
   "peerDependencies": {
-    "@gyaani/cordis-plugin-group": "workspace:^",
     "@gyaani/cordis-plugin-hmr": "workspace:^",
     "@gyaani/cordis-plugin-include": "workspace:^",
     "@gyaani/cordis-plugin-loader": "workspace:^",
@@ -51,7 +51,6 @@
     }
   },
   "devDependencies": {
-    "@gyaani/cordis-plugin-group": "workspace:^",
     "@gyaani/cordis-plugin-hmr": "workspace:^",
     "@gyaani/cordis-plugin-include": "workspace:^",
     "@gyaani/cordis-plugin-loader": "workspace:^",

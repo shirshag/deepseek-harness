@@ -43,6 +43,8 @@
     "@gyaani/cordis": "workspace:^"
   },
   "dependencies": {
+    "@gyaani/dsh-code-runtime": "workspace:^",
+    "@gyaani/dsh-timeout": "workspace:^",
     "@gyaani/schemastery": "workspace:^"
   },
   "devDependencies": {

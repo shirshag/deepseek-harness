@@ -39,6 +39,7 @@
     "@gyaani/cordis": "workspace:^"
   },
   "dependencies": {
+    "@gyaani/dsh-sandbox": "workspace:^",
     "@gyaani/dsh-sandbox-windows-acl": "workspace:^",
     "@gyaani/node-addon-landlock-run": "workspace:^",
     "@gyaani/schemastery": "workspace:^"

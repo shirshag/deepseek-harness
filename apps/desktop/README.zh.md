@@ -6,7 +6,7 @@
 
 应用读取常规 `DSH_HOME` 位置，其中包括已有的 profile、设置、凭据、会话存储和工作区。它不会启动 localhost 服务。发布工作流生成 Windows x64 NSIS 安装程序、Apple-silicon macOS DMG 与 ZIP，以及 Linux x64 AppImage。
 
-在运行 `pnpm --filter @gyaani/dsh-desktop exec electron-builder --publish never` 之前，先运行 `pnpm run build`。
+运行 `pnpm --filter @gyaani/dsh-desktop run dist` 可构建 workspace artifacts 并创建本地安装程序。直接调用 Electron Builder 时，先在 workspace root 运行 `pnpm run build`。
 
 ## Model Experience
 

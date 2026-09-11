@@ -32,6 +32,8 @@
   ],
   "license": "MIT",
   "dependencies": {
+    "@gyaani/dsh-output-retention": "workspace:^",
+    "@gyaani/dsh-timeout": "workspace:^",
     "@vscode/ripgrep": "^1.18.0",
     "@gyaani/schemastery": "workspace:^"
   },

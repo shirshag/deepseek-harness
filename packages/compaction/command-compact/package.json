@@ -31,6 +31,9 @@
     "lib/types/**/*.d.ts"
   ],
   "license": "MIT",
+  "dependencies": {
+    "@gyaani/dsh-compaction": "workspace:^"
+  },
   "peerDependencies": {
     "@gyaani/dsh-commands": "workspace:^",
     "@gyaani/dsh-compaction": "workspace:^",

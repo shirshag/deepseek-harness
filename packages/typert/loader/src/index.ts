@@ -282,14 +282,32 @@ function requireStrictCodec(pkgName: string, value: unknown, subject: string): v
  * @param config - explicit package artifacts in addition to Loader entries.
  */
 export async function apply(ctx: Context, config: Config): Promise<void> {
-  // Resolution anchor: the config tree's baseUrl (the cordis.yml directory,
-  // whose package declares every composed plugin as a dependency). This
-  // package's own URL would miss sibling packages under pnpm's isolated
-  // node_modules.
+  // Resolution anchors, host first. `ctx.baseUrl` is the config tree's
+  // directory (the cordis.yml's, whose package declares every composed plugin
+  // as a dependency); this package's own URL would miss sibling packages under
+  // pnpm's isolated node_modules. That anchor is right for a configuration
+  // project but wrong for a packaged runtime, where the config tree is the
+  // user's profile directory and holds none of the composed plugins — those
+  // ship inside the installation, which is what `hostModuleBaseUrl` points at.
+  // Every lookup still falls back to the profile so a plugin the user installed
+  // there contributes too.
   if (ctx.baseUrl === undefined) {
     throw new Error('typert-loader: ctx.baseUrl is unset — the loader needs the config-tree anchor to resolve plugin packages')
   }
-  const require = createRequire(ctx.baseUrl)
+  const requires = [ctx.hostModuleBaseUrl, ctx.baseUrl]
+    .filter((base): base is string => base !== undefined)
+    .map(base => createRequire(base))
+  const resolvePkgJson = (spec: string): string => {
+    let last: unknown
+    for (const require of requires) {
+      try {
+        return require.resolve(`${spec}/package.json`)
+      } catch (error) {
+        last = error
+      }
+    }
+    throw last
+  }
   const configured = new Set((config as ResolvedConfig).packages)
 
   // Registered contributions by entry name; the disposer withdraws the entry's registration.
@@ -317,7 +335,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     if (cached !== undefined) return cached
     let pkgPath: string
     try {
-      pkgPath = require.resolve(`${pkgName}/package.json`)
+      pkgPath = resolvePkgJson(pkgName)
     } catch (cause) {
       if (configured.has(pkgName)) {
         throw new Error(

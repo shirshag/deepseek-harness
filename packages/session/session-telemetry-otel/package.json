@@ -32,6 +32,8 @@
   ],
   "license": "MIT",
   "dependencies": {
+    "@gyaani/dsh-anonymous-user-id": "workspace:^",
+    "@gyaani/dsh-session-telemetry": "workspace:^",
     "@opentelemetry/api": "^1.9.1",
     "@opentelemetry/api-logs": "^0.220.0",
     "@opentelemetry/exporter-logs-otlp-http": "^0.220.0",

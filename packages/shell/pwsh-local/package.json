@@ -40,6 +40,8 @@
     "@gyaani/dsh-settings": "workspace:^"
   },
   "dependencies": {
+    "@gyaani/dsh-shell": "workspace:^",
+    "@gyaani/dsh-timeout": "workspace:^",
     "@gyaani/schemastery": "workspace:^"
   },
   "devDependencies": {

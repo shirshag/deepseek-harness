@@ -39,6 +39,7 @@
     "@gyaani/cordis": "workspace:^"
   },
   "dependencies": {
+    "@gyaani/dsh-atomic-write": "workspace:^",
     "chokidar": "^4.0.3",
     "@gyaani/schemastery": "workspace:^",
     "yaml": "^2.9.0"

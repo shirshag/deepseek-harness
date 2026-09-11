@@ -952,6 +952,9 @@ importers:
 
   packages/boot/app-boot:
     dependencies:
+      '@gyaani/cordis-plugin-group':
+        specifier: workspace:^
+        version: link:../../../vendor/group
       js-yaml:
         specifier: ^4.2.0
         version: 4.2.0
@@ -959,9 +962,6 @@ importers:
       '@gyaani/cordis':
         specifier: workspace:^
         version: link:../../../vendor/cordis
-      '@gyaani/cordis-plugin-group':
-        specifier: workspace:^
-        version: link:../../../vendor/group
       '@gyaani/cordis-plugin-hmr':
         specifier: workspace:^
         version: link:../../../vendor/hmr
@@ -3291,6 +3291,12 @@ importers:
 
   packages/code-runtime/code-runtime-worker-thread:
     dependencies:
+      '@gyaani/dsh-code-runtime':
+        specifier: workspace:^
+        version: link:../code-runtime
+      '@gyaani/dsh-timeout':
+        specifier: workspace:^
+        version: link:../../util/timeout
       '@gyaani/schemastery':
         specifier: workspace:^
         version: link:../../../vendor/schemastery
@@ -3298,20 +3304,18 @@ importers:
       '@gyaani/cordis':
         specifier: workspace:^
         version: link:../../../vendor/cordis
-      '@gyaani/dsh-code-runtime':
-        specifier: workspace:^
-        version: link:../code-runtime
       '@gyaani/dsh-invariants':
         specifier: workspace:^
         version: link:../../runtime-diagnostics/invariants
       '@gyaani/dsh-session':
         specifier: workspace:^
         version: link:../../core/session
-      '@gyaani/dsh-timeout':
-        specifier: workspace:^
-        version: link:../../util/timeout
 
   packages/compaction/command-compact:
+    dependencies:
+      '@gyaani/dsh-compaction':
+        specifier: workspace:^
+        version: link:../compaction
     devDependencies:
       '@gyaani/cordis':
         specifier: workspace:^
@@ -3328,9 +3332,6 @@ importers:
       '@gyaani/dsh-commands':
         specifier: workspace:^
         version: link:../../interaction/commands
-      '@gyaani/dsh-compaction':
-        specifier: workspace:^
-        version: link:../compaction
       '@gyaani/dsh-invariants':
         specifier: workspace:^
         version: link:../../runtime-diagnostics/invariants
@@ -3364,6 +3365,9 @@ importers:
 
   packages/compaction/compaction-basic:
     dependencies:
+      '@gyaani/dsh-compaction':
+        specifier: workspace:^
+        version: link:../compaction
       '@gyaani/schemastery':
         specifier: workspace:^
         version: link:../../../vendor/schemastery
@@ -3389,9 +3393,6 @@ importers:
       '@gyaani/dsh-commands':
         specifier: workspace:^
         version: link:../../interaction/commands
-      '@gyaani/dsh-compaction':
-        specifier: workspace:^
-        version: link:../compaction
       '@gyaani/dsh-compaction-tool-result-pruner':
         specifier: workspace:^
         version: link:../compaction-tool-result-pruner
@@ -3496,6 +3497,12 @@ importers:
 
   packages/context/session-reference:
     dependencies:
+      '@gyaani/dsh-compaction':
+        specifier: workspace:^
+        version: link:../../compaction/compaction
+      '@gyaani/dsh-output-retention':
+        specifier: workspace:^
+        version: link:../../util/output-retention
       '@gyaani/schemastery':
         specifier: workspace:^
         version: link:../../../vendor/schemastery
@@ -3506,18 +3513,12 @@ importers:
       '@gyaani/dsh-agent':
         specifier: workspace:^
         version: link:../../core/agent
-      '@gyaani/dsh-compaction':
-        specifier: workspace:^
-        version: link:../../compaction/compaction
       '@gyaani/dsh-invariants':
         specifier: workspace:^
         version: link:../../runtime-diagnostics/invariants
       '@gyaani/dsh-llm':
         specifier: workspace:^
         version: link:../../llm/llm
-      '@gyaani/dsh-output-retention':
-        specifier: workspace:^
-        version: link:../../util/output-retention
       '@gyaani/dsh-session':
         specifier: workspace:^
         version: link:../../core/session
@@ -3591,6 +3592,10 @@ importers:
         version: link:../../core/system-prompt
 
   packages/core/agent:
+    dependencies:
+      '@gyaani/dsh-scope':
+        specifier: workspace:^
+        version: link:../scope
     devDependencies:
       '@gyaani/cordis':
         specifier: workspace:^
@@ -3601,9 +3606,6 @@ importers:
       '@gyaani/dsh-llm':
         specifier: workspace:^
         version: link:../../llm/llm
-      '@gyaani/dsh-scope':
-        specifier: workspace:^
-        version: link:../scope
       '@gyaani/dsh-session':
         specifier: workspace:^
         version: link:../session
@@ -3641,6 +3643,9 @@ importers:
 
   packages/core/agent-loop:
     dependencies:
+      '@gyaani/dsh-scope':
+        specifier: workspace:^
+        version: link:../scope
       '@gyaani/schemastery':
         specifier: workspace:^
         version: link:../../../vendor/schemastery
@@ -3657,9 +3662,6 @@ importers:
       '@gyaani/dsh-llm':
         specifier: workspace:^
         version: link:../../llm/llm
-      '@gyaani/dsh-scope':
-        specifier: workspace:^
-        version: link:../scope
       '@gyaani/dsh-session':
         specifier: workspace:^
         version: link:../session
@@ -3720,6 +3722,10 @@ importers:
         version: link:../../runtime-diagnostics/invariants
 
   packages/core/session:
+    dependencies:
+      '@gyaani/dsh-scope':
+        specifier: workspace:^
+        version: link:../scope
     devDependencies:
       '@gyaani/cordis':
         specifier: workspace:^
@@ -3733,9 +3739,6 @@ importers:
       '@gyaani/dsh-llm':
         specifier: workspace:^
         version: link:../../llm/llm
-      '@gyaani/dsh-scope':
-        specifier: workspace:^
-        version: link:../scope
       '@gyaani/dsh-typert-protocol':
         specifier: workspace:^
         version: link:../../typert/protocol
@@ -3745,6 +3748,9 @@ importers:
 
   packages/core/system-prompt:
     dependencies:
+      '@gyaani/dsh-scope':
+        specifier: workspace:^
+        version: link:../scope
       '@gyaani/schemastery':
         specifier: workspace:^
         version: link:../../../vendor/schemastery
@@ -3758,12 +3764,12 @@ importers:
       '@gyaani/dsh-llm':
         specifier: workspace:^
         version: link:../../llm/llm
-      '@gyaani/dsh-scope':
-        specifier: workspace:^
-        version: link:../scope
 
   packages/core/tools:
     dependencies:
+      '@gyaani/dsh-scope':
+        specifier: workspace:^
+        version: link:../scope
       '@gyaani/schemastery':
         specifier: workspace:^
         version: link:../../../vendor/schemastery
@@ -3783,9 +3789,6 @@ importers:
       '@gyaani/dsh-llm':
         specifier: workspace:^
         version: link:../../llm/llm
-      '@gyaani/dsh-scope':
-        specifier: workspace:^
-        version: link:../scope
       '@gyaani/dsh-session':
         specifier: workspace:^
         version: link:../session
@@ -3810,6 +3813,9 @@ importers:
 
   packages/credentials/credentials-local:
     dependencies:
+      '@gyaani/dsh-atomic-write':
+        specifier: workspace:^
+        version: link:../../util/atomic-write
       '@gyaani/schemastery':
         specifier: workspace:^
         version: link:../../../vendor/schemastery
@@ -3823,9 +3829,6 @@ importers:
       '@gyaani/cordis':
         specifier: workspace:^
         version: link:../../../vendor/cordis
-      '@gyaani/dsh-atomic-write':
-        specifier: workspace:^
-        version: link:../../util/atomic-write
       '@gyaani/dsh-credentials':
         specifier: workspace:^
         version: link:../credentials
@@ -4112,6 +4115,9 @@ importers:
 
   packages/extensions/cordis-host-runner:
     dependencies:
+      '@gyaani/dsh-scope':
+        specifier: workspace:^
+        version: link:../../core/scope
       '@gyaani/schemastery':
         specifier: workspace:^
         version: link:../../../vendor/schemastery
@@ -4137,9 +4143,6 @@ importers:
       '@gyaani/dsh-llm':
         specifier: workspace:^
         version: link:../../llm/llm
-      '@gyaani/dsh-scope':
-        specifier: workspace:^
-        version: link:../../core/scope
       '@gyaani/dsh-session':
         specifier: workspace:^
         version: link:../../core/session
@@ -4229,6 +4232,10 @@ importers:
         version: 18.3.1
 
   packages/feedback/command-feedback:
+    dependencies:
+      '@gyaani/dsh-anonymous-user-id':
+        specifier: workspace:^
+        version: link:../../identity/anonymous-user-id
     devDependencies:
       '@gyaani/cordis':
         specifier: workspace:^
@@ -4242,9 +4249,6 @@ importers:
       '@gyaani/dsh-agent':
         specifier: workspace:^
         version: link:../../core/agent
-      '@gyaani/dsh-anonymous-user-id':
-        specifier: workspace:^
-        version: link:../../identity/anonymous-user-id
       '@gyaani/dsh-commands':
         specifier: workspace:^
         version: link:../../interaction/commands
@@ -4355,6 +4359,9 @@ importers:
 
   packages/fs/fs-local:
     dependencies:
+      '@gyaani/dsh-fs':
+        specifier: workspace:^
+        version: link:../fs
       '@gyaani/schemastery':
         specifier: workspace:^
         version: link:../../../vendor/schemastery
@@ -4365,9 +4372,6 @@ importers:
       '@gyaani/cordis':
         specifier: workspace:^
         version: link:../../../vendor/cordis
-      '@gyaani/dsh-fs':
-        specifier: workspace:^
-        version: link:../fs
       '@gyaani/dsh-invariants':
         specifier: workspace:^
         version: link:../../runtime-diagnostics/invariants
@@ -4376,13 +4380,14 @@ importers:
         version: link:../../llm/llm
 
   packages/fs/fs-observation-policy:
+    dependencies:
+      '@gyaani/dsh-fs':
+        specifier: workspace:^
+        version: link:../fs
     devDependencies:
       '@gyaani/cordis':
         specifier: workspace:^
         version: link:../../../vendor/cordis
-      '@gyaani/dsh-fs':
-        specifier: workspace:^
-        version: link:../fs
       '@gyaani/dsh-invariants':
         specifier: workspace:^
         version: link:../../runtime-diagnostics/invariants
@@ -4391,28 +4396,35 @@ importers:
         version: link:../../llm/llm
 
   packages/fs/fs-sandbox:
+    dependencies:
+      '@gyaani/dsh-fs':
+        specifier: workspace:^
+        version: link:../fs
+      '@gyaani/dsh-sandbox':
+        specifier: workspace:^
+        version: link:../../sandbox/sandbox
     devDependencies:
       '@gyaani/cordis':
         specifier: workspace:^
         version: link:../../../vendor/cordis
-      '@gyaani/dsh-fs':
-        specifier: workspace:^
-        version: link:../fs
       '@gyaani/dsh-fs-local':
         specifier: workspace:^
         version: link:../fs-local
       '@gyaani/dsh-invariants':
         specifier: workspace:^
         version: link:../../runtime-diagnostics/invariants
-      '@gyaani/dsh-sandbox':
-        specifier: workspace:^
-        version: link:../../sandbox/sandbox
       '@gyaani/dsh-sandbox-policy':
         specifier: workspace:^
         version: link:../../sandbox/sandbox-policy
 
   packages/fs/tool-fs:
     dependencies:
+      '@gyaani/dsh-fs':
+        specifier: workspace:^
+        version: link:../fs
+      '@gyaani/dsh-sandbox':
+        specifier: workspace:^
+        version: link:../../sandbox/sandbox
       '@gyaani/schemastery':
         specifier: workspace:^
         version: link:../../../vendor/schemastery
@@ -4435,9 +4447,6 @@ importers:
       '@gyaani/dsh-attachment':
         specifier: workspace:^
         version: link:../../attachment/attachment
-      '@gyaani/dsh-fs':
-        specifier: workspace:^
-        version: link:../fs
       '@gyaani/dsh-fs-local':
         specifier: workspace:^
         version: link:../fs-local
@@ -4453,9 +4462,6 @@ importers:
       '@gyaani/dsh-llm-deepseek':
         specifier: workspace:^
         version: link:../../llm/llm-deepseek
-      '@gyaani/dsh-sandbox':
-        specifier: workspace:^
-        version: link:../../sandbox/sandbox
       '@gyaani/dsh-sandbox-policy':
         specifier: workspace:^
         version: link:../../sandbox/sandbox-policy
@@ -4474,6 +4480,12 @@ importers:
 
   packages/fs/tool-fs-search:
     dependencies:
+      '@gyaani/dsh-output-retention':
+        specifier: workspace:^
+        version: link:../../util/output-retention
+      '@gyaani/dsh-timeout':
+        specifier: workspace:^
+        version: link:../../util/timeout
       '@gyaani/schemastery':
         specifier: workspace:^
         version: link:../../../vendor/schemastery
@@ -4493,9 +4505,6 @@ importers:
       '@gyaani/dsh-llm':
         specifier: workspace:^
         version: link:../../llm/llm
-      '@gyaani/dsh-output-retention':
-        specifier: workspace:^
-        version: link:../../util/output-retention
       '@gyaani/dsh-session':
         specifier: workspace:^
         version: link:../../core/session
@@ -4511,15 +4520,18 @@ importers:
       '@gyaani/dsh-system-prompt':
         specifier: workspace:^
         version: link:../../core/system-prompt
-      '@gyaani/dsh-timeout':
-        specifier: workspace:^
-        version: link:../../util/timeout
       '@gyaani/dsh-tools':
         specifier: workspace:^
         version: link:../../core/tools
 
   packages/fs/tool-str-replace-editor:
     dependencies:
+      '@gyaani/dsh-fs':
+        specifier: workspace:^
+        version: link:../fs
+      '@gyaani/dsh-sandbox':
+        specifier: workspace:^
+        version: link:../../sandbox/sandbox
       '@gyaani/schemastery':
         specifier: workspace:^
         version: link:../../../vendor/schemastery
@@ -4530,9 +4542,6 @@ importers:
       '@gyaani/dsh-agent':
         specifier: workspace:^
         version: link:../../core/agent
-      '@gyaani/dsh-fs':
-        specifier: workspace:^
-        version: link:../fs
       '@gyaani/dsh-fs-local':
         specifier: workspace:^
         version: link:../fs-local
@@ -4548,9 +4557,6 @@ importers:
       '@gyaani/dsh-llm':
         specifier: workspace:^
         version: link:../../llm/llm
-      '@gyaani/dsh-sandbox':
-        specifier: workspace:^
-        version: link:../../sandbox/sandbox
       '@gyaani/dsh-sandbox-policy':
         specifier: workspace:^
         version: link:../../sandbox/sandbox-policy
@@ -4593,6 +4599,9 @@ importers:
 
   packages/goal/goal:
     dependencies:
+      '@gyaani/dsh-scope':
+        specifier: workspace:^
+        version: link:../../core/scope
       '@gyaani/schemastery':
         specifier: workspace:^
         version: link:../../../vendor/schemastery
@@ -4618,9 +4627,6 @@ importers:
       '@gyaani/dsh-loader-smoke':
         specifier: workspace:^
         version: link:../../test-support/loader-smoke
-      '@gyaani/dsh-scope':
-        specifier: workspace:^
-        version: link:../../core/scope
       '@gyaani/dsh-session':
         specifier: workspace:^
         version: link:../../core/session
@@ -4730,6 +4736,10 @@ importers:
         version: link:../../core/tools
 
   packages/guard/timeout-policy:
+    dependencies:
+      '@gyaani/dsh-timeout':
+        specifier: workspace:^
+        version: link:../../util/timeout
     devDependencies:
       '@gyaani/cordis':
         specifier: workspace:^
@@ -4740,9 +4750,6 @@ importers:
       '@gyaani/dsh-llm':
         specifier: workspace:^
         version: link:../../llm/llm
-      '@gyaani/dsh-timeout':
-        specifier: workspace:^
-        version: link:../../util/timeout
       '@gyaani/dsh-tools':
         specifier: workspace:^
         version: link:../../core/tools
@@ -5126,6 +5133,9 @@ importers:
 
   packages/interaction/commands:
     dependencies:
+      '@gyaani/dsh-scope':
+        specifier: workspace:^
+        version: link:../../core/scope
       zod:
         specifier: ^4.4.3
         version: 4.4.3
@@ -5142,9 +5152,6 @@ importers:
       '@gyaani/dsh-invariants':
         specifier: workspace:^
         version: link:../../runtime-diagnostics/invariants
-      '@gyaani/dsh-scope':
-        specifier: workspace:^
-        version: link:../../core/scope
       '@gyaani/dsh-session':
         specifier: workspace:^
         version: link:../../core/session
@@ -5218,6 +5225,9 @@ importers:
 
   packages/interaction/user-approval:
     dependencies:
+      '@gyaani/dsh-scope':
+        specifier: workspace:^
+        version: link:../../core/scope
       '@gyaani/schemastery':
         specifier: workspace:^
         version: link:../../../vendor/schemastery
@@ -5237,9 +5247,6 @@ importers:
       '@gyaani/dsh-llm':
         specifier: workspace:^
         version: link:../../llm/llm
-      '@gyaani/dsh-scope':
-        specifier: workspace:^
-        version: link:../../core/scope
       '@gyaani/dsh-session':
         specifier: workspace:^
         version: link:../../core/session
@@ -5282,6 +5289,12 @@ importers:
 
   packages/jobs/jobs-local:
     dependencies:
+      '@gyaani/dsh-scope':
+        specifier: workspace:^
+        version: link:../../core/scope
+      '@gyaani/dsh-timeout':
+        specifier: workspace:^
+        version: link:../../util/timeout
       '@gyaani/schemastery':
         specifier: workspace:^
         version: link:../../../vendor/schemastery
@@ -5307,18 +5320,15 @@ importers:
       '@gyaani/dsh-jobs':
         specifier: workspace:^
         version: link:../jobs
-      '@gyaani/dsh-scope':
-        specifier: workspace:^
-        version: link:../../core/scope
       '@gyaani/dsh-session':
         specifier: workspace:^
         version: link:../../core/session
-      '@gyaani/dsh-timeout':
-        specifier: workspace:^
-        version: link:../../util/timeout
 
   packages/jobs/tool-jobs:
     dependencies:
+      '@gyaani/dsh-output-retention':
+        specifier: workspace:^
+        version: link:../../util/output-retention
       '@gyaani/schemastery':
         specifier: workspace:^
         version: link:../../../vendor/schemastery
@@ -5341,9 +5351,6 @@ importers:
       '@gyaani/dsh-llm':
         specifier: workspace:^
         version: link:../../llm/llm
-      '@gyaani/dsh-output-retention':
-        specifier: workspace:^
-        version: link:../../util/output-retention
       '@gyaani/dsh-session':
         specifier: workspace:^
         version: link:../../core/session
@@ -5356,6 +5363,9 @@ importers:
 
   packages/llm/llm:
     dependencies:
+      '@gyaani/dsh-timeout':
+        specifier: workspace:^
+        version: link:../../util/timeout
       '@gyaani/schemastery':
         specifier: workspace:^
         version: link:../../../vendor/schemastery
@@ -5372,12 +5382,15 @@ importers:
       '@gyaani/dsh-invariants':
         specifier: workspace:^
         version: link:../../runtime-diagnostics/invariants
-      '@gyaani/dsh-timeout':
-        specifier: workspace:^
-        version: link:../../util/timeout
 
   packages/llm/llm-deepseek:
     dependencies:
+      '@gyaani/dsh-anonymous-user-id':
+        specifier: workspace:^
+        version: link:../../identity/anonymous-user-id
+      '@gyaani/dsh-timeout':
+        specifier: workspace:^
+        version: link:../../util/timeout
       '@gyaani/schemastery':
         specifier: workspace:^
         version: link:../../../vendor/schemastery
@@ -5388,9 +5401,6 @@ importers:
       '@gyaani/cordis':
         specifier: workspace:^
         version: link:../../../vendor/cordis
-      '@gyaani/dsh-anonymous-user-id':
-        specifier: workspace:^
-        version: link:../../identity/anonymous-user-id
       '@gyaani/dsh-credentials':
         specifier: workspace:^
         version: link:../../credentials/credentials
@@ -5406,15 +5416,15 @@ importers:
       '@gyaani/dsh-settings':
         specifier: workspace:^
         version: link:../../settings/settings
-      '@gyaani/dsh-timeout':
-        specifier: workspace:^
-        version: link:../../util/timeout
 
   packages/llm/llm-pi-ai:
     dependencies:
       '@earendil-works/pi-ai':
         specifier: ^0.82.1
         version: 0.82.1(@modelcontextprotocol/sdk@1.29.0(zod@4.4.3))(ws@8.21.0)(zod@4.4.3)
+      '@gyaani/dsh-timeout':
+        specifier: workspace:^
+        version: link:../../util/timeout
       '@gyaani/schemastery':
         specifier: workspace:^
         version: link:../../../vendor/schemastery
@@ -5443,12 +5453,12 @@ importers:
       '@gyaani/dsh-settings':
         specifier: workspace:^
         version: link:../../settings/settings
-      '@gyaani/dsh-timeout':
-        specifier: workspace:^
-        version: link:../../util/timeout
 
   packages/llm/llm-retry:
     dependencies:
+      '@gyaani/dsh-timeout':
+        specifier: workspace:^
+        version: link:../../util/timeout
       '@gyaani/schemastery':
         specifier: workspace:^
         version: link:../../../vendor/schemastery
@@ -5498,9 +5508,6 @@ importers:
       '@gyaani/dsh-system-prompt':
         specifier: workspace:^
         version: link:../../core/system-prompt
-      '@gyaani/dsh-timeout':
-        specifier: workspace:^
-        version: link:../../util/timeout
       '@gyaani/dsh-tools':
         specifier: workspace:^
         version: link:../../core/tools
@@ -5639,6 +5646,12 @@ importers:
 
   packages/mcp/mcp-client:
     dependencies:
+      '@gyaani/dsh-subprocess':
+        specifier: workspace:^
+        version: link:../../subprocess/subprocess
+      '@gyaani/dsh-timeout':
+        specifier: workspace:^
+        version: link:../../util/timeout
       '@gyaani/schemastery':
         specifier: workspace:^
         version: link:../../../vendor/schemastery
@@ -5667,12 +5680,6 @@ importers:
       '@gyaani/dsh-settings':
         specifier: workspace:^
         version: link:../../settings/settings
-      '@gyaani/dsh-subprocess':
-        specifier: workspace:^
-        version: link:../../subprocess/subprocess
-      '@gyaani/dsh-timeout':
-        specifier: workspace:^
-        version: link:../../util/timeout
       '@gyaani/dsh-tools':
         specifier: workspace:^
         version: link:../../core/tools
@@ -5728,6 +5735,12 @@ importers:
 
   packages/preset/agent-presets:
     dependencies:
+      '@gyaani/dsh-atomic-write':
+        specifier: workspace:^
+        version: link:../../util/atomic-write
+      '@gyaani/dsh-scope':
+        specifier: workspace:^
+        version: link:../../core/scope
       '@gyaani/schemastery':
         specifier: workspace:^
         version: link:../../../vendor/schemastery
@@ -5750,9 +5763,6 @@ importers:
       '@gyaani/dsh-agent-loop':
         specifier: workspace:^
         version: link:../../core/agent-loop
-      '@gyaani/dsh-atomic-write':
-        specifier: workspace:^
-        version: link:../../util/atomic-write
       '@gyaani/dsh-home-paths':
         specifier: workspace:^
         version: link:../../util/home-paths
@@ -5762,9 +5772,6 @@ importers:
       '@gyaani/dsh-llm':
         specifier: workspace:^
         version: link:../../llm/llm
-      '@gyaani/dsh-scope':
-        specifier: workspace:^
-        version: link:../../core/scope
       '@gyaani/dsh-session':
         specifier: workspace:^
         version: link:../../core/session
@@ -5827,6 +5834,9 @@ importers:
 
   packages/sandbox/sandbox-local:
     dependencies:
+      '@gyaani/dsh-sandbox':
+        specifier: workspace:^
+        version: link:../sandbox
       '@gyaani/dsh-sandbox-windows-acl':
         specifier: workspace:^
         version: link:../sandbox-windows-acl
@@ -5846,15 +5856,15 @@ importers:
       '@gyaani/dsh-llm':
         specifier: workspace:^
         version: link:../../llm/llm
-      '@gyaani/dsh-sandbox':
-        specifier: workspace:^
-        version: link:../sandbox
       '@gyaani/dsh-session':
         specifier: workspace:^
         version: link:../../core/session
 
   packages/sandbox/sandbox-policy:
     dependencies:
+      '@gyaani/dsh-sandbox':
+        specifier: workspace:^
+        version: link:../sandbox
       '@gyaani/schemastery':
         specifier: workspace:^
         version: link:../../../vendor/schemastery
@@ -5868,9 +5878,6 @@ importers:
       '@gyaani/dsh-invariants':
         specifier: workspace:^
         version: link:../../runtime-diagnostics/invariants
-      '@gyaani/dsh-sandbox':
-        specifier: workspace:^
-        version: link:../sandbox
       '@gyaani/dsh-session':
         specifier: workspace:^
         version: link:../../core/session
@@ -6204,6 +6211,10 @@ importers:
         version: link:../../core/tools
 
   packages/session/session-persistence:
+    dependencies:
+      '@gyaani/dsh-timeout':
+        specifier: workspace:^
+        version: link:../../util/timeout
     devDependencies:
       '@gyaani/cordis':
         specifier: workspace:^
@@ -6220,9 +6231,6 @@ importers:
       '@gyaani/dsh-session':
         specifier: workspace:^
         version: link:../../core/session
-      '@gyaani/dsh-timeout':
-        specifier: workspace:^
-        version: link:../../util/timeout
 
   packages/session/session-persistence-jsonl:
     dependencies:
@@ -6357,6 +6365,12 @@ importers:
 
   packages/session/session-telemetry-otel:
     dependencies:
+      '@gyaani/dsh-anonymous-user-id':
+        specifier: workspace:^
+        version: link:../../identity/anonymous-user-id
+      '@gyaani/dsh-session-telemetry':
+        specifier: workspace:^
+        version: link:../session-telemetry
       '@gyaani/schemastery':
         specifier: workspace:^
         version: link:../../../vendor/schemastery
@@ -6385,9 +6399,6 @@ importers:
       '@gyaani/cordis-plugin-loader':
         specifier: workspace:^
         version: link:../../../vendor/loader
-      '@gyaani/dsh-anonymous-user-id':
-        specifier: workspace:^
-        version: link:../../identity/anonymous-user-id
       '@gyaani/dsh-command-feedback':
         specifier: workspace:^
         version: link:../../feedback/command-feedback
@@ -6400,9 +6411,6 @@ importers:
       '@gyaani/dsh-session':
         specifier: workspace:^
         version: link:../../core/session
-      '@gyaani/dsh-session-telemetry':
-        specifier: workspace:^
-        version: link:../session-telemetry
 
   packages/session/session-title:
     dependencies:
@@ -6465,6 +6473,9 @@ importers:
 
   packages/session/session-title-first-prompt-llm:
     dependencies:
+      '@gyaani/dsh-session-title-llm':
+        specifier: workspace:^
+        version: link:../session-title-llm
       '@gyaani/schemastery':
         specifier: workspace:^
         version: link:../../../vendor/schemastery
@@ -6493,12 +6504,12 @@ importers:
       '@gyaani/dsh-session-title':
         specifier: workspace:^
         version: link:../session-title
-      '@gyaani/dsh-session-title-llm':
-        specifier: workspace:^
-        version: link:../session-title-llm
 
   packages/session/session-title-llm:
     dependencies:
+      '@gyaani/dsh-timeout':
+        specifier: workspace:^
+        version: link:../../util/timeout
       '@gyaani/schemastery':
         specifier: workspace:^
         version: link:../../../vendor/schemastery
@@ -6518,9 +6529,6 @@ importers:
       '@gyaani/dsh-session-title':
         specifier: workspace:^
         version: link:../session-title
-      '@gyaani/dsh-timeout':
-        specifier: workspace:^
-        version: link:../../util/timeout
 
   packages/settings/settings:
     devDependencies:
@@ -6539,6 +6547,9 @@ importers:
 
   packages/settings/settings-file:
     dependencies:
+      '@gyaani/dsh-atomic-write':
+        specifier: workspace:^
+        version: link:../../util/atomic-write
       '@gyaani/schemastery':
         specifier: workspace:^
         version: link:../../../vendor/schemastery
@@ -6552,9 +6563,6 @@ importers:
       '@gyaani/cordis':
         specifier: workspace:^
         version: link:../../../vendor/cordis
-      '@gyaani/dsh-atomic-write':
-        specifier: workspace:^
-        version: link:../../util/atomic-write
       '@gyaani/dsh-home-paths':
         specifier: workspace:^
         version: link:../../util/home-paths
@@ -6567,6 +6575,12 @@ importers:
 
   packages/shell/bash-local:
     dependencies:
+      '@gyaani/dsh-shell':
+        specifier: workspace:^
+        version: link:../shell
+      '@gyaani/dsh-timeout':
+        specifier: workspace:^
+        version: link:../../util/timeout
       '@gyaani/schemastery':
         specifier: workspace:^
         version: link:../../../vendor/schemastery
@@ -6580,33 +6594,28 @@ importers:
       '@gyaani/dsh-settings':
         specifier: workspace:^
         version: link:../../settings/settings
-      '@gyaani/dsh-shell':
-        specifier: workspace:^
-        version: link:../shell
       '@gyaani/dsh-subprocess':
         specifier: workspace:^
         version: link:../../subprocess/subprocess
       '@gyaani/dsh-subprocess-local':
         specifier: workspace:^
         version: link:../../subprocess/subprocess-local
-      '@gyaani/dsh-timeout':
-        specifier: workspace:^
-        version: link:../../util/timeout
 
   packages/shell/bash-sandbox:
+    dependencies:
+      '@gyaani/dsh-bash-local':
+        specifier: workspace:^
+        version: link:../bash-local
+      '@gyaani/dsh-sandbox':
+        specifier: workspace:^
+        version: link:../../sandbox/sandbox
     devDependencies:
       '@gyaani/cordis':
         specifier: workspace:^
         version: link:../../../vendor/cordis
-      '@gyaani/dsh-bash-local':
-        specifier: workspace:^
-        version: link:../bash-local
       '@gyaani/dsh-invariants':
         specifier: workspace:^
         version: link:../../runtime-diagnostics/invariants
-      '@gyaani/dsh-sandbox':
-        specifier: workspace:^
-        version: link:../../sandbox/sandbox
       '@gyaani/dsh-sandbox-local':
         specifier: workspace:^
         version: link:../../sandbox/sandbox-local
@@ -6625,6 +6634,12 @@ importers:
 
   packages/shell/pwsh-local:
     dependencies:
+      '@gyaani/dsh-shell':
+        specifier: workspace:^
+        version: link:../shell
+      '@gyaani/dsh-timeout':
+        specifier: workspace:^
+        version: link:../../util/timeout
       '@gyaani/schemastery':
         specifier: workspace:^
         version: link:../../../vendor/schemastery
@@ -6638,20 +6653,18 @@ importers:
       '@gyaani/dsh-settings':
         specifier: workspace:^
         version: link:../../settings/settings
-      '@gyaani/dsh-shell':
-        specifier: workspace:^
-        version: link:../shell
       '@gyaani/dsh-subprocess':
         specifier: workspace:^
         version: link:../../subprocess/subprocess
       '@gyaani/dsh-subprocess-local':
         specifier: workspace:^
         version: link:../../subprocess/subprocess-local
-      '@gyaani/dsh-timeout':
-        specifier: workspace:^
-        version: link:../../util/timeout
 
   packages/shell/pwsh-sandbox:
+    dependencies:
+      '@gyaani/dsh-sandbox':
+        specifier: workspace:^
+        version: link:../../sandbox/sandbox
     devDependencies:
       '@gyaani/cordis':
         specifier: workspace:^
@@ -6662,9 +6675,6 @@ importers:
       '@gyaani/dsh-pwsh-local':
         specifier: workspace:^
         version: link:../pwsh-local
-      '@gyaani/dsh-sandbox':
-        specifier: workspace:^
-        version: link:../../sandbox/sandbox
       '@gyaani/dsh-sandbox-local':
         specifier: workspace:^
         version: link:../../sandbox/sandbox-local
@@ -6679,6 +6689,10 @@ importers:
         version: link:../../subprocess/subprocess-local
 
   packages/shell/shell:
+    dependencies:
+      '@gyaani/dsh-subprocess':
+        specifier: workspace:^
+        version: link:../../subprocess/subprocess
     devDependencies:
       '@gyaani/cordis':
         specifier: workspace:^
@@ -6692,12 +6706,12 @@ importers:
       '@gyaani/dsh-settings':
         specifier: workspace:^
         version: link:../../settings/settings
-      '@gyaani/dsh-subprocess':
-        specifier: workspace:^
-        version: link:../../subprocess/subprocess
 
   packages/shell/shell-env:
     dependencies:
+      '@gyaani/dsh-shell':
+        specifier: workspace:^
+        version: link:../shell
       '@gyaani/schemastery':
         specifier: workspace:^
         version: link:../../../vendor/schemastery
@@ -6720,15 +6734,18 @@ importers:
       '@gyaani/dsh-session-persistence':
         specifier: workspace:^
         version: link:../../session/session-persistence
-      '@gyaani/dsh-shell':
-        specifier: workspace:^
-        version: link:../shell
       '@gyaani/dsh-tools':
         specifier: workspace:^
         version: link:../../core/tools
 
   packages/shell/tool-bash:
     dependencies:
+      '@gyaani/dsh-sandbox':
+        specifier: workspace:^
+        version: link:../../sandbox/sandbox
+      '@gyaani/dsh-shell':
+        specifier: workspace:^
+        version: link:../shell
       '@gyaani/schemastery':
         specifier: workspace:^
         version: link:../../../vendor/schemastery
@@ -6760,9 +6777,6 @@ importers:
       '@gyaani/dsh-llm':
         specifier: workspace:^
         version: link:../../llm/llm
-      '@gyaani/dsh-sandbox':
-        specifier: workspace:^
-        version: link:../../sandbox/sandbox
       '@gyaani/dsh-sandbox-policy':
         specifier: workspace:^
         version: link:../../sandbox/sandbox-policy
@@ -6772,9 +6786,6 @@ importers:
       '@gyaani/dsh-session-persistence-jsonl':
         specifier: workspace:^
         version: link:../../session/session-persistence-jsonl
-      '@gyaani/dsh-shell':
-        specifier: workspace:^
-        version: link:../shell
       '@gyaani/dsh-shell-env':
         specifier: workspace:^
         version: link:../shell-env
@@ -6796,6 +6807,9 @@ importers:
 
   packages/shell/tool-bash-persistent:
     dependencies:
+      '@gyaani/dsh-timeout':
+        specifier: workspace:^
+        version: link:../../util/timeout
       '@gyaani/schemastery':
         specifier: workspace:^
         version: link:../../../vendor/schemastery
@@ -6839,15 +6853,18 @@ importers:
       '@gyaani/dsh-terminal-bash':
         specifier: workspace:^
         version: link:../../terminal/terminal-bash
-      '@gyaani/dsh-timeout':
-        specifier: workspace:^
-        version: link:../../util/timeout
       '@gyaani/dsh-tools':
         specifier: workspace:^
         version: link:../../core/tools
 
   packages/shell/tool-pwsh:
     dependencies:
+      '@gyaani/dsh-sandbox':
+        specifier: workspace:^
+        version: link:../../sandbox/sandbox
+      '@gyaani/dsh-shell':
+        specifier: workspace:^
+        version: link:../shell
       '@gyaani/schemastery':
         specifier: workspace:^
         version: link:../../../vendor/schemastery
@@ -6876,15 +6893,9 @@ importers:
       '@gyaani/dsh-pwsh-local':
         specifier: workspace:^
         version: link:../pwsh-local
-      '@gyaani/dsh-sandbox':
-        specifier: workspace:^
-        version: link:../../sandbox/sandbox
       '@gyaani/dsh-sandbox-policy':
         specifier: workspace:^
         version: link:../../sandbox/sandbox-policy
-      '@gyaani/dsh-shell':
-        specifier: workspace:^
-        version: link:../shell
       '@gyaani/dsh-shell-env':
         specifier: workspace:^
         version: link:../shell-env
@@ -6906,6 +6917,9 @@ importers:
 
   packages/skill/skill:
     dependencies:
+      '@gyaani/dsh-scope':
+        specifier: workspace:^
+        version: link:../../core/scope
       '@gyaani/schemastery':
         specifier: workspace:^
         version: link:../../../vendor/schemastery
@@ -6919,9 +6933,6 @@ importers:
       '@gyaani/dsh-llm':
         specifier: workspace:^
         version: link:../../llm/llm
-      '@gyaani/dsh-scope':
-        specifier: workspace:^
-        version: link:../../core/scope
 
   packages/skill/skill-badge:
     devDependencies:
@@ -7017,6 +7028,9 @@ importers:
 
   packages/spill/spill-local:
     dependencies:
+      '@gyaani/dsh-spill':
+        specifier: workspace:^
+        version: link:../spill
       '@gyaani/schemastery':
         specifier: workspace:^
         version: link:../../../vendor/schemastery
@@ -7036,12 +7050,12 @@ importers:
       '@gyaani/dsh-session':
         specifier: workspace:^
         version: link:../../core/session
-      '@gyaani/dsh-spill':
-        specifier: workspace:^
-        version: link:../spill
 
   packages/spill/spill-policy:
     dependencies:
+      '@gyaani/dsh-output-retention':
+        specifier: workspace:^
+        version: link:../../util/output-retention
       '@gyaani/schemastery':
         specifier: workspace:^
         version: link:../../../vendor/schemastery
@@ -7061,9 +7075,6 @@ importers:
       '@gyaani/dsh-llm':
         specifier: workspace:^
         version: link:../../llm/llm
-      '@gyaani/dsh-output-retention':
-        specifier: workspace:^
-        version: link:../../util/output-retention
       '@gyaani/dsh-session':
         specifier: workspace:^
         version: link:../../core/session
@@ -7136,6 +7147,9 @@ importers:
 
   packages/subagent/subagent:
     dependencies:
+      '@gyaani/dsh-scope':
+        specifier: workspace:^
+        version: link:../../core/scope
       zod:
         specifier: ^4.4.3
         version: 4.4.3
@@ -7167,9 +7181,6 @@ importers:
       '@gyaani/dsh-sandbox-policy':
         specifier: workspace:^
         version: link:../../sandbox/sandbox-policy
-      '@gyaani/dsh-scope':
-        specifier: workspace:^
-        version: link:../../core/scope
       '@gyaani/dsh-session':
         specifier: workspace:^
         version: link:../../core/session
@@ -7369,6 +7380,9 @@ importers:
 
   packages/subagent/subagent-fork-in-process:
     dependencies:
+      '@gyaani/dsh-subagent-in-process-driver':
+        specifier: workspace:^
+        version: link:../subagent-in-process-driver
       '@gyaani/schemastery':
         specifier: workspace:^
         version: link:../../../vendor/schemastery
@@ -7400,9 +7414,6 @@ importers:
       '@gyaani/dsh-subagent':
         specifier: workspace:^
         version: link:../subagent
-      '@gyaani/dsh-subagent-in-process-driver':
-        specifier: workspace:^
-        version: link:../subagent-in-process-driver
       '@gyaani/dsh-subagent-spawn-in-process':
         specifier: workspace:^
         version: link:../subagent-spawn-in-process
@@ -7463,6 +7474,9 @@ importers:
 
   packages/subagent/subagent-spawn-in-process:
     dependencies:
+      '@gyaani/dsh-subagent-in-process-driver':
+        specifier: workspace:^
+        version: link:../subagent-in-process-driver
       '@gyaani/schemastery':
         specifier: workspace:^
         version: link:../../../vendor/schemastery
@@ -7500,9 +7514,6 @@ importers:
       '@gyaani/dsh-subagent':
         specifier: workspace:^
         version: link:../subagent
-      '@gyaani/dsh-subagent-in-process-driver':
-        specifier: workspace:^
-        version: link:../subagent-in-process-driver
       '@gyaani/dsh-subprocess-local':
         specifier: workspace:^
         version: link:../../subprocess/subprocess-local
@@ -7667,6 +7678,12 @@ importers:
 
   packages/subprocess/subprocess-local:
     dependencies:
+      '@gyaani/dsh-subprocess':
+        specifier: workspace:^
+        version: link:../subprocess
+      '@gyaani/dsh-timeout':
+        specifier: workspace:^
+        version: link:../../util/timeout
       node-pty:
         specifier: ^1.1.0
         version: 1.1.0
@@ -7680,12 +7697,6 @@ importers:
       '@gyaani/dsh-loader-smoke':
         specifier: workspace:^
         version: link:../../test-support/loader-smoke
-      '@gyaani/dsh-subprocess':
-        specifier: workspace:^
-        version: link:../subprocess
-      '@gyaani/dsh-timeout':
-        specifier: workspace:^
-        version: link:../../util/timeout
 
   packages/terminal/terminal:
     devDependencies:
@@ -8433,6 +8444,9 @@ importers:
 
   packages/workflow/workflow-worker-thread:
     dependencies:
+      '@gyaani/dsh-workflow':
+        specifier: workspace:^
+        version: link:../workflow
       '@gyaani/schemastery':
         specifier: workspace:^
         version: link:../../../vendor/schemastery
@@ -8473,9 +8487,6 @@ importers:
       '@gyaani/dsh-tools':
         specifier: workspace:^
         version: link:../../core/tools
-      '@gyaani/dsh-workflow':
-        specifier: workspace:^
-        version: link:../workflow
       tsx:
         specifier: ^4.19.2
         version: 4.22.4

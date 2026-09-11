@@ -6,7 +6,7 @@
 
 The application reads the normal `DSH_HOME` location, including existing profiles, settings, credentials, session storage, and workspaces. It starts no localhost service. The release workflow emits a Windows x64 NSIS installer, an Apple-silicon macOS DMG and ZIP, and a Linux x64 AppImage.
 
-Run `pnpm run build` before `pnpm --filter @gyaani/dsh-desktop exec electron-builder --publish never`.
+Run `pnpm --filter @gyaani/dsh-desktop run dist` to build the workspace artifacts and create a local installer. When invoking Electron Builder directly, run the workspace-root `pnpm run build` first.
 
 ## Model Experience
 

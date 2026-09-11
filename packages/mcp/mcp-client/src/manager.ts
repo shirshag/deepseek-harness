@@ -131,7 +131,14 @@ declare module '@gyaani/cordis' {
 
 /** Host service that projects the saved directory into mcp-client Loader entries. */
 export class McpServerManager extends Service {
-  static inject = ['settings', 'loader', 'tools', 'webServer']
+  // `webServer` is deliberately absent: it carries only the MCP OAuth redirect
+  // routes, a Web-host affordance. The desktop surface disables the HTTP
+  // server outright and carries requests over IPC, so a hard inject would
+  // leave this row pending forever and fail the whole tree — while stdio MCP
+  // servers, the reconciler, and every non-OAuth path work without it. The
+  // routes attach through `ctx.inject` below, which waits for the service on
+  // the hosts that do provide it and never fires on the ones that do not.
+  static inject = ['settings', 'loader', 'tools']
 
   private source: () => McpSettings = () => ({ servers: [] })
   private readonly entries = new Map<string, string>()
@@ -146,19 +153,19 @@ export class McpServerManager extends Service {
       onChange: () => { void this.enqueueReconcile() },
     })
     ctx.effect(() => () => this.disposeEntries(), 'mcp-server-manager.entries')
-    const webServer = ctx.get('webServer') as WebServerLike | undefined
-    if (webServer !== undefined) {
-      ctx.effect(() => webServer.register({
+    ctx.inject(['webServer'], (webCtx) => {
+      const webServer = webCtx.get('webServer') as WebServerLike
+      webCtx.effect(() => webServer.register({
         kind: 'exact',
         path: '/mcp/oauth/authorize',
         handler: (request, response) => this.handleAuthorize(request, response),
       }), 'mcp-server-manager.oauth-authorize-route')
-      ctx.effect(() => webServer.register({
+      webCtx.effect(() => webServer.register({
         kind: 'exact',
         path: MCP_OAUTH_CALLBACK_PATH,
         handler: (request, response) => this.handleCallback(request, response),
       }), 'mcp-server-manager.oauth-callback-route')
-    }
+    })
     void this.enqueueReconcile()
   }
 

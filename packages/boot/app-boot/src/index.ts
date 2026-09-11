@@ -473,6 +473,19 @@ function groupedDump(
 }
 
 /**
+ * Whether a thrown value is Node's "no such package/module" resolution error.
+ * Only this class of failure may fall back to another resolution base: a
+ * module that resolved and then threw while evaluating is a real plugin
+ * fault, and retrying it elsewhere would hide it.
+ * @param error - the caught value.
+ * @returns true when the specifier did not resolve.
+ */
+function isModuleNotFound(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code
+  return code === 'ERR_MODULE_NOT_FOUND' || code === 'ERR_PACKAGE_PATH_NOT_EXPORTED'
+}
+
+/**
  * Mount and remember the exact root Include entry used by app boot and user patch-layer HMR.
  * @param ctx - context carrying an initialized Loader service.
  * @param absoluteConfigPath - absolute YAML or JSON configuration path.
@@ -499,7 +512,16 @@ export async function mountRootInclude(
         /* v8 ignore next -- Node supplies the internal loader; this preserves the
            original diagnostic for hypothetical embedders without it. */
         if (internal === undefined) return super.import(specifier, getOuterStack)
-        return internal.import(specifier, bareModuleBaseUrl, {})
+        // Host first, configuration project second. The host owns the shipped
+        // plugin set, but a profile may still carry a plugin installed into
+        // its own directory — only a name the host cannot resolve falls back,
+        // so the fallback's own failure is the one the row reports.
+        const hosted = internal.import(specifier, bareModuleBaseUrl, {}) as Promise<unknown>
+        const settled: Promise<unknown> = hosted.catch((error: unknown): unknown => {
+          if (!isModuleNotFound(error)) throw error
+          return super.import(specifier, getOuterStack)
+        })
+        return settled
       }
     }
   // `cordis:group` alongside it: a group row is how a composition gives one
@@ -724,6 +746,27 @@ export async function assertEntriesActivated(ctx: Context, binName: string): Pro
   }
 }
 
+/** How many per-entry failures a folded AggregateError lists before eliding the rest. */
+const AGGREGATE_DETAIL_LIMIT = 10
+
+/**
+ * Render the per-entry failures an AggregateError collected, so a startup
+ * diagnostic names the rows that failed rather than only the wrapper.
+ * @param cause - the caught value; anything but an AggregateError renders empty.
+ * @returns an indented list, or the empty string.
+ */
+function formatAggregate(cause: unknown): string {
+  if (!(cause instanceof AggregateError)) return ''
+  const errors: unknown[] = cause.errors
+  const shown = errors.slice(0, AGGREGATE_DETAIL_LIMIT)
+    .map(error => `\n  - ${error instanceof Error ? error.message : String(error)}`)
+    .join('')
+  const elided = errors.length > AGGREGATE_DETAIL_LIMIT
+    ? `\n  ... and ${errors.length - AGGREGATE_DETAIL_LIMIT} more`
+    : ''
+  return `${shown}${elided}`
+}
+
 /**
  * Boot the Loader against `absoluteConfigPath` and return only after the whole
  * tree settles. Relative entry names resolve against the config directory;
@@ -768,6 +811,11 @@ export async function boot(
   try {
     ctx.baseUrl = pathToFileURL(dirname(absoluteConfigPath)).href + '/'
     ctx.provide('dshHomePath', dshHomePath)
+    // Published alongside `baseUrl` because bare-name resolution is not the
+    // root Include's alone: `clientModules` and `typert-loader` resolve plugin
+    // package roots the same way, and in a packaged runtime the config tree
+    // resolves none of them.
+    if (bareModuleBaseUrl !== undefined) ctx.hostModuleBaseUrl = bareModuleBaseUrl
     await ctx.plugin(Loader)
     await prepare?.(ctx)
     stage = 'plugin tree failed to load'
@@ -797,7 +845,13 @@ export async function boot(
     let deepest: unknown = cause
     while (deepest instanceof Error && deepest.cause !== undefined) deepest = deepest.cause
     const stack = deepest instanceof Error && deepest !== cause ? `\n${deepest.stack ?? deepest.message}` : ''
-    throw new Error(`${binName}: ${stage}: ${detail}${stack}`, { cause })
+    // An AggregateError carries its per-entry failures in `errors`, not in
+    // `cause`, so the walk above stops on it and the only thing left is the
+    // wrapper's own bare message. One failing row names itself; a whole tree
+    // failing the same way — a resolution base that reaches none of the
+    // plugins, say — would otherwise report nothing at all about which rows
+    // or which specifiers. List them.
+    throw new Error(`${binName}: ${stage}: ${detail}${formatAggregate(deepest)}${stack}`, { cause })
   }
 }
 

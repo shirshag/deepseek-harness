@@ -31,6 +31,10 @@
     "lib/types/**/*.d.ts"
   ],
   "license": "MIT",
+  "dependencies": {
+    "@gyaani/dsh-bash-local": "workspace:^",
+    "@gyaani/dsh-sandbox": "workspace:^"
+  },
   "peerDependencies": {
     "@gyaani/dsh-shell": "workspace:^",
     "@gyaani/dsh-bash-local": "workspace:^",

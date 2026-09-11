@@ -50,6 +50,8 @@
     "@gyaani/cordis": "workspace:^"
   },
   "dependencies": {
+    "@gyaani/dsh-atomic-write": "workspace:^",
+    "@gyaani/dsh-scope": "workspace:^",
     "js-yaml": "^4.1.0",
     "@gyaani/schemastery": "workspace:^"
   },

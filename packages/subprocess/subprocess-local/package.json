@@ -42,6 +42,8 @@
     "@gyaani/cordis": "workspace:^"
   },
   "dependencies": {
+    "@gyaani/dsh-subprocess": "workspace:^",
+    "@gyaani/dsh-timeout": "workspace:^",
     "node-pty": "^1.1.0"
   },
   "devDependencies": {

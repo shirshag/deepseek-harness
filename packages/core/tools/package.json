@@ -52,6 +52,7 @@
     "@gyaani/cordis": "workspace:^"
   },
   "dependencies": {
+    "@gyaani/dsh-scope": "workspace:^",
     "@gyaani/schemastery": "workspace:^"
   },
   "devDependencies": {

@@ -49,6 +49,7 @@
   ],
   "license": "MIT",
   "dependencies": {
+    "@gyaani/dsh-scope": "workspace:^",
     "@gyaani/schemastery": "workspace:^",
     "zod": "^4.4.3"
   },

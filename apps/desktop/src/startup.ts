@@ -9,7 +9,7 @@ import { createRequire } from 'node:module'
 import { basename, extname, relative, resolve, sep } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, protocol, shell, Tray } from 'electron'
 import type { IpcMainEvent, IpcMainInvokeEvent } from 'electron'
-import { autoUpdater } from 'electron-updater'
+import electronUpdater from 'electron-updater'
 import { loadLayeredEnv } from '@gyaani/dsh-app-boot'
 import { runProfile, type RunProfileOptions } from '@gyaani/dsh/profile-boot'
 import type { Context } from '@gyaani/cordis'
@@ -18,6 +18,7 @@ import type {} from '@gyaani/dsh-client-connection'
 import type {} from '@gyaani/dsh-client-modules'
 
 const require = createRequire(import.meta.url)
+const { autoUpdater } = electronUpdater
 const APP_ORIGIN = 'gyaani-app://desktop'
 const INTERNAL_ORIGIN = 'http://dsh.internal'
 const STREAM_ID = /^[0-9a-f-]{36}$/i
@@ -71,7 +72,10 @@ if (!app.requestSingleInstanceLock()) {
   void start().catch((error: unknown) => {
     // Without a window there is no renderer to report through, and a silent
     // live process would look like a hung launch.
-    dialog.showErrorBox('Gyaani failed to start', error instanceof Error ? error.message : String(error))
+    // The stack, not the message: boot() appends the deepest cause's stack and
+    // every per-entry failure to the message it throws, and only `stack`
+    // carries the whole thing to a user who has no console to read.
+    dialog.showErrorBox('Gyaani failed to start', error instanceof Error ? error.stack ?? error.message : String(error))
     app.exit(1)
   })
 }
@@ -454,7 +458,23 @@ function configureUpdates(runtime: DesktopRuntime): void {
       else ensureTray(runtime, 'Update ready')
     })
   })
-  void autoUpdater.checkForUpdatesAndNotify()
+  // An update check is best effort and must never take the app down with it:
+  // the machine may be offline, the release feed may be private or empty, and
+  // the very first release has nothing to compare against. Both paths need
+  // covering — electron-updater reports failures by rejecting the promise AND
+  // by emitting `error`, and an unhandled rejection here reaches the boot
+  // guard installed by `runProfile`, which treats it as a fatal load failure
+  // and exits a fully started app.
+  autoUpdater.on('error', (error: unknown) => { reportUpdateCheckFailure(error) })
+  autoUpdater.checkForUpdatesAndNotify().catch(reportUpdateCheckFailure)
+}
+
+/**
+ * Report a failed update check without disturbing a running app.
+ * @param error - the rejection or emitted updater error.
+ */
+function reportUpdateCheckFailure(error: unknown): void {
+  console.warn(`desktop: update check failed: ${error instanceof Error ? error.message : String(error)}`)
 }
 
 /** Create or refresh the tray only while the app is hidden with work or an update pending. */

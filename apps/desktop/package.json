@@ -19,9 +19,9 @@
   "author": "Gyaani",
   "license": "MIT",
   "scripts": {
-    "build": "tsdown --config tsdown.preload.config.ts",
-    "dist": "pnpm run build && electron-builder --publish never",
-    "dist:publish": "pnpm run build && electron-builder --publish always"
+    "build": "tsc --build tsconfig.json && tsdown --config tsdown.config.ts && tsdown --config tsdown.preload.config.ts",
+    "dist": "pnpm --workspace-root run build && electron-builder --publish never",
+    "dist:publish": "pnpm --workspace-root run build && electron-builder --publish always"
   },
   "build": {
     "appId": "ai.gyaani.desktop",
