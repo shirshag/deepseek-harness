@@ -256,17 +256,23 @@ export class ClientModuleRegistry extends Service {
     }
 
     // A webserver receives bundle routes and the HTML boot graph. Electron
-    // reads graph() and clientPath() through IPC instead.
-    const webServer = ctx.get('webServer')
-    if (webServer === undefined) return
-    ctx.effect(
-      () => webServer.register({ kind: 'prefix', path: '/plugins', handler: this.serveBundle }),
-      'client-modules: bundle route',
-    )
-    ctx.effect(
-      () => webServer.tapIndex(html => injectBootManifest(html, this.composed)),
-      'client-modules: boot manifest injection',
-    )
+    // reads graph() and clientPath() through IPC instead, so the service is
+    // optional — but reading it once here would be a race, not a surface test:
+    // loader rows apply concurrently, so this constructor can win against the
+    // row that provides `webServer` and then never register anything, leaving
+    // the page with no `window.__DSH_BOOT__` and no diagnostic. `inject` waits
+    // for the service on the surfaces that have one and stays dormant on the
+    // ones that do not.
+    ctx.inject(['webServer'], (httpCtx) => {
+      httpCtx.effect(
+        () => httpCtx.webServer.register({ kind: 'prefix', path: '/plugins', handler: this.serveBundle }),
+        'client-modules: bundle route',
+      )
+      httpCtx.effect(
+        () => httpCtx.webServer.tapIndex(html => injectBootManifest(html, this.composed)),
+        'client-modules: boot manifest injection',
+      )
+    })
   }
 
   /**
