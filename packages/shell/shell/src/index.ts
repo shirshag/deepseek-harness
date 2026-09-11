@@ -100,4 +100,6 @@ export abstract class ShellExecutor extends Service {
   abstract start(spec: ShellExecSpec): ShellProcess
 }
 
+export { producedBetween, snapshotWorkspace, type WorkspaceSnapshot } from './produced.ts'
+
 export default ShellExecutor

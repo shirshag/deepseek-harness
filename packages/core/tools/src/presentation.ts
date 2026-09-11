@@ -152,6 +152,15 @@ export interface GenericResultView {
    * the model-facing result. Omit to let the UI render the raw result content.
    */
   content?: ContentBlock[]
+  /**
+   * Files the completed call created or changed, for a UI that offers the
+   * turn's produced files. Unlike a {@link GenericCallView}'s `locations` —
+   * which a call-time presenter derives from the arguments — these are only
+   * knowable after `execute`, so a tool that RUNS something (rather than
+   * writing a named file) reports its outputs here. Omit when the call
+   * produced nothing.
+   */
+  locations?: FileLocation[]
 }
 
 /**
@@ -173,6 +182,13 @@ export interface TerminalResultView {
   exitCode?: number
   /** Signal name that killed the process (e.g. `SIGTERM`). Mutually exclusive with `exitCode`. */
   signal?: string
+  /**
+   * Files the command created or changed in its working directory. A terminal
+   * CALL cannot name them — the command is opaque until it has run — so this
+   * is the only place a shell reports the deliverables it produced. Omit when
+   * the command wrote nothing.
+   */
+  locations?: FileLocation[]
 }
 
 /**

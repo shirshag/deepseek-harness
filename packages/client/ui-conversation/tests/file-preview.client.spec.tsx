@@ -138,6 +138,18 @@ describe('FilePreview', () => {
     expect(frame.src.startsWith('blob:')).toBe(true)
   })
 
+  it('renders a generated page in a script-free frame rather than showing its source', async () => {
+    const page = '<h1>Q3 Report</h1>'
+    const readFile = vi.fn<FilePreviewReader['readFile']>(() => Promise.resolve(textContents('text/html', page)))
+    render(<FilePreview {...fileProps(readFile, '/proj/report.html')} />)
+    const frame = await screen.findByTitle('文件预览') as HTMLIFrameElement
+    expect(frame.src.startsWith('blob:')).toBe(true)
+    // The markup is model-written, so the frame must grant it nothing: an
+    // empty sandbox blocks scripts, same-origin access, and host navigation.
+    expect(frame.getAttribute('sandbox')).toBe('')
+    expect(screen.queryByText(page)).toBeNull()
+  })
+
   it('offers every readable file as a download named after the file', async () => {
     const readFile = vi.fn<FilePreviewReader['readFile']>(() => Promise.resolve(textContents('text/markdown', '# hi')))
     render(<FilePreview {...fileProps(readFile)} />)

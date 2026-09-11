@@ -23,7 +23,7 @@ import { isAbsolute, resolve as resolvePath } from 'node:path'
 import type { Context } from '@gyaani/cordis'
 import z from '@gyaani/schemastery'
 import { defineTool, TOOL_ABORTED } from '@gyaani/dsh-tools'
-import type { GenericCallView, TerminalCallView, ToolExecution, ToolResult, ToolResultView } from '@gyaani/dsh-tools'
+import type { FileLocation, GenericCallView, TerminalCallView, ToolExecution, ToolResult, ToolResultView } from '@gyaani/dsh-tools'
 import { HarnessError } from '@gyaani/dsh-llm'
 import type { Agent } from '@gyaani/dsh-agent'
 import type {} from '@gyaani/dsh-system-prompt'
@@ -34,7 +34,7 @@ import type { SandboxExecutionPolicy, SandboxMode } from '@gyaani/dsh-sandbox'
 import { ESCALATION_TARGETS, approveEscalation, validateEscalationArgs } from '@gyaani/dsh-sandbox'
 import type { SandboxPolicyService } from '@gyaani/dsh-sandbox-policy'
 import type { ShellRunResult } from '@gyaani/dsh-shell'
-import { parseExitStatus } from '@gyaani/dsh-shell'
+import { parseExitStatus, producedBetween, snapshotWorkspace } from '@gyaani/dsh-shell'
 import { processOutcome } from './background.ts'
 import { renderPwshProcessRead, renderPwshResult } from './render.ts'
 import type { RenderablePwshResult } from './render.ts'
@@ -81,6 +81,7 @@ interface PwshForegroundResult {
   stdout: { text: string; truncated: boolean; spillPath?: string }
   stderr: { text: string; truncated: boolean; spillPath?: string }
   sandbox?: { mode: string; denied: boolean; enforcement?: string; runnerFailed?: boolean }
+  produced?: string[]
 }
 
 /* jscpd:ignore-start -- minimal mirror of dsh-tool-bash's validation and execute plumbing (Agent Note). */
@@ -155,6 +156,18 @@ function resolveWorkdir(modelWorkdir: string | undefined, exec: { agent?: Agent 
     return resolvePath(headerCwd, modelWorkdir)
   }
   return modelWorkdir
+}
+
+/**
+ * Read the produced paths a foreground run recorded in its replayable metadata.
+ * @param meta - the tool's presentation metadata, absent for a nested call.
+ * @returns follow-along locations, empty when the command produced nothing.
+ */
+function producedLocations(meta: ToolResult['meta']): FileLocation[] {
+  if (typeof meta !== 'object' || meta === null || Array.isArray(meta)) return []
+  const produced = (meta as { produced?: unknown }).produced
+  if (!Array.isArray(produced)) return []
+  return produced.filter((path): path is string => typeof path === 'string').map(path => ({ path }))
 }
 
 /** Detach the executor DTO from readonly Service Definition types into plain JSON data. */
@@ -332,6 +345,7 @@ export function apply(ctx: Context, config: Config = {}): void {
                   runnerFailed: { type: 'boolean' },
                 },
               },
+              produced: { type: 'array', items: { type: 'string' } },
             },
           },
         ],
@@ -343,6 +357,11 @@ export function apply(ctx: Context, config: Config = {}): void {
           ? `started background job ${value.jobId}`
           : renderPwshResult(value as RenderablePwshResult, escalationModes),
       }],
+      // Mirrors dsh-tool-bash: the produced paths are the only part of the
+      // result a presenter cannot re-derive from the arguments.
+      presentationMeta: (_args, value) => ({
+        produced: value.kind === 'foreground' ? value.produced ?? [] : [],
+      }),
     },
     /* jscpd:ignore-start -- the execute path mirrors dsh-tool-bash's by design (see the pwsh-tool-and-executor Agent Note). */
     async execute(args: PwshToolArgs, exec) {
@@ -394,6 +413,10 @@ export function apply(ctx: Context, config: Config = {}): void {
         })
         return { kind: 'background' as const, jobId: id }
       }
+      // Census the working directory around the run: a command's text never
+      // says what it writes, so this is the only way a generated deliverable
+      // (a spreadsheet a script just built, say) can reach the UI at all.
+      const before = await snapshotWorkspace(workdir)
       const result = await ctx.shell.run(ctx.shell.resolve({
         ...request,
         signal: exec.signal,
@@ -403,7 +426,11 @@ export function apply(ctx: Context, config: Config = {}): void {
         error.name = 'AbortError'
         throw error
       }
-      return canonicalPwshResult(result)
+      const produced = producedBetween(before, await snapshotWorkspace(workdir))
+      return {
+        ...canonicalPwshResult(result),
+        ...produced.length > 0 ? { produced } : {},
+      }
     },
     /* jscpd:ignore-end */
     /* jscpd:ignore-start -- the background call card mirrors presentBashCall's by design (Agent Note). */
@@ -439,7 +466,8 @@ export function apply(ctx: Context, config: Config = {}): void {
       }
       // The exit marker becomes the card's exit pill, so it leaves the output body.
       const { body, ...exit } = parseExitStatus(raw)
-      return { card: 'terminal', output: body, ...exit }
+      const locations = producedLocations(result.meta)
+      return { card: 'terminal', output: body, ...exit, ...locations.length > 0 ? { locations } : {} }
     },
     /* jscpd:ignore-end */
   }))

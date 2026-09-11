@@ -56,12 +56,22 @@
   background: var(--dsw-alias-bg-base);
 }
 
-.pdf {
+.pdf,
+.page {
   width: 100%;
   height: 60vh;
   border: none;
   border-radius: 8px;
   background: var(--dsw-alias-bg-base);
+}
+
+/*
+ * A generated page carries its own styling and almost always assumes a light
+ * ground; painting the frame with the app's theme background would leave that
+ * page's own dark text unreadable in dark mode.
+ */
+.page {
+  background: #fff;
 }
 
 .text {

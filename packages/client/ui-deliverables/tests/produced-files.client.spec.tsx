@@ -161,6 +161,23 @@ function edit(path: string): ToolResultNode['callView'] {
   return { card: 'generic', title: `insert ${path}`, kind: 'edit', locations: [{ path }] }
 }
 
+/** A settled shell whose result names the files the command wrote. */
+function ran(seq: number, callId: string, ...paths: string[]): ConversationEventInput {
+  return at(
+    seq,
+    'tool/result',
+    {
+      turn: 1,
+      step: 1,
+      message: {
+        source: { type: 'tool-result', callId },
+        content: [{ type: 'tool-result', content: [], isError: false }],
+      },
+    },
+    { for: 'result', view: { card: 'terminal', output: '', locations: paths.map(path => ({ path })) } },
+  )
+}
+
 function assembler(entries: readonly ConversationEventInput[], hasMore = false): ConversationNodeAssembler {
   const value = new ConversationNodeAssembler(new TestEventDefinitions(), new TestViewDefinitions())
   value.replaceWindow(entries, hasMore)
@@ -205,6 +222,35 @@ describe('produced-file Turn data', () => {
     expect(producedForClosing(deliverablesOf(value))).toEqual([
       'out/index.html', 'out/app.css', 'notes.md',
     ])
+  })
+
+  it('folds files an execution tool can only name once it has run', () => {
+    const value = assembler([
+      at(1, 'turn/start', { turn: 1 }),
+      // The shell's CALL view is a terminal card: it carries no locations at
+      // all, because the command text does not say what it will write.
+      call(2, 'bash', { card: 'terminal', title: 'python build.py' }),
+      ran(3, 'bash', 'report.xlsx', 'chart.png'),
+    ])
+
+    expect(producedForClosing(deliverablesOf(value))).toEqual(['report.xlsx', 'chart.png'])
+  })
+
+  it('hides the scripts a turn wrote to build its deliverable, but keeps a script that IS the deliverable', () => {
+    const built = assembler([
+      at(1, 'turn/start', { turn: 1 }),
+      call(2, 'write', diff('build_report.py')),
+      result(3, 'write'),
+      ran(5, 'bash', 'report.xlsx'),
+    ])
+    expect(producedForClosing(deliverablesOf(built))).toEqual(['report.xlsx'])
+
+    const scriptOnly = assembler([
+      at(1, 'turn/start', { turn: 1 }),
+      call(2, 'write', diff('tidy.py', 'helper.sh')),
+      result(3, 'write'),
+    ])
+    expect(producedForClosing(deliverablesOf(scriptOnly))).toEqual(['tidy.py', 'helper.sh'])
   })
 
   it('ignores calls without mutation locations, orphan results, and replacement results', () => {

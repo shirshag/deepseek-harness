@@ -36,9 +36,10 @@ interface DeliverablesState extends DeliverablesTurnData {
  * Paths a call view reports having created or changed, by render intent rather
  * than tool name: a diff card, or a generic card whose kind is `edit` (the
  * shape `str_replace_editor`'s insert presents). Every other card produces
- * nothing to open — a read looked, a delete removed, a terminal ran. Only
- * root call views enter this Turn accumulator; nested Code Mode dispatches
- * preserve the pre-assembly behavior and do not contribute independently.
+ * nothing to open at CALL time — a read looked, a delete removed, and a
+ * terminal has not run yet. Only root call views enter this Turn accumulator;
+ * nested Code Mode dispatches preserve the pre-assembly behavior and do not
+ * contribute independently.
  */
 function producedPaths(view: ToolResultNode['callView']): readonly string[] {
   if (view === null) return []
@@ -50,17 +51,56 @@ function producedPaths(view: ToolResultNode['callView']): readonly string[] {
 }
 
 /**
+ * Paths a RESULT view reports, the other half of the vocabulary. A tool that
+ * runs something rather than writing a named file cannot say at call time what
+ * it will produce — the command text does not name its outputs — so a shell
+ * reports them once the run has settled. Result views that merely restate a
+ * call (a diff's applied hunks) contribute nothing here; the call already did.
+ */
+function producedFromResult(view: ToolResultNode['resultView']): readonly string[] {
+  if (view === null) return []
+  if (view.card !== 'terminal' && view.card !== 'generic') return []
+  return (view.locations ?? []).map(location => location.path)
+}
+
+/**
+ * Extensions that mark a file as the machinery of a turn rather than its
+ * outcome. A denylist, not an allowlist: deliverables are open-ended (a deck, a
+ * spreadsheet, a report, an archive, an image), so anything not named here
+ * stays. Deliberately narrow — only the interpreted languages a model actually
+ * writes scaffolding in.
+ */
+const SCRIPT_EXTENSIONS = new Set([
+  '.py', '.js', '.mjs', '.cjs', '.ts', '.mts', '.cts',
+  '.sh', '.bash', '.zsh', '.ps1', '.bat', '.cmd', '.rb', '.pl', '.r',
+])
+
+/** Whether a path names a script, by its lowercased final extension. */
+function isScript(path: string): boolean {
+  const name = basename(path)
+  const dot = name.lastIndexOf('.')
+  return dot > 0 && SCRIPT_EXTENSIONS.has(name.slice(dot).toLowerCase())
+}
+
+/**
  * Files produced by one Turn data value.
  *
- * The source is the mutation tools' own follow-along `locations`, not the
- * closing prose: a produced file must be listed whether or not the model
- * remembered to name it. A mutation is recognized by render intent, not by
- * tool name — a diff card, or a generic card whose `kind` is `edit` (the shape
- * `str_replace_editor`'s insert presents) — so a new mutation tool joins by
- * declaring what it does. Reads contribute nothing (looking at a file does not
- * produce it), and neither do deletes (there is nothing left to open) or
- * failed calls. Paths keep first-seen order and appear once, so a file written
- * and then edited in the same turn is one entry.
+ * The source is the tools' own follow-along `locations`, not the closing prose:
+ * a produced file must be listed whether or not the model remembered to name
+ * it. Production is recognized by render intent, not by tool name — a diff
+ * card, or a generic card whose `kind` is `edit` (the shape
+ * `str_replace_editor`'s insert presents), plus whatever a settled terminal or
+ * generic RESULT reports having written — so a new tool joins by declaring what
+ * it does. Reads contribute nothing (looking at a file does not produce it),
+ * and neither do deletes (there is nothing left to open) or failed calls. Paths
+ * keep first-seen order and appear once, so a file written and then edited in
+ * the same turn is one entry.
+ *
+ * Scripts are then suppressed, because a turn that generates a spreadsheet by
+ * writing a Python file and running it produced the spreadsheet, not the
+ * Python. The suppression yields when it would empty the row: asked outright
+ * for a script, the model's script IS the deliverable, and hiding it would
+ * leave the user with nothing to open.
  *
  * The Conversation Location index owns turn membership before this function
  * runs, so paths cannot spill across turns and this derivation does not infer
@@ -81,7 +121,8 @@ export function producedForClosing(
     seen.add(produced.path)
     paths.push(produced.path)
   }
-  return paths
+  const deliverables = paths.filter(path => !isScript(path))
+  return deliverables.length === 0 ? paths : deliverables
 }
 
 /**
@@ -122,8 +163,10 @@ export const deliverablesDefinition: ConversationNodeDefinition<DeliverablesStat
     const result = match.event.data.message.content[0]
     if (result.isError === true) return context.state
     const callId = String(match.event.data.message.source.callId)
-    const additions = producedPaths(context.state.calls.get(callId) ?? null)
-      .map(path => ({ seq: match.event.seq, path }))
+    const additions = [
+      ...producedPaths(context.state.calls.get(callId) ?? null),
+      ...producedFromResult(match.view?.for === 'result' ? match.view.view : null),
+    ].map(path => ({ seq: match.event.seq, path }))
     return additions.length === 0
       ? context.state
       : { ...context.state, produced: [...context.state.produced, ...additions] }

@@ -173,9 +173,15 @@ function PreviewContents({ contents, path, openFile, canOpenPath, t }: {
             ? office.ok
               ? <OfficePreview parsed={office.parsed} t={t} />
               : <div className={css.empty}>{t('file.previewDocumentError', { reason: office.reason })}</div>
-            : isTextPreview(contents.mediaType)
-              ? <pre className={css.text}>{decodePreviewText(contents.contentBase64)}</pre>
-              : <div className={css.empty}>{t('file.previewUnsupported')}</div>}
+            // A generated page is a deliverable; showing its source instead of
+            // the page is the wrong answer. The empty `sandbox` is load-bearing:
+            // this markup was written by a model, so the frame gets no script
+            // execution, no same-origin access, and no navigation of the host.
+            : contents.mediaType === 'text/html'
+              ? <iframe className={css.page} src={url} sandbox="" title={t('file.previewAlt')} />
+              : isTextPreview(contents.mediaType)
+                ? <pre className={css.text}>{decodePreviewText(contents.contentBase64)}</pre>
+                : <div className={css.empty}>{t('file.previewUnsupported')}</div>}
     </div>
   )
 }

@@ -12,7 +12,7 @@ import type { Context } from '@gyaani/cordis'
 import z from '@gyaani/schemastery'
 import { isAbsolute, resolve as resolvePath } from 'node:path'
 import { defineTool, TOOL_ABORTED } from '@gyaani/dsh-tools'
-import type { GenericCallView, TerminalCallView, ToolExecution, ToolResult, ToolResultView } from '@gyaani/dsh-tools'
+import type { FileLocation, GenericCallView, TerminalCallView, ToolExecution, ToolResult, ToolResultView } from '@gyaani/dsh-tools'
 import { HarnessError } from '@gyaani/dsh-llm'
 import type { Agent } from '@gyaani/dsh-agent'
 import type {} from '@gyaani/dsh-system-prompt'
@@ -22,7 +22,7 @@ import type {} from '@gyaani/dsh-shell-env'
 import type { SandboxExecutionPolicy, SandboxMode } from '@gyaani/dsh-sandbox'
 import { ESCALATION_TARGETS, approveEscalation, canonicalPath, validateEscalationArgs } from '@gyaani/dsh-sandbox'
 import type { SandboxPolicyService } from '@gyaani/dsh-sandbox-policy'
-import { DSH_ENV_PREFIX } from '@gyaani/dsh-shell'
+import { DSH_ENV_PREFIX, producedBetween, snapshotWorkspace } from '@gyaani/dsh-shell'
 import type { ShellRunResult } from '@gyaani/dsh-shell'
 import { processOutcome } from './background.ts'
 import { parseExitStatus, renderProcessRead, renderResult } from './render.ts'
@@ -132,7 +132,20 @@ function presentBashResult(args: unknown, result: ToolResult): ToolResultView | 
   }
   // The exit marker becomes the card's exit pill, so it leaves the output body.
   const { body, ...exit } = parseExitStatus(raw)
-  return { card: 'terminal', output: body, ...exit }
+  const locations = producedLocations(result.meta)
+  return { card: 'terminal', output: body, ...exit, ...locations.length > 0 ? { locations } : {} }
+}
+
+/**
+ * Read the produced paths a foreground run recorded in its replayable metadata.
+ * @param meta - the tool's presentation metadata, absent for a nested call.
+ * @returns follow-along locations, empty when the command produced nothing.
+ */
+function producedLocations(meta: ToolResult['meta']): FileLocation[] {
+  if (typeof meta !== 'object' || meta === null || Array.isArray(meta)) return []
+  const produced = (meta as { produced?: unknown }).produced
+  if (!Array.isArray(produced)) return []
+  return produced.filter((path): path is string => typeof path === 'string').map(path => ({ path }))
 }
 
 /**
@@ -316,6 +329,7 @@ export function apply(ctx: Context, config: Config = {}): void {
                   runnerFailed: { type: 'boolean' },
                 },
               },
+              produced: { type: 'array', items: { type: 'string' } },
             },
           },
         ],
@@ -326,6 +340,11 @@ export function apply(ctx: Context, config: Config = {}): void {
           ? `started background job ${value.jobId}`
           : renderResult(value as { kind: 'foreground' } & ShellRunResult, escalationModes),
       }],
+      // The produced paths are the only part of the result a presenter cannot
+      // re-derive from the arguments, so they ride the replayable metadata.
+      presentationMeta: (_args, value) => ({
+        produced: value.kind === 'foreground' ? value.produced ?? [] : [],
+      }),
     },
     async execute(args: BashToolArgs, exec) {
       validateBashArgs(args)
@@ -377,6 +396,10 @@ export function apply(ctx: Context, config: Config = {}): void {
         })
         return { kind: 'background' as const, jobId: id }
       }
+      // Census the working directory around the run: a command's text never
+      // says what it writes, so this is the only way a generated deliverable
+      // (a spreadsheet a script just built, say) can reach the UI at all.
+      const before = await snapshotWorkspace(workdir)
       const result = await ctx.shell.run(ctx.shell.resolve({
         ...request,
         signal: exec.signal,
@@ -386,7 +409,12 @@ export function apply(ctx: Context, config: Config = {}): void {
         error.name = 'AbortError'
         throw error
       }
-      return { kind: 'foreground' as const, ...canonicalBashResult(result) }
+      const produced = producedBetween(before, await snapshotWorkspace(workdir))
+      return {
+        kind: 'foreground' as const,
+        ...canonicalBashResult(result),
+        ...produced.length > 0 ? { produced } : {},
+      }
     },
     presentCall: presentBashCall,
     presentResult: presentBashResult,
