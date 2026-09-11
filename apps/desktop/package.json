@@ -27,6 +27,7 @@
     "appId": "ai.gyaani.desktop",
     "productName": "Gyaani",
     "asar": true,
+    "icon": "build/icon.png",
     "forceCodeSigning": true,
     "asarUnpack": [
       "**/*.node"

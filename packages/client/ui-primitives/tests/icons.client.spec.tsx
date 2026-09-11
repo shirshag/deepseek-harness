@@ -55,13 +55,14 @@ describe('ic_ds_ icon set', () => {
 })
 
 describe('FishLogo', () => {
-  it('renders the Gyaani mark in currentColor at the native ratio', () => {
+  it('renders the Gyaani mark square at the native size', () => {
     const { container } = render(<primitives.FishLogo />)
-    const svg = container.querySelector('svg')!
-    expect(svg.getAttribute('width')).toBe('24')
-    expect(svg.getAttribute('height')).toBe('24')
-    expect(svg.getAttribute('viewBox')).toBe('0 0 24 24')
-    expect(container.querySelectorAll('path')).toHaveLength(1)
-    expect(container.innerHTML).toContain('currentColor')
+    const img = container.querySelector('img')!
+    expect(img.getAttribute('width')).toBe('24')
+    expect(img.getAttribute('height')).toBe('24')
+    // Inlined rather than fetched: Electron serves the shell from no HTTP origin.
+    expect(img.getAttribute('src')).toMatch(/^data:image\/png;base64,/)
+    expect(img.getAttribute('aria-hidden')).toBe('true')
+    expect(img.getAttribute('alt')).toBe('')
   })
 })

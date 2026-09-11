@@ -479,7 +479,9 @@ function reportUpdateCheckFailure(error: unknown): void {
 
 /** Create or refresh the tray only while the app is hidden with work or an update pending. */
 function ensureTray(runtime: DesktopRuntime, label: string): void {
-  const icon = nativeImage.createFromDataURL('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><circle cx="8" cy="8" r="7" fill="%233b82f6"/></svg>')
+  // Brand mark at 32px so the tray stays sharp on a HiDPI taskbar; inlined
+  // because the packaged app has no file path a renderer URL could reach.
+  const icon = nativeImage.createFromDataURL('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAwFBMVEUAAADs5+v7+PvRycelmI6Ui4bb1NXi2tqzqqeak5G7s7DEubRtaGWvo5t7dnVaVVNhXVyEfHZPSUaQg3nMwr3i3eE4NTQWFhZZVFOalpjPzdFrY10qKCignqJMRD2Ng3lLRkPLxcZiXl09ODaLhYR8eXlycHK+s6xxa2l6cWhqZmWWjYa9uLlgXmCgoKLt4d2zsbNWVFafmJTX0tRGREWOgnhEQ0SwrbBAOjZBPz5xZluLiotyb20lIR2enKEAAADICoJuAAAAQHRSTlMA+/38/Pv8+vz8/P39/f39/fz9+/32FgIrbbb9DP39xzXUOyhndzfP3p1SyKv9a/+DRYbaR7UUhioUwUx0EmkAyaKeKwAAAWtJREFUeNrdkldyWzEMRQWCAHt5RcWWu52495q47H9ZIWW9yHaygeQO/84ZkHPB0ejfysb3x3UAuD1bm03/gh+uQAgB79k92PjKL1Z0rJgZ9z7h6XqhK6NwxG9/cBiiqmDdy0p4E/X+YcK4Kmi13hn4pHAwMW4uJ+joo+51oEFYEwIzad14rhf4tqGmJWvk/ju/ZgHnWB9pPCDQVkB0uiVpju4qf4ax2CQAa1j4NI8tIZFzTZbkzUkRxgoEaTDZJI5e6TZkn72jZKjpZBGAQRgCy8Kyl4DJGMTGVqFrqrBbJnDC2oTeQlZlSu96myJR120XYaYqypbZtKFWmLy2Ms+pK8bTooZqWO/zXGql2NqYUusNER2/Dj3UerBXmKOJbUAtS4jksNIfoBZhhRQb7ZzVoQhy+/cuDoDVYsdYzpIbkpPVtm4u6+uw790Ch3pF2Pn4IfYOscJCl1jeTz7/qOnsNAysFPRzf/Rf5ReI5BVKrSHNzgAAAABJRU5ErkJggg==')
   const created = runtime.tray === undefined
   const tray = runtime.tray ?? new Tray(icon)
   runtime.tray = tray
