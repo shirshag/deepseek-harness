@@ -9,7 +9,6 @@ const CONFIG = {
   apiRoot: 'https://staging.example.test/api/gyaani',
   mainAppUrl: 'https://staging.example.test/gyaaniV2/',
   appBasePath: '/workbench/',
-  captchaSiteKey: 'test-site-key',
 }
 const NOW = 2_000_000_000_000
 

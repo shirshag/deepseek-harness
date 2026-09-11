@@ -14,7 +14,7 @@ Web 外壳内核：`new AppWebEntry(el, seams?).run()` 通过两阶段启动（w
 
 ## 登录路由
 
-`<app-base>/login` 是一个带租户品牌的两步入口路由。它在录入凭据前发送 `GET /v1/organization_logo?organisation_code=<code>`，用返回的 `organisation_name` 作为第二步标题，并在 `logo_url` 非空时显示该标志。随后以精确的 `{ login_name, password, org_code }` 发送 `POST /v1/auth/login/password`，保存返回的访问令牌、刷新令牌以及由 `expires_in` 推导的过期时间，然后返回 Workbench 走常规的有效访问引导流程。API 根路径可以包含 `/v1`，也可以省略。`VITE_RECAPTCHA_SITE_KEY` 选择 Google reCAPTCHA v2；设置该键后，没有有效的 widget token 就无法登录。该键是可选的，以便本地运行省略它：此时回环主机会显示一个明确的开发绕过复选框，而其他任何主机都完全没有登录路径，因此缺少该键的已部署构建没有可启用的绕过。密码登录 API 未发布 CAPTCHA 字段，因此在 token 可以发送前，服务端 CAPTCHA 验证需要兼容的后端字段。`mockLoginApi` 只由聚焦的 UI 测试注入。
+`<app-base>/login` 是一个带租户品牌的两步入口路由。它在录入凭据前发送 `GET /v1/organization_logo?organisation_code=<code>`，用返回的 `organisation_name` 作为第二步标题，并在 `logo_url` 非空时显示该标志。随后以精确的 `{ login_name, password, org_code }` 发送 `POST /v1/auth/login/password`，保存返回的访问令牌、刷新令牌以及由 `expires_in` 推导的过期时间，然后返回 Workbench 走常规的有效访问引导流程。API 根路径可以包含 `/v1`，也可以省略。该路由不带 CAPTCHA：密码登录 API 未发布 CAPTCHA 字段，因此客户端 widget 只能拦住表单，从不会到达服务端。限流与滥用防护属于密码登录端点的职责。`mockLoginApi` 只由聚焦的 UI 测试注入。
 
 ## 模型体验
 

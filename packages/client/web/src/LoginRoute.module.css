@@ -82,15 +82,13 @@
 .heading p { margin: 0; color: var(--dsw-alias-label-secondary); font-size: 14px; }
 
 form { display: grid; gap: 9px; }
-label, .captchaLabel { font-size: 14px; font-weight: 600; }
+label { font-size: 14px; font-weight: 600; }
 input { min-width: 0; height: 42px; border: 1px solid var(--dsw-alias-border-l3); border-radius: 9px; outline: none; background: var(--dsw-alias-bg-layer-1); padding: 0 13px; color: var(--dsw-alias-label-primary); font-size: 14px; }
 input:focus { border-color: var(--dsw-alias-brand-primary); box-shadow: 0 0 0 3px var(--dsw-alias-interactive-bg-active); }
 input::placeholder { color: var(--dsw-alias-label-dimmed); }
 .passwordField { position: relative; }
 .passwordField input { box-sizing: border-box; width: 100%; padding-right: 48px; }
 .passwordToggle { position: absolute; top: 0; right: 0; width: 43px; height: 42px; border: 0; background: transparent; color: var(--dsw-alias-label-tertiary); cursor: pointer; }
-.captchaLabel { margin-top: 7px; }
-.captchaWidget { min-height: 78px; justify-self: center; }
 .fieldError { margin: 0; color: var(--dsw-alias-state-error-primary); font-size: 13px; }
 .primary { height: 43px; margin-top: 13px; border: 0; border-radius: 8px; background: var(--dsw-alias-button-primary-fill); box-shadow: 0 5px 10px var(--dsw-alias-bg-mask-2); color: var(--dsw-alias-label-primary-foreground); cursor: pointer; font-weight: 650; }
 .primary:hover:not(:disabled) { background: var(--dsw-alias-button-primary-hover); }
@@ -106,8 +104,3 @@ footer strong { color: var(--dsw-alias-label-primary); }
 
 @media (prefers-reduced-motion: reduce) { .network span, .storyContent, .formWrap { animation: none; } }
 @media (max-width: 850px) { .page { display: block; } .story { display: none; } .panel { min-height: 100%; } }
-
-.captchaBypass { display: flex; gap: 10px; align-items: center; padding: 12px 14px; border: 1px dashed var(--dsw-alias-border-l3); border-radius: 9px; cursor: pointer; }
-.captchaBypass input { min-width: auto; width: 16px; height: 16px; }
-.captchaBypass span { display: flex; flex-direction: column; }
-.captchaBypass small { color: var(--dsw-alias-label-tertiary); font-size: 12px; }

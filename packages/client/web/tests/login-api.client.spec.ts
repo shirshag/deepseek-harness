@@ -21,7 +21,7 @@ describe('password login API', () => {
       code: 'TAABI', name: 'Taabi', logoUrl: 'https://storage.test/taabi.png',
     })
     await expect(api.signIn({
-      tenantCode: 'TAABI', email: 'user@example.com', password: 'secret', captchaToken: 'captcha-token',
+      tenantCode: 'TAABI', email: 'user@example.com', password: 'secret',
     })).resolves.toEqual({ kind: 'password', accessToken: 'access', refreshToken: 'refresh', expiresInSeconds: 3600 })
 
     expect(fetcher).toHaveBeenCalledTimes(2)
@@ -49,7 +49,7 @@ describe('password login API', () => {
       success: false, code: 'INVALID_CREDENTIALS', message: 'Invalid email or password',
     }, 401))
     await expect(api.signIn({
-      tenantCode: 'TAABI', email: 'user@example.com', password: 'wrong', captchaToken: 'captcha-token',
+      tenantCode: 'TAABI', email: 'user@example.com', password: 'wrong',
     })).rejects.toThrow('Invalid email or password')
   })
 

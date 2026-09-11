@@ -18,8 +18,6 @@ export interface SignInRequest {
   email: string
   /** Plain-text password sent only in the password-login request body. */
   password: string
-  /** Completed CAPTCHA token, retained client-side until the API accepts it. */
-  captchaToken: string
 }
 
 /** Authentication result consumed by the login route. */

@@ -11,8 +11,6 @@ export interface WorkbenchEnv {
   VITE_MAIN_APP_URL?: string
   /** Browser application mount path. */
   VITE_APP_BASE_PATH?: string
-  /** Public Google reCAPTCHA v2 site key; absent enables the loopback-only bypass. */
-  VITE_RECAPTCHA_SITE_KEY?: string
 }
 
 function required(env: WorkbenchEnv, key: keyof WorkbenchEnv): string {
@@ -39,7 +37,7 @@ function normalizedAbsoluteUrl(value: string, name: keyof WorkbenchEnv, trailing
 }
 
 /**
- * Validate and normalize the required Vite deployment variables and optional reCAPTCHA key.
+ * Validate and normalize the required Vite deployment variables.
  * @param env - Raw environment variables loaded by Vite.
  * @returns deployment values safe to provide to browser plugins.
  */
@@ -50,14 +48,10 @@ export function resolveWorkbenchConfig(env: WorkbenchEnv): WorkbenchConfig {
   }
   const segments = rawBase.split('/').filter(Boolean)
   const appBasePath = segments.length === 0 ? '/' : `/${segments.join('/')}/`
-  // Optional: an absent key leaves `captchaSiteKey` undefined, which the login route
-  // accepts only on a loopback host and refuses everywhere else.
-  const captchaSiteKey = env.VITE_RECAPTCHA_SITE_KEY?.trim()
   return Object.freeze({
     apiRoot: normalizedAbsoluteUrl(required(env, 'VITE_API_ROOT'), 'VITE_API_ROOT', false),
     mainAppUrl: normalizedAbsoluteUrl(required(env, 'VITE_MAIN_APP_URL'), 'VITE_MAIN_APP_URL', true),
     appBasePath,
-    ...(captchaSiteKey !== undefined && captchaSiteKey.length > 0 ? { captchaSiteKey } : {}),
   })
 }
 

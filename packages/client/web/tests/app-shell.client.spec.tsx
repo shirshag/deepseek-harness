@@ -36,7 +36,6 @@ async function bench(withAccess = true) {
     apiRoot: 'https://workbench.test/api/gyaani',
     mainAppUrl: 'https://workbench.test/gyaaniV2/',
     appBasePath: '/',
-    captchaSiteKey: 'test-site-key',
   }).await()
   if (withAccess) {
     const readyState = { status: 'ready', access: {} } as const

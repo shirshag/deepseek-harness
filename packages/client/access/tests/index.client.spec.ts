@@ -18,7 +18,6 @@ describe('access client plugin', () => {
       apiRoot: 'https://workbench.test/api/gyaani',
       mainAppUrl: 'https://workbench.test/gyaaniV2/',
       appBasePath: '/workbench/',
-      captchaSiteKey: 'test-site-key',
     })
     await ctx.plugin({ inject: [...inject], apply }).await()
     expect(ctx.workbenchAccess.getSnapshot().status).toBe('ready')
@@ -39,7 +38,6 @@ describe('access client plugin', () => {
       apiRoot: 'https://workbench.test/api/gyaani',
       mainAppUrl: 'https://workbench.test/gyaaniV2/',
       appBasePath: '/workbench/',
-      captchaSiteKey: 'test-site-key',
     })
     await ctx.plugin({ inject: [...inject], apply }).await()
     expect(ctx.workbenchAccess.getSnapshot().status).toBe('unauthorized')
@@ -72,7 +70,6 @@ describe('access client plugin', () => {
       apiRoot: 'https://workbench.test/api/gyaani',
       mainAppUrl: 'https://workbench.test/gyaaniV2/',
       appBasePath: '/workbench/',
-      captchaSiteKey: 'test-site-key',
     })
     const fiber = ctx.plugin({ inject: [...inject], apply })
     await fiber.await()
