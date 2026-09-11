@@ -35,6 +35,7 @@
     "@gyaani/cordis": "workspace:^"
   },
   "dependencies": {
+    "@gyaani/dsh-session-title-llm": "workspace:^",
     "@gyaani/schemastery": "workspace:^"
   },
   "devDependencies": {

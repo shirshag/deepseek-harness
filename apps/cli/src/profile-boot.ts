@@ -13,7 +13,7 @@
 
 import { writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { FiberState, type Context } from '@gyaani/cordis'
 import type { PatchOptions } from '@gyaani/cordis-plugin-include'
 import type { EntryOptions } from '@gyaani/cordis-plugin-loader'
@@ -52,6 +52,20 @@ export function homePatchPath(): string {
 
 /** Absolute path of this dsh installation's package.json (both anchors: src/ and lib/ sit one level under apps/cli). */
 export const INSTALL_ANCHOR = fileURLToPath(new URL('../package.json', import.meta.url))
+
+/**
+ * Base for the Loader's bare plugin specifiers: this installation's own
+ * manifest, so `@gyaani/dsh-*` rows resolve out of the app's `node_modules`
+ * rather than the profile directory's. The profile is a configuration
+ * project — it declares no dependencies and owns no plugin code — so
+ * resolving from it only ever reaches whatever the profile-module fallback
+ * managed to link. Inside a packaged Electron app that fallback cannot work
+ * at all: its link targets live in `app.asar`, and a junction whose own path
+ * carries no `.asar` segment is never served by Electron's fs shim. Anchoring
+ * here makes the host's plugin set authoritative; a profile-local install
+ * still wins through the fallback in {@link mountRootInclude}.
+ */
+const HOST_MODULE_BASE_URL = pathToFileURL(INSTALL_ANCHOR).href
 
 /** The session-telemetry row id the DSH_TELEMETRY_DISABLED switch targets. */
 const TELEMETRY_ROW_ID = 'session-telemetry-otel'
@@ -256,7 +270,7 @@ export async function runProfile(options: RunProfileOptions): Promise<{ ctx: Con
       args: options.args,
       exit: code => void shutdown.shutdown(code),
     })
-  })
+  }, HOST_MODULE_BASE_URL)
   app.current = ctx
   // A surface can dispose the whole tree while boot or this post-boot watcher
   // setup is still in flight — a signal, or a fast one-shot's appExit. Loader
@@ -265,7 +279,16 @@ export async function runProfile(options: RunProfileOptions): Promise<{ ctx: Con
   // landed mid-setup. Watching is unconditional: a one-shot surface exits
   // through its bounded shutdown, which disposes the watchers before the
   // loop drains.
+  // Cordis HMR reaches Node's internal ESM loader, either through
+  // `--expose-internals` or the `node-addon-require-builtin` helper. Electron's
+  // V8 build exposes neither (the helper reports `Unsupported/no-realm`), so a
+  // packaged desktop host cannot construct the service at all. Live config
+  // editing is a development affordance and a packaged app that cannot offer
+  // it must still start — but every runtime that *can* watch still must, so
+  // this turns on the capability, not on the surface.
+  const canWatchConfig = ctx.get('loader')?.internal !== undefined
   if (!signalShutdown.signal.aborted
+    && canWatchConfig
     && ctx.fiber.state === FiberState.ACTIVE
     && ctx.get('loader') !== undefined) {
     try {

@@ -37,8 +37,18 @@ function writePackage(
   return clientPath
 }
 
-/** Construct the node-half service and capture its plugin-bundle route. */
-function constructWithRoute(packageNames: string[]): { service: ClientModuleRegistry; route: WebRoute } {
+/**
+ * Construct the node-half service over a webServer-carrying context.
+ *
+ * The HTTP wiring is installed through `ctx.inject`, so the route appears on
+ * the next fiber turn rather than inside the constructor; `route()` is only
+ * meaningful after {@link constructWithRoute} has awaited that turn.
+ */
+function constructOverWebServer(packageNames: string[]): {
+  service: ClientModuleRegistry
+  ctx: Context
+  route: () => WebRoute | undefined
+} {
   const ctx = new Context()
   ctx.baseUrl = pathToFileURL(root!).href + '/'
   ctx.provide('loader', {
@@ -59,16 +69,55 @@ function constructWithRoute(packageNames: string[]): { service: ClientModuleRegi
   }
   ctx.provide('webServer', webServer as WebServer)
   const service = new ClientModuleRegistry(ctx)
-  if (route === undefined) throw new Error('client bundle route was not registered')
-  return { service, route }
+  return { service, ctx, route: () => route }
+}
+
+/** Construct the node-half service and capture its plugin-bundle route. */
+async function constructWithRoute(packageNames: string[]): Promise<{ service: ClientModuleRegistry; route: WebRoute }> {
+  const { service, ctx, route } = constructOverWebServer(packageNames)
+  // The HTTP wiring is installed by `ctx.inject`, so it lands after the
+  // constructor returns rather than inside it, and the injected scope does not
+  // reliably start within any fixed number of turns. Settle the fiber and
+  // drain the task queue until the route appears.
+  for (let turn = 0; turn < 50 && route() === undefined; turn += 1) {
+    await ctx.fiber.await()
+    await new Promise(resolve => setTimeout(resolve, 0))
+  }
+  const registered = route()
+  if (registered === undefined) throw new Error('client bundle route was not registered')
+  return { service, route: registered }
 }
 
 /** Construct the node-half service over the enabled fixture entries. */
 function construct(packageNames: string[]): ClientModuleRegistry {
-  return constructWithRoute(packageNames).service
+  return constructOverWebServer(packageNames).service
+}
+
+/** Construct only the composed graph, as a non-HTTP carrier such as Electron does. */
+function constructWithoutRoute(packageNames: string[]): ClientModuleRegistry {
+  const ctx = new Context()
+  ctx.baseUrl = pathToFileURL(root!).href + '/'
+  ctx.provide('loader', {
+    *entries() {
+      for (const packageName of packageNames) {
+        yield { options: { name: packageName }, fiber: {}, disabled: false }
+      }
+    },
+  })
+  return new ClientModuleRegistry(ctx)
 }
 
 describe('client bundle activation', () => {
+  it('composes a client graph without an HTTP server', () => {
+    const packageName = '@fixture/ipc-carrier'
+    const clientPath = writePackage(packageName)
+    mkdirSync(dirname(clientPath), { recursive: true })
+    writeFileSync(clientPath, 'module.exports = {}\n')
+    const modules = constructWithoutRoute([packageName])
+    expect(modules.graph().entries).toMatchObject([{ id: packageName }])
+    expect(modules.clientPath(packageName)).toBe(clientPath)
+  })
+
   it('allows sibling dsh roles', () => {
     const currentName = '@fixture/current-client-field'
     const clientPath = writePackage(currentName, {
@@ -121,7 +170,7 @@ describe('client bundle activation', () => {
     writeFileSync(clientPath, 'module.exports = {}\n')
     const map = '{"version":3,"sources":["src/client/index.tsx"]}\n'
     writeFileSync(`${clientPath}.map`, map)
-    const { route } = constructWithRoute([packageName])
+    const { route } = await constructWithRoute([packageName])
     let status = 0
     let headers: Record<string, string> | undefined
     let body = ''

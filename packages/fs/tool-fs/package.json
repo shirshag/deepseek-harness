@@ -32,6 +32,8 @@
   ],
   "license": "MIT",
   "dependencies": {
+    "@gyaani/dsh-fs": "workspace:^",
+    "@gyaani/dsh-sandbox": "workspace:^",
     "diff": "^9.0.0",
     "@gyaani/schemastery": "workspace:^"
   },

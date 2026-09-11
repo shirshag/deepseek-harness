@@ -22,6 +22,14 @@ export interface Context {
   root: this
   /** Base URL used to resolve relative plugin/module specifiers, if the runtime sets one. */
   baseUrl?: string
+  /**
+   * Base URL of the installed host's own modules, set only when the host —
+   * rather than the configuration project — owns the complete plugin set.
+   * Resolving a plugin package by bare name must prefer it over
+   * {@link baseUrl}, whose directory in that arrangement is the user's profile
+   * and declares none of the composed plugins.
+   */
+  hostModuleBaseUrl?: string
   /** The event bus. Its methods are also mixed onto `ctx` (`ctx.on`, `ctx.emit`, ...). */
   events: EventsService
   /** The logging service. Call `ctx.logger(name)` for a named logger. */
@@ -74,6 +82,10 @@ export class Context {
     const self = new Proxy<this>(this, ReflectService.handler)
     this.root = self
     this.baseUrl = undefined
+    // Own property from the start, like `baseUrl`: the proxy's get trap throws
+    // "without inject" for a name it cannot find on the target, so a plain
+    // property only reads as `undefined` once it exists.
+    this.hostModuleBaseUrl = undefined
     this.fiber = new Fiber(self, {}, Object.create(null), null, () => [])
     this.reflect = new ReflectService(self)
     this.registry = new RegistryService(self)

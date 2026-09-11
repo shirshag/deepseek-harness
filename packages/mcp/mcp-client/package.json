@@ -54,6 +54,8 @@
     "@gyaani/cordis": "workspace:^"
   },
   "dependencies": {
+    "@gyaani/dsh-subprocess": "workspace:^",
+    "@gyaani/dsh-timeout": "workspace:^",
     "@modelcontextprotocol/sdk": "^1.12.0",
     "@gyaani/schemastery": "workspace:^",
     "zod": "^4.4.3"

@@ -113,6 +113,7 @@ export function resolveProfileDir(name: string, home: string = resolveDshHome())
 /** The shipped profile templates auto-initialized on first use, by name. */
 export const PROFILE_TEMPLATES: Record<string, readonly string[]> = {
   web: ['@gyaani/dsh-base', '@gyaani/dsh-web-app'],
+  desktop: ['@gyaani/dsh-base', '@gyaani/dsh-web-app', '@gyaani/dsh-desktop-app'],
   headless: ['@gyaani/dsh-base', '@gyaani/dsh-headless'],
 }
 
@@ -248,10 +249,29 @@ export function healProfilesModuleFallback(installAnchor: string, home: string =
     }
   }
   for (const [packageName, target] of links) {
+    // A packaged host serves its modules out of `app.asar`, which only exists
+    // through Electron's fs shim — and that shim keys off an `.asar` segment
+    // in the requested path. A link at `$DSH_HOME/profiles/node_modules/<name>`
+    // carries no such segment, so every read through it becomes a raw Win32
+    // open of a path no filesystem holds: the link is created successfully and
+    // then dangles forever. Skip it. The host's own modules are reachable
+    // through the Loader's host module base instead (see `mountRootInclude`'s
+    // `bareModuleBaseUrl`), which resolves inside the archive.
+    if (isArchivePath(target)) continue
     const link = join(modulesDir, packageName)
     mkdirSync(dirname(link), { recursive: true })
     ensureSymlink(link, target)
   }
+}
+
+/**
+ * Whether a path lies inside an `.asar` archive, whose contents exist only to
+ * readers that go through Electron's patched `fs`.
+ * @param target - an absolute path.
+ * @returns true when some path segment is an `.asar` archive.
+ */
+function isArchivePath(target: string): boolean {
+  return target.split(/[\\/]/).some(segment => segment.endsWith('.asar'))
 }
 
 /**

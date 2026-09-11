@@ -292,7 +292,14 @@ declare module '@gyaani/cordis' {
 
 /** Host service that projects the saved directory into mcp-client Loader entries. */
 export class McpServerManager extends Service {
-  static inject = ['settings', 'loader', 'tools', 'webServer', 'systemPrompt']
+  // `webServer` is deliberately absent: it carries only the MCP OAuth redirect,
+  // catalog and workflow routes, all Web-host affordances. The desktop surface
+  // disables the HTTP server outright and carries requests over IPC, so a hard
+  // inject would leave this row pending forever and fail the whole tree — while
+  // stdio MCP servers, the reconciler, and every non-route path work without it.
+  // The routes attach through `ctx.inject` below, which waits for the service on
+  // the hosts that do provide it and never fires on the ones that do not.
+  static inject = ['settings', 'loader', 'tools', 'systemPrompt']
   static Config: z<Config> = z.object({ catalog: z.dict(Catalog).default({}) })
 
   private readonly config: Config
@@ -330,34 +337,34 @@ export class McpServerManager extends Service {
         reason: `Workflow ${JSON.stringify(workflow.name)} requires confirmation before it can run ${JSON.stringify(execution.name)}.`,
       }
     }), 'mcp-server-manager.workflow-approval')
-    const webServer = ctx.get('webServer') as WebServerLike | undefined
-    if (webServer !== undefined) {
-      ctx.effect(() => webServer.register({
+    ctx.inject(['webServer'], (webCtx) => {
+      const webServer = webCtx.get('webServer') as WebServerLike
+      webCtx.effect(() => webServer.register({
         kind: 'exact',
         path: '/mcp/oauth/authorize',
         handler: (request, response) => this.handleAuthorize(request, response),
       }), 'mcp-server-manager.oauth-authorize-route')
-      ctx.effect(() => webServer.register({
+      webCtx.effect(() => webServer.register({
         kind: 'exact',
         path: '/mcp/catalog',
         handler: (request, response) => this.handleCatalog(request, response),
       }), 'mcp-server-manager.catalog-route')
-      ctx.effect(() => webServer.register({
+      webCtx.effect(() => webServer.register({
         kind: 'exact',
         path: '/mcp/catalog/add',
         handler: (request, response) => this.handleCatalogAdd(request, response),
       }), 'mcp-server-manager.catalog-add-route')
-      ctx.effect(() => webServer.register({
+      webCtx.effect(() => webServer.register({
         kind: 'exact',
         path: MCP_OAUTH_CALLBACK_PATH,
         handler: (request, response) => this.handleCallback(request, response),
       }), 'mcp-server-manager.oauth-callback-route')
-      ctx.effect(() => webServer.register({
+      webCtx.effect(() => webServer.register({
         kind: 'exact',
         path: MCP_WORKFLOWS_PATH,
         handler: (request, response) => this.handleWorkflows(request, response),
       }), 'mcp-server-manager.workflows-route')
-    }
+    })
     void this.enqueueReconcile()
   }
 

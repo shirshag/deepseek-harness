@@ -43,6 +43,7 @@
     "@gyaani/dsh-settings": "workspace:^"
   },
   "dependencies": {
+    "@gyaani/dsh-scope": "workspace:^",
     "@gyaani/schemastery": "workspace:^"
   },
   "devDependencies": {

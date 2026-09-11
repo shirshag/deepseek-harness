@@ -1,0 +1,135 @@
+# Builds the signed desktop downloads from a stable dsh tag. The release
+# environment owns certificate and notarization secrets; no unsigned artifact
+# can reach the GitHub Release.
+name: Release desktop downloads
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Create or update a stable GitHub Release from a dsh-v* tag.
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: desktop-release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: '24'
+  DSH_TELEMETRY_DISABLED: '1'
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require a stable dsh tag and explicit publication
+        env:
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          test "$PUBLISH" = "true"
+          case "$GITHUB_REF" in refs/tags/dsh-v*) ;; *) exit 1 ;; esac
+
+  build:
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+            artifact: windows-x64
+          - runner: macos-14
+            artifact: macos-arm64
+          - runner: ubuntu-24.04
+            artifact: linux-x64
+    runs-on: ${{ matrix.runner }}
+    environment: desktop-release
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+        with:
+          dest: ${{ runner.temp }}/setup-pnpm
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Require signing credentials on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          CSC_LINK: ${{ secrets.DESKTOP_WINDOWS_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.DESKTOP_WINDOWS_CSC_KEY_PASSWORD }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:CSC_LINK) -or [string]::IsNullOrWhiteSpace($env:CSC_KEY_PASSWORD)) { throw 'Windows signing credentials are required for a public desktop release.' }
+
+      - name: Require signing and notarization credentials on macOS
+        if: runner.os == 'macOS'
+        env:
+          CSC_LINK: ${{ secrets.DESKTOP_MACOS_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.DESKTOP_MACOS_CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.DESKTOP_APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.DESKTOP_APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.DESKTOP_APPLE_TEAM_ID }}
+        run: |
+          test -n "$CSC_LINK"
+          test -n "$CSC_KEY_PASSWORD"
+          test -n "$APPLE_ID"
+          test -n "$APPLE_APP_SPECIFIC_PASSWORD"
+          test -n "$APPLE_TEAM_ID"
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build product and desktop shell
+        run: pnpm run build
+
+      - name: Package signed platform download
+        env:
+          CSC_LINK: ${{ runner.os == 'Windows' && secrets.DESKTOP_WINDOWS_CSC_LINK || runner.os == 'macOS' && secrets.DESKTOP_MACOS_CSC_LINK || '' }}
+          CSC_KEY_PASSWORD: ${{ runner.os == 'Windows' && secrets.DESKTOP_WINDOWS_CSC_KEY_PASSWORD || runner.os == 'macOS' && secrets.DESKTOP_MACOS_CSC_KEY_PASSWORD || '' }}
+          APPLE_ID: ${{ secrets.DESKTOP_APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.DESKTOP_APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.DESKTOP_APPLE_TEAM_ID }}
+        run: pnpm --filter @gyaani/dsh-desktop exec electron-builder --publish never
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.artifact }}
+          path: apps/desktop/release/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment: desktop-release
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          path: release
+          merge-multiple: true
+
+      # This job checks out nothing, so gh has no git remote to infer the
+      # repository from; GH_REPO is what gives every call its target.
+      - name: Publish stable GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" release/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" release/* --title "Gyaani $GITHUB_REF_NAME" --generate-notes
+          fi

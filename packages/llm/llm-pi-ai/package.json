@@ -43,6 +43,7 @@
   },
   "dependencies": {
     "@earendil-works/pi-ai": "^0.82.1",
+    "@gyaani/dsh-timeout": "workspace:^",
     "@gyaani/schemastery": "workspace:^"
   },
   "devDependencies": {

@@ -2,10 +2,10 @@
  * Node half of the client module system (`dsh.client` dual-face package): scans
  * the host Loader's entries for packages declaring `dsh.client`, composes the
  * `window.__DSH_BOOT__` entry graph (wire single source: {@link WebBootEntry}
- * in `./client/manifest.ts`), serves `/plugins/<id>/client.js` and its source
- * map, taps the index render to inject the boot manifest, and provides the
- * `clientModuleHost` service (the HMR node half's registration/notification
- * face).
+ * in `./client/manifest.ts`), exposes approved client bundle paths, and provides
+ * the `clientModuleHost` service (the HMR node half's registration/notification
+ * face). When a webServer is mounted, it also serves `/plugins/<id>/client.js`
+ * and its source map and taps the index render to inject the boot manifest.
  *
  * Scanning is incremental per package — there is no full-rescan code path.
  * Every cordis `internal/plugin` emission (fiber construction/disposal) marks
@@ -182,7 +182,7 @@ export function injectBootManifest(html: string, graph: WebBootGraph): string {
  * boot activation audit reports it).
  */
 export class ClientModuleRegistry extends Service {
-  static inject = ['webServer', 'loader']
+  static inject = ['loader']
 
   private readonly table = new Map<string, WebPluginRecord>()
   // Negative verdicts (unresolvable specifier — builtins like cordis:include,
@@ -198,19 +198,36 @@ export class ClientModuleRegistry extends Service {
 
   /**
    * Build the service: subscribe, seed, and run the activation flush.
-   * @param ctx - plugin context carrying webServer and loader.
+   * @param ctx - plugin context carrying the loader and optionally webServer.
    */
   constructor(ctx: Context) {
     super(ctx, 'clientModules')
-    // Resolution anchor: the config tree's baseUrl (the cordis.yml directory,
-    // whose package declares every composed plugin as a dependency). The
-    // modules package's own URL would miss sibling packages under pnpm's
-    // isolated node_modules.
+    // Resolution anchors, host first. `ctx.baseUrl` is the config tree's
+    // directory (the cordis.yml's, whose package declares every composed plugin
+    // as a dependency); the modules package's own URL would miss sibling
+    // packages under pnpm's isolated node_modules. That anchor is right for a
+    // configuration project but wrong for a packaged runtime, where the config
+    // tree is the user's profile directory and holds none of the composed
+    // plugins — those ship inside the installation, which is what
+    // `hostModuleBaseUrl` points at. Every lookup still falls back to the
+    // profile so a plugin the user installed there resolves too.
     if (ctx.baseUrl === undefined) {
       throw new Error('client-modules: ctx.baseUrl is unset — the node half needs the config-tree anchor to resolve plugin packages')
     }
-    const require = createRequire(ctx.baseUrl)
-    this.resolvePkgJson = spec => require.resolve(`${spec}/package.json`)
+    const requires = [ctx.hostModuleBaseUrl, ctx.baseUrl]
+      .filter((base): base is string => base !== undefined)
+      .map(base => createRequire(base))
+    this.resolvePkgJson = (spec) => {
+      let last: unknown
+      for (const require of requires) {
+        try {
+          return require.resolve(`${spec}/package.json`)
+        } catch (error) {
+          last = error
+        }
+      }
+      throw last
+    }
 
     // Subscribe before seeding so a fiber arriving mid-activation lands in the
     // same dirty set (Set idempotence makes the overlap harmless). An entry-less
@@ -238,14 +255,24 @@ export class ClientModuleRegistry extends Service {
       throw new ClientPackageCompositionError(failures)
     }
 
-    ctx.effect(
-      () => ctx.webServer.register({ kind: 'prefix', path: '/plugins', handler: this.serveBundle }),
-      'client-modules: bundle route',
-    )
-    ctx.effect(
-      () => ctx.webServer.tapIndex(html => injectBootManifest(html, this.composed)),
-      'client-modules: boot manifest injection',
-    )
+    // A webserver receives bundle routes and the HTML boot graph. Electron
+    // reads graph() and clientPath() through IPC instead, so the service is
+    // optional — but reading it once here would be a race, not a surface test:
+    // loader rows apply concurrently, so this constructor can win against the
+    // row that provides `webServer` and then never register anything, leaving
+    // the page with no `window.__DSH_BOOT__` and no diagnostic. `inject` waits
+    // for the service on the surfaces that have one and stays dormant on the
+    // ones that do not.
+    ctx.inject(['webServer'], (httpCtx) => {
+      httpCtx.effect(
+        () => httpCtx.webServer.register({ kind: 'prefix', path: '/plugins', handler: this.serveBundle }),
+        'client-modules: bundle route',
+      )
+      httpCtx.effect(
+        () => httpCtx.webServer.tapIndex(html => injectBootManifest(html, this.composed)),
+        'client-modules: boot manifest injection',
+      )
+    })
   }
 
   /**

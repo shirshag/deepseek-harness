@@ -53,6 +53,10 @@ const releaseMemberDirectory = /^(?:packages\/[^/]+\/[^/]+|apps\/[^/]+|vendor\/[
 const localArtifactDirs = new Set(['node_modules'])
 const appPackageFiles: Readonly<Record<string, readonly string[]>> = {
   '@gyaani/dsh': ['lib/*.js', 'config'],
+  // The desktop shell publishes the main-process bundle and the CommonJS
+  // preload electron-builder loads beside it; the installers themselves are
+  // GitHub Release assets, not npm payload.
+  '@gyaani/dsh-desktop': ['lib/*.js', 'lib/preload.cjs'],
   // The Web build emits sourcemaps for browser debugging; publishing them is
   // what the payload policy forbids, so the bundle ships without them.
   '@gyaani/dsh-web-frontend': ['dist', '!dist/**/*.map'],
@@ -134,6 +138,7 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   // Profile bundles publish their dsh.bundle.patch layer beside the lib.
   '@gyaani/dsh-base': ['cordis.patch.yml'],
   '@gyaani/dsh-web-app': ['cordis.patch.yml'],
+  '@gyaani/dsh-desktop-app': ['cordis.patch.yml'],
   '@gyaani/dsh-headless': ['cordis.patch.yml'],
   '@gyaani/dsh-client-ui-theme': ['lib/styles'],
   // The Python runtime uses a distinct closed-resolution bin; the public CLI

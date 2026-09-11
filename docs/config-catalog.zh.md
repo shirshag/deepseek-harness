@@ -416,7 +416,7 @@ export interface Config {
   containerName: string
   /** Storage service endpoint, e.g. `https://acct.blob.core.windows.net`; required with {@link sasTokenEnv}. */
   accountUrl?: string
-  /** Literal SAS connection string; prefer {@link connectionStringEnv}. */
+  /** Literal SAS or account-key connection string; prefer {@link connectionStringEnv}. */
   connectionString?: string
   /** Credential reference holding a connection string or account SAS string. */
   connectionStringEnv?: string
@@ -433,11 +433,11 @@ export interface Config {
 
 ## `@gyaani/dsh-client-connection`
 
-需要：`webServer`
-
 ```ts config-catalog
 /** Plugin config: the deployment's non-loopback serving authorities. */
 export interface ConnectionConfig {
+  /** Physical carrier for the composed client. */
+  carrier?: ConnectionCarrier
   /**
    * Authorities this deployment serves beyond loopback: exact `host:port`, or
    * port-less `host` matching any port. The /api trust fence refuses any
@@ -450,9 +450,12 @@ export interface ConnectionConfig {
   /** Maximum buffered JSON body for every `/api` request. */
   maxRequestBodyBytes?: number
 }
+
+/** Physical carrier the deployment composes its client over. */
+export type ConnectionCarrier = 'web' | 'ipc'
 ```
 
-来源：[`packages/client/connection/src/index.ts:50`](../packages/client/connection/src/index.ts)
+来源：[`packages/client/connection/src/index.ts:51`](../packages/client/connection/src/index.ts)
 
 <a id="gyaanidsh-client-hmr"></a>
 
@@ -822,6 +825,8 @@ export interface Config {
 export interface Config {
   /** Absolute path of index.html inside the dist root. */
   distIndex: string
+  /** Application URL prefix with leading and trailing slashes. */
+  basePath: string
 }
 ```
 
@@ -1253,8 +1258,8 @@ export interface LspLocalServerConfig {
 需要：`tools`
 
 ```ts config-catalog
-/** Configuration for one stdio or Streamable HTTP MCP server. */
-export type Config = StdioConfig | StreamableHttpConfig
+/** Configuration for one stdio, Streamable HTTP, or legacy SSE MCP server. */
+export type Config = StdioConfig | StreamableHttpConfig | SseConfig
 
 /** Config for connecting to an MCP server via a spawned child process over stdio. */
 export interface StdioConfig {
@@ -1272,6 +1277,8 @@ export interface StdioConfig {
   args: string[]
   /** Extra env vars merged on top of scrubbed ambient env. */
   env: Record<string, string>
+  /** Credential references resolved into child-process environment values when connecting. */
+  credentialEnv?: Record<string, string>
   /** Working directory for the child process. */
   cwd: string
   /** Per-tool-call timeout in milliseconds. */
@@ -1282,7 +1289,7 @@ export interface StdioConfig {
   reconnect?: ReconnectConfig
 }
 
-/** Config for connecting to an MCP server over Streamable HTTP (SSE). */
+/** Config for connecting to an MCP server over Streamable HTTP. */
 export interface StreamableHttpConfig {
   /** Selects Streamable HTTP transport. */
   transport: 'streamable-http'
@@ -1296,12 +1303,20 @@ export interface StreamableHttpConfig {
   url: string
   /** Additional headers attached to MCP requests. */
   headers: Record<string, string>
+  /** Credential references resolved into HTTP header values when connecting. */
+  credentialHeaders?: Record<string, string>
   /** Per-tool-call timeout in milliseconds. */
   toolCallTimeoutMs: number
   /** Fail plugin activation when the initial connection or tool synchronization fails. */
   failOnStartupError: boolean
   /** Automatic reconnect policy after a lost connection; omission uses the defaults. */
   reconnect?: ReconnectConfig
+}
+
+/** Config for connecting to a legacy MCP Server-Sent Events endpoint. */
+export interface SseConfig extends Omit<StreamableHttpConfig, 'transport'> {
+  /** Selects the legacy SSE transport. */
+  transport: 'sse'
 }
 
 /** Automatic reconnect policy for one MCP server connection. */
@@ -1317,7 +1332,7 @@ export interface ReconnectConfig {
 }
 ```
 
-来源：[`packages/mcp/mcp-client/src/index.ts:98`](../packages/mcp/mcp-client/src/index.ts)
+来源：[`packages/mcp/mcp-client/src/index.ts:110`](../packages/mcp/mcp-client/src/index.ts)
 
 <a id="gyaanidsh-message-feedback"></a>
 
@@ -2954,6 +2969,8 @@ export interface Config {
   surfaceContext: boolean
   /** Explicit `--trusted-host` authorities from this invocation. */
   trustedHosts: string[]
+  /** Browser application URL prefix. */
+  basePath: string
 }
 ```
 
@@ -3132,8 +3149,9 @@ export interface Config {
 - `@gyaani/dsh-agent`（[`packages/core/agent/src/index.ts`](../packages/core/agent/src/index.ts)）
 - `@gyaani/dsh-api-gateway` — 需要 `typert`（[`packages/api/gateway/src/index.ts`](../packages/api/gateway/src/index.ts)）
 - `@gyaani/dsh-api-remotes`（[`packages/api/remotes/src/index.ts`](../packages/api/remotes/src/index.ts)）
+- `@gyaani/dsh-client-access`（[`packages/client/access/src/index.ts`](../packages/client/access/src/index.ts)）
 - `@gyaani/dsh-client-locale`（[`packages/client/locale/src/index.ts`](../packages/client/locale/src/index.ts)）
-- `@gyaani/dsh-client-modules` — 需要 `webServer` · `loader`（[`packages/client/modules/src/index.ts`](../packages/client/modules/src/index.ts)）
+- `@gyaani/dsh-client-modules` — 需要 `loader`（[`packages/client/modules/src/index.ts`](../packages/client/modules/src/index.ts)）
 - `@gyaani/dsh-client-runtime`（[`packages/client/runtime/src/index.ts`](../packages/client/runtime/src/index.ts)）
 - `@gyaani/dsh-client-ui-agent-preset`（[`packages/client/ui-agent-preset/src/index.ts`](../packages/client/ui-agent-preset/src/index.ts)）
 - `@gyaani/dsh-client-ui-commands`（[`packages/client/ui-commands/src/index.ts`](../packages/client/ui-commands/src/index.ts)）
@@ -3148,6 +3166,7 @@ export interface Config {
 - `@gyaani/dsh-client-ui-layout`（[`packages/client/ui-layout/src/index.ts`](../packages/client/ui-layout/src/index.ts)）
 - `@gyaani/dsh-client-ui-message-feedback`（[`packages/client/ui-message-feedback/src/index.ts`](../packages/client/ui-message-feedback/src/index.ts)）
 - `@gyaani/dsh-client-ui-model-selection`（[`packages/client/ui-model-selection/src/index.ts`](../packages/client/ui-model-selection/src/index.ts)）
+- `@gyaani/dsh-client-ui-nav`（[`packages/client/ui-nav/src/index.ts`](../packages/client/ui-nav/src/index.ts)）
 - `@gyaani/dsh-client-ui-permission-presets`（[`packages/client/ui-permission-presets/src/index.ts`](../packages/client/ui-permission-presets/src/index.ts)）
 - `@gyaani/dsh-client-ui-plan`（[`packages/client/ui-plan/src/index.ts`](../packages/client/ui-plan/src/index.ts)）
 - `@gyaani/dsh-client-ui-settings`（[`packages/client/ui-settings/src/index.ts`](../packages/client/ui-settings/src/index.ts)）
@@ -3233,6 +3252,7 @@ export interface Config {
 - `@gyaani/dsh-client-web`（[`packages/client/web/src/index.ts`](../packages/client/web/src/index.ts)）
 - `@gyaani/dsh-client-web-react`（[`packages/client/web-react/src/index.ts`](../packages/client/web-react/src/index.ts)）
 - `@gyaani/dsh-cmdline`（[`packages/boot/cmdline/src/index.ts`](../packages/boot/cmdline/src/index.ts)）
+- `@gyaani/dsh-desktop-app`（[`packages/bundle/desktop-app/src/index.ts`](../packages/bundle/desktop-app/src/index.ts)）
 - @gyaani/dsh-fs-azure-blob ([packages/fs/fs-azure-blob/src/index.ts](../packages/fs/fs-azure-blob/src/index.ts))
 - `@gyaani/dsh-home-paths`（[`packages/util/home-paths/src/index.ts`](../packages/util/home-paths/src/index.ts)）
 - `@gyaani/dsh-hook-protocol`（[`packages/hooks/hook-protocol/src/index.ts`](../packages/hooks/hook-protocol/src/index.ts)）

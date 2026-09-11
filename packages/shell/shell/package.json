@@ -31,6 +31,9 @@
     "lib/types/**/*.d.ts"
   ],
   "license": "MIT",
+  "dependencies": {
+    "@gyaani/dsh-subprocess": "workspace:^"
+  },
   "peerDependencies": {
     "@gyaani/dsh-invariants": "workspace:^",
     "@gyaani/dsh-subprocess": "workspace:^",

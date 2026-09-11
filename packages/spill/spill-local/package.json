@@ -37,6 +37,7 @@
     "@gyaani/cordis": "workspace:^"
   },
   "dependencies": {
+    "@gyaani/dsh-spill": "workspace:^",
     "@gyaani/schemastery": "workspace:^"
   },
   "devDependencies": {

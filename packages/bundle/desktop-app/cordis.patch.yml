@@ -1,0 +1,30 @@
+# The desktop surface reuses the Web client roster and host features but carries
+# every request inside the Electron process. It deliberately removes the HTTP
+# server, browser trust layer, URL prompt, and browser HMR transport.
+
+- id: webserver
+  disabled: true
+
+- id: web-runtime
+  disabled: true
+
+- id: web-startup
+  disabled: true
+
+- id: client-hmr
+  disabled: true
+
+- id: directory-picker
+  name: '@gyaani/dsh-host-directory-picker-auto'
+  disabled: true
+
+- insert:
+    - id: directory-picker-desktop
+      name: '@gyaani/dsh-host-directory-picker-native'
+
+- id: connection
+  inject: []
+  config:
+    carrier: ipc
+    trustedHosts: []
+    maxRequestBodyBytes: 167772160

@@ -41,6 +41,7 @@
     "@gyaani/cordis": "workspace:^"
   },
   "dependencies": {
+    "@gyaani/dsh-output-retention": "workspace:^",
     "@gyaani/schemastery": "workspace:^"
   },
   "devDependencies": {

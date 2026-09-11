@@ -1,0 +1,106 @@
+{
+  "name": "@gyaani/dsh-desktop",
+  "description": "Gyaani desktop application: context-isolated Electron shell over the dsh desktop profile",
+  "version": "0.1.0-rc.5",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
+    "directory": "apps/desktop"
+  },
+  "type": "module",
+  "main": "lib/startup.js",
+  "files": [
+    "lib/*.js",
+    "lib/preload.cjs"
+  ],
+  "author": "Gyaani",
+  "license": "MIT",
+  "scripts": {
+    "build": "tsc --build tsconfig.json && tsdown --config tsdown.config.ts && tsdown --config tsdown.preload.config.ts",
+    "dist": "pnpm --workspace-root run build && electron-builder --publish never",
+    "dist:publish": "pnpm --workspace-root run build && electron-builder --publish always"
+  },
+  "build": {
+    "appId": "ai.gyaani.desktop",
+    "productName": "Gyaani",
+    "asar": true,
+    "forceCodeSigning": true,
+    "asarUnpack": [
+      "**/*.node"
+    ],
+    "npmRebuild": true,
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "lib/**",
+      "package.json"
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "iFIXtechGlobal",
+        "repo": "Gyaani-Ai-Workbench-FE-BE-Release5",
+        "releaseType": "release"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "category": "public.app-category.productivity"
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "Utility"
+    }
+  },
+  "dependencies": {
+    "@gyaani/dsh": "workspace:^",
+    "@gyaani/dsh-agent": "workspace:^",
+    "@gyaani/dsh-app-boot": "workspace:^",
+    "@gyaani/dsh-client-connection": "workspace:^",
+    "@gyaani/dsh-client-modules": "workspace:^",
+    "@gyaani/dsh-web-frontend": "workspace:^",
+    "electron-updater": "^6.8.9"
+  },
+  "devDependencies": {
+    "electron": "^44.3.0",
+    "electron-builder": "^26.15.3"
+  }
+}

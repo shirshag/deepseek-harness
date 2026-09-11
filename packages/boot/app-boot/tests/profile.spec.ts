@@ -159,6 +159,9 @@ describe('loadProfile', () => {
     }
     expect(readProfileManifest('t', resolveProfileDir('web', home)).dsh?.profile?.bundles)
       .toEqual([...PROFILE_TEMPLATES.web ?? []])
+    expect(PROFILE_TEMPLATES.desktop).toEqual([
+      '@gyaani/dsh-base', '@gyaani/dsh-web-app', '@gyaani/dsh-desktop-app',
+    ])
   })
 
   it('normalizes only the exact installation-owned headless bundle tuple', () => {

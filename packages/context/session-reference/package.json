@@ -32,6 +32,8 @@
   ],
   "license": "MIT",
   "dependencies": {
+    "@gyaani/dsh-compaction": "workspace:^",
+    "@gyaani/dsh-output-retention": "workspace:^",
     "@gyaani/schemastery": "workspace:^"
   },
   "peerDependencies": {

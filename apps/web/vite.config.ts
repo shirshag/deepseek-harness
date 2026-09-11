@@ -152,6 +152,7 @@ export default defineConfig(({ command, mode }) => {
       { find: /^@gyaani\/dsh-client-ui-attachment$/, replacement: src('../../packages/client/ui-attachment/src/index.ts') },
       { find: /^@gyaani\/dsh-client-schema-form$/, replacement: src('../../packages/client/schema-form/src/index.ts') },
       { find: /^@gyaani\/dsh-client-modules\/client$/, replacement: src('../../packages/client/modules/src/client/index.ts') },
+      { find: /^@gyaani\/dsh-client-connection\/client$/, replacement: src('../../packages/client/connection/src/client/index.ts') },
     ],
   },
   define: {

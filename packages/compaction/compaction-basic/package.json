@@ -48,6 +48,7 @@
     }
   },
   "dependencies": {
+    "@gyaani/dsh-compaction": "workspace:^",
     "@gyaani/schemastery": "workspace:^"
   },
   "devDependencies": {
