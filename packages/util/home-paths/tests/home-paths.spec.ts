@@ -11,6 +11,7 @@ import {
   dshHomePath,
   expandHomePath,
   resolveDshHome,
+  unpackedArchivePath,
 } from '@gyaani/dsh-home-paths'
 
 afterEach(() => {
@@ -69,6 +70,35 @@ describe('dsh path helpers', () => {
       const file = join(root, 'file')
       await writeFile(file, 'not a directory')
       await expect(canonicalizeWatchPath(join(file, 'child'))).rejects.toMatchObject({ code: 'ENOTDIR' })
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('unpackedArchivePath', () => {
+  it('redirects an archive path to the unpacked sibling that holds the real files', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-asar-'))
+    try {
+      const unpacked = join(root, 'resources', 'app.asar.unpacked', 'config', 'skills')
+      await mkdir(unpacked, { recursive: true })
+      const archived = join(root, 'resources', 'app.asar', 'config', 'skills')
+
+      expect(await unpackedArchivePath(archived)).toBe(unpacked)
+      // Only the first archive segment is rewritten, and never a path that is
+      // already unpacked — `.asar.unpacked` must not become `.asar.unpacked.unpacked`.
+      expect(await unpackedArchivePath(unpacked)).toBe(unpacked)
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it('leaves a path alone when nothing was unpacked, or when no archive is involved', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-asar-'))
+    try {
+      const archived = join(root, 'app.asar', 'config')
+      expect(await unpackedArchivePath(archived)).toBe(archived)
+      expect(await unpackedArchivePath(root)).toBe(root)
     } finally {
       await rm(root, { recursive: true, force: true })
     }

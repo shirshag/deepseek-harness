@@ -71,8 +71,37 @@ async function readFileAbortable(absolutePath: string, verb: 'read' | 'edit', si
 }
 
 /** Opaque version token from high-resolution identity and freshness metadata. */
+/**
+ * Read one integral `Stats` field as a BigInt.
+ *
+ * A `{ bigint: true }` stat normally answers with BigInt fields, but Electron's
+ * `asar` shim ignores the option and answers with an ordinary `Stats`, whose
+ * fields are `number`. Coercing keeps a read of an archive path working; mixing
+ * the two in an expression throws outright.
+ * @param value - the field as the platform reported it.
+ * @returns the field as a BigInt, or `0n` when the platform omitted it.
+ */
+function bigIntField(value: bigint | number | undefined): bigint {
+  if (typeof value === 'bigint') return value
+  /* v8 ignore next -- only a shim that ignores `bigint` reports a number here. */
+  return value === undefined ? 0n : BigInt(Math.trunc(value))
+}
+
+/**
+ * Nanosecond timestamp of a stat field, falling back to its millisecond twin.
+ * @param nanoseconds - the `*Ns` field, absent on a non-BigInt `Stats`.
+ * @param milliseconds - the `*Ms` field every `Stats` carries.
+ * @returns nanoseconds since the epoch.
+ */
+function timestampNs(nanoseconds: bigint | undefined, milliseconds: bigint | number): bigint {
+  /* v8 ignore next -- only a shim that ignores `bigint` omits the nanosecond field. */
+  return nanoseconds ?? bigIntField(milliseconds) * 1_000_000n
+}
+
 function versionOf(info: BigIntStats): FsVersion {
-  return FsVersion(`${info.dev}:${info.ino}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`)
+  const mtime = timestampNs(info.mtimeNs, info.mtimeMs)
+  const ctime = timestampNs(info.ctimeNs, info.ctimeMs)
+  return FsVersion(`${bigIntField(info.dev)}:${bigIntField(info.ino)}:${bigIntField(info.size)}:${mtime}:${ctime}`)
 }
 
 /**
@@ -232,7 +261,7 @@ export async function probe(absolutePath: string): Promise<PathInfo | null> {
   if (!info) return null
   return {
     version: versionOf(info),
-    mode: Number(info.mode & 0o777n),
+    mode: Number(bigIntField(info.mode) & 0o777n),
     type: pathType(info),
     size: Number(info.size),
   }
@@ -248,7 +277,7 @@ export async function probeNoFollow(absolutePath: string): Promise<PathLinkInfo 
   if (!info) return null
   return {
     version: versionOf(info),
-    mode: Number(info.mode & 0o777n),
+    mode: Number(bigIntField(info.mode) & 0o777n),
     type: pathLinkType(info),
     size: Number(info.size),
   }

@@ -30,7 +30,8 @@
     "icon": "build/icon.png",
     "forceCodeSigning": true,
     "asarUnpack": [
-      "**/*.node"
+      "**/*.node",
+      "node_modules/@gyaani/dsh/config/**"
     ],
     "npmRebuild": true,
     "directories": {

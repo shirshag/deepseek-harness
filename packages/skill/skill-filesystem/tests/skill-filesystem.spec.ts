@@ -205,6 +205,25 @@ describe('FileSystemSkillProvider', () => {
     expect((await ctx.skills.list({ cwd: noGit })).map(skill => skill.name)).toContain('fallback-root')
   })
 
+  it('reads a packaged skill root from the unpacked sibling of its archive', async () => {
+    // A packaged Electron app resolves its shipped skills to a path inside
+    // `app.asar`, where `ctx.fs` cannot read them and a spawned interpreter
+    // cannot open a skill's own scripts at all. electron-builder writes the
+    // real files beside the archive; the provider must follow them there.
+    const home = await tempDir('skill-archive')
+    const unpacked = join(home, 'resources', 'app.asar.unpacked', 'config', 'skills')
+    await writeSkill(unpacked, 'xlsx', 'Spreadsheet skill')
+    const archived = join(home, 'resources', 'app.asar', 'config', 'skills')
+
+    const ctx = await setupLocal(home, { customSkillDirs: [archived], includeDefaultRoots: false })
+    const skills = await ctx.skills.list()
+
+    expect(skills.map(skill => skill.name)).toEqual(['xlsx'])
+    // `resourceBase` is what a skill's own scripts are addressed against, so it
+    // must be the real directory too, not the archive path we were handed.
+    expect((await ctx.skills.get('xlsx'))?.resourceBase).toEqual({ kind: 'directory', path: join(unpacked, 'xlsx') })
+  })
+
   it('lets project skills override runtime while runtime overrides custom and user skills', async () => {
     const home = await tempDir('skill-runtime-priority')
     const project = await tempDir('skill-runtime-project')

@@ -4,7 +4,7 @@
  * @module @gyaani/dsh-home-paths
  */
 
-import { opendir, realpath } from 'node:fs/promises'
+import { opendir, realpath, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 
@@ -51,6 +51,36 @@ export async function canonicalizeWatchPath(path: string): Promise<string> {
       missing.push(basename(current))
       current = parent
     }
+  }
+}
+
+/** Matches the first `.asar` archive segment of a path, and nothing deeper. */
+const ARCHIVE_SEGMENT = /([\\/][^\\/]+\.asar)(?=[\\/]|$)/
+
+/**
+ * Redirect a path inside an `.asar` archive to the unpacked sibling directory
+ * electron-builder writes for every `asarUnpack` entry.
+ *
+ * An archive's contents are readable only through Electron's patched `fs`, and
+ * that shim is both incomplete — it ignores `stat`'s `bigint` option and
+ * implements no `opendir` — and confined to the Electron process, so a spawned
+ * interpreter cannot open an archive path at all. The unpacked sibling holds
+ * ordinary files with none of those limits, so prefer it whenever it is there.
+ * A path outside an archive, or one whose files were not unpacked, comes back
+ * untouched.
+ * @param path - a path that may lie inside an archive.
+ * @returns the unpacked equivalent when it exists, otherwise `path` unchanged.
+ */
+export async function unpackedArchivePath(path: string): Promise<string> {
+  const resolved = resolve(path)
+  const candidate = resolved.replace(ARCHIVE_SEGMENT, '$1.unpacked')
+  if (candidate === resolved) return path
+  try {
+    await stat(candidate)
+    return candidate
+  } catch {
+    // Nothing was unpacked here; the caller keeps whatever the archive serves.
+    return path
   }
 }
 

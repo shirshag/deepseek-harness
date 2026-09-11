@@ -19,7 +19,7 @@ import z from '@gyaani/schemastery'
 import type Schema from '@gyaani/schemastery'
 import { parse as parseYaml } from 'yaml'
 import type { FileSystem, FsDirEntry, FsTarget } from '@gyaani/dsh-fs'
-import { canonicalizeWatchPath, resolveDshHome } from '@gyaani/dsh-home-paths'
+import { canonicalizeWatchPath, resolveDshHome, unpackedArchivePath } from '@gyaani/dsh-home-paths'
 import {
   BUNDLED_SKILL_RANK,
   isSkillName,
@@ -247,7 +247,14 @@ export class FileSystemSkillProvider implements SkillProvider {
         { path: join(projectRoot, '.agents/skills'), source: 'project-agents', rank: PROJECT_AGENTS_RANK, projectRoot },
       )
     }
-    roots.push(...this.customSkillDirs.map(path => ({ path, source: 'custom' as const, rank: CUSTOM_RANK })))
+    // A packaged host ships its skills inside `app.asar`, where `ctx.fs` cannot
+    // read them (Electron's shim ignores `stat`'s `bigint` option, which the
+    // local filesystem provider requires) and where a spawned interpreter
+    // cannot open a skill's own `scripts/` at all. The unpacked sibling holds
+    // the same tree as ordinary files, so anchor the root there when it exists.
+    for (const path of this.customSkillDirs) {
+      roots.push({ path: await unpackedArchivePath(path), source: 'custom', rank: CUSTOM_RANK })
+    }
     if (this.includeDefaultRoots) {
       roots.push(
         { path: join(this.dshHome, 'skills'), source: 'user-dsh', rank: USER_DSH_RANK, skipSystem: true },
@@ -255,7 +262,8 @@ export class FileSystemSkillProvider implements SkillProvider {
       )
     }
     if (this.bundledSkillDir !== undefined) {
-      roots.push({ path: this.bundledSkillDir, source: 'bundled', rank: BUNDLED_SKILL_RANK, trustedHost: true })
+      const path = await unpackedArchivePath(this.bundledSkillDir)
+      roots.push({ path, source: 'bundled', rank: BUNDLED_SKILL_RANK, trustedHost: true })
     }
     return roots
   }
