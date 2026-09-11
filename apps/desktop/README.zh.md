@@ -8,6 +8,19 @@
 
 运行 `pnpm --filter @gyaani/dsh-desktop run dist` 可构建 workspace artifacts 并创建本地安装程序。直接调用 Electron Builder 时，先在 workspace root 运行 `pnpm run build`。
 
+## Knowledge Base storage
+
+Knowledge Base 浏览器由 Azure Blob storage 提供支持，随附的 agent preset 仅在部署完成配置后才会挂载它。启动前需同时设置两个变量：
+
+```
+AZURE_STORAGE_CONNECTION_STRING=<connection string>
+AZURE_CONTAINER_NAME=<container>
+```
+
+打包后应用的工作目录是安装位置，因此代码仓库中的项目 `.env` 不会被读取。请将它们放入启动器确实会读取的 `$DSH_HOME/.env`（默认为 `~/.dsh/.env`），或导出到启动应用的环境中。无论哪种方式都必须重启应用 — preset group 只在 boot 时求值一次。
+
+`standard`（默认）和 `code` preset 带有 cloud-storage group；`minimal` 与 `cordis` 不挂载任何 cloud storage，因此无论如何配置，浏览器在它们之下都保持不可用。容器与凭据的运维侧设置参见 [Azure TSE deployment](../../docs/azure-tse.md)。
+
 ## Model Experience
 
 无。应用传输现有的 host 和 client protocol；它不增加 prompt section、tool、model-visible variable 或持久化事件。

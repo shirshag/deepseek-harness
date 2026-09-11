@@ -79,6 +79,7 @@ import type { JobSnapshot } from '@gyaani/dsh-jobs'
 // Type-only: resolves `ctx.get('sessionProjectionCache')` (the cold listing column).
 import type {} from '@gyaani/dsh-session-projection-cache'
 // GoalError narrows domain rejections to their stable codes at the wire boundary.
+import { dshHomePath } from '@gyaani/dsh-home-paths'
 import { GoalError } from '@gyaani/dsh-goal'
 import type { GoalRef as CoreGoalRef } from '@gyaani/dsh-goal'
 // Type-only edges: resolve the command-change stream and `ctx.get('skills')`.
@@ -1856,10 +1857,17 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
     const presets = ctx.get('agentPresets')
     const cloudWorkspace = presets?.serviceFor(agent, 'cloudWorkspace') ?? ctx.get('cloudWorkspace')
     if (cloudWorkspace === undefined) {
+      // The shipped presets gate their whole cloud-storage group on
+      // AZURE_CONTAINER_NAME, so the overwhelmingly common cause is an
+      // unconfigured environment rather than a composition that omits the
+      // plugin — name the exact variables and file instead of the plugin.
       return {
         error: {
           code: 'internal',
-          message: 'cloud files are unavailable for this session; select an agent preset that mounts Azure Blob storage and @gyaani/dsh-tool-blob',
+          message: 'Knowledge Base is not configured for this session.'
+            + ` Set AZURE_STORAGE_CONNECTION_STRING and AZURE_CONTAINER_NAME in ${dshHomePath('.env')}`
+            + ' (or export them before launch) and restart, then select the "standard" or "code" agent preset'
+            + ' — "minimal" and "cordis" mount no cloud storage.',
           details: {},
         },
       }

@@ -54,6 +54,7 @@
     "@gyaani/dsh-tool-blob": "workspace:^",
     "@gyaani/dsh-credentials": "workspace:^",
     "@gyaani/dsh-goal": "workspace:^",
+    "@gyaani/dsh-home-paths": "workspace:^",
     "@gyaani/dsh-host-directory-picker": "workspace:^",
     "@gyaani/dsh-llm": "workspace:^",
     "@gyaani/dsh-native-command": "workspace:^",

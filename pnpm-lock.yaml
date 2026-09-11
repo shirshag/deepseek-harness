@@ -4944,6 +4944,9 @@ importers:
       '@gyaani/dsh-goal':
         specifier: workspace:^
         version: link:../../goal/goal
+      '@gyaani/dsh-home-paths':
+        specifier: workspace:^
+        version: link:../../util/home-paths
       '@gyaani/dsh-host-directory-picker':
         specifier: workspace:^
         version: link:../directory-picker
