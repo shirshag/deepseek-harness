@@ -1,7 +1,7 @@
 {
   "name": "@gyaani/dsh-acp",
   "description": "Automation-only Agent Client Protocol server for driving Gyaani agents over JSON-RPC stdio",
-  "version": "0.1.0-rc.5",
+  "version": "0.1.0-rc.6",
   "publishConfig": {
     "access": "public"
   },

@@ -1,7 +1,7 @@
 {
   "name": "@gyaani/dsh-terminal-bash",
   "description": "Persistent shell PTY backend over the Gyaani subprocess terminal primitive",
-  "version": "0.1.0-rc.5",
+  "version": "0.1.0-rc.6",
   "publishConfig": {
     "access": "public"
   },

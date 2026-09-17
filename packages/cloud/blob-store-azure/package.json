@@ -1,7 +1,7 @@
 {
   "name": "@gyaani/dsh-blob-store-azure",
   "description": "Azure Blob Storage provider for the Gyaani cloud object-storage capability seam (ctx.blobStore) — SAS-authenticated REST list/read/write with prefix containment",
-  "version": "0.1.0-rc.5",
+  "version": "0.1.0-rc.6",
   "publishConfig": {
     "access": "public"
   },

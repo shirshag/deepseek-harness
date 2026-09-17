@@ -1,7 +1,7 @@
 {
   "name": "@gyaani/dsh-blob-store",
   "description": "Abstract cloud object-storage capability seam (ctx.blobStore) for the Gyaani — provider registry, registration-order-independent selection, list/read/write vocabulary, and the BlobStoreError taxonomy",
-  "version": "0.1.0-rc.5",
+  "version": "0.1.0-rc.6",
   "publishConfig": {
     "access": "public"
   },

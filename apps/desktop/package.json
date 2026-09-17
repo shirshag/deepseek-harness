@@ -1,7 +1,7 @@
 {
   "name": "@gyaani/dsh-desktop",
   "description": "Gyaani desktop application: context-isolated Electron shell over the dsh desktop profile",
-  "version": "0.1.0-rc.5",
+  "version": "0.1.0-rc.6",
   "publishConfig": {
     "access": "public"
   },

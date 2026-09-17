@@ -1,7 +1,7 @@
 {
   "name": "@gyaani/dsh-desktop-app",
   "description": "The dsh desktop-surface bundle: replaces browser HTTP carriage with Electron IPC",
-  "version": "0.1.0-rc.5",
+  "version": "0.1.0-rc.6",
   "publishConfig": {
     "access": "public"
   },
@@ -39,6 +39,7 @@
     }
   },
   "dependencies": {
+    "@gyaani/dsh-client-ui-directory-picker-native": "workspace:^",
     "@gyaani/dsh-host-directory-picker-native": "workspace:^"
   },
   "peerDependencies": {

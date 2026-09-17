@@ -1,7 +1,7 @@
 {
   "name": "@gyaani/dsh-agent-loop",
   "description": "The concrete agent loop plugin for the Gyaani",
-  "version": "0.1.0-rc.5",
+  "version": "0.1.0-rc.6",
   "publishConfig": {
     "access": "public"
   },
