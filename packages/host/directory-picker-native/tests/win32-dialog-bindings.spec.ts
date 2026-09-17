@@ -8,6 +8,7 @@
  * win32-only smoke in win32-dialog.spec.ts.
  */
 
+import { readFile } from 'node:fs/promises'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { HRESULT_CANCELLED, runFolderDialog } from '../src/win32-dialog-logic.ts'
 
@@ -30,6 +31,8 @@ interface ComWorld {
   /** Contexts `SetThreadDpiAwarenessContext` accepts; others return NULL. */
   supportedDpiContexts: number[]
   enumThrows: boolean
+  /** Makes the UTF-16 reader throw, to prove the COM string is still freed. */
+  decodeThrows: boolean
   path: string
   titles: string[]
   options: number[]
@@ -45,7 +48,7 @@ interface ComWorld {
 function comWorld(overrides: Partial<ComWorld> = {}): ComWorld {
   return {
     coInitHr: 0, coCreateHr: 0, showHr: 0, getResultHr: 0, getDisplayNameHr: 0,
-    hasThreadDpi: true, supportedDpiContexts: [-4], enumThrows: false,
+    hasThreadDpi: true, supportedDpiContexts: [-4], enumThrows: false, decodeThrows: false,
     path: 'C:\\选中\\directory',
     titles: [], options: [], dpiContexts: [], freed: [], released: [], posted: [],
     registered: 0, unregistered: 0, uninitialized: 0,
@@ -127,14 +130,9 @@ function installFakeKoffi(world: ComWorld): void {
       proto: (declaration: string) => ({ declaration }),
       pointer: (type: unknown) => type,
       sizeof: (type: string) => { void type; return FAKE_POINTER_SIZE },
-      view: (value: unknown, len: number): ArrayBuffer => {
-        const bytes = Buffer.alloc(len)
-        bytes.write((value as FakePtr).text as string, 'utf16le')
-        return bytes.buffer
-      },
       register: (fn: (hwnd: unknown, lparam: unknown) => number) => { world.registered += 1; return { fn } },
       unregister: () => { world.unregistered += 1 },
-      decode: (value: unknown, offsetOrType: unknown): unknown => {
+      decode: Object.assign((value: unknown, offsetOrType: unknown): unknown => {
         if (offsetOrType === 'str16') return (value as FakePtr).text
         if (typeof offsetOrType === 'number') {
           // Vtable slot read: offsets must be multiples of the fake width.
@@ -145,7 +143,16 @@ function installFakeKoffi(world: ComWorld): void {
         // decode(x, 'void *'): out-buffer read or vtable read.
         if (outBuffers.has(value)) return outBuffers.get(value)
         return { owner: value as FakePtr }
-      },
+      }, {
+        // The production reader: koffi walks to the NUL itself and copies out,
+        // so the fake returns the whole string rather than scanning bytes.
+        string16: (pointer: unknown): string => {
+          if (world.decodeThrows) throw new Error('decode.string16 refused')
+          const text = (pointer as FakePtr).text
+          if (typeof text !== 'string') throw new Error('decode.string16 called on a non-string pointer')
+          return text
+        },
+      }),
       call: (fn: { call: (args: unknown[]) => number }, _proto: unknown, _self: unknown, ...args: unknown[]) => fn.call(args),
     },
   }))
@@ -175,6 +182,51 @@ describe('loadWin32DialogBindings over the fake COM world', () => {
     expect(world.titles).toEqual(['选择工作区目录'])
     expect(world.options).toHaveLength(1)
     expect(showing).toHaveBeenCalledWith(31337)
+    expect(world.freed).toHaveLength(1)
+    expect(world.released).toEqual(['item', 'dialog'])
+    expect(world.uninitialized).toBe(1)
+  })
+
+  // The reader this pins replaced a fixed 32 KB `koffi.view` window plus a
+  // hand-rolled byte scan. That scan tested one byte per code-unit pair, so it
+  // stopped early on any code unit with a zero low byte — `Ā` (U+0100) is the
+  // smallest such case and truncated the path at that character.
+  it.each([
+    ['ascii', 'C:\\Users\\shirs\\projects'],
+    ['spaces', 'C:\\Program Files\\Gyaani Workspace'],
+    ['chinese', 'C:\\选中\\directory'],
+    ['zero low byte', 'C:\\Ā\\work'],
+    ['surrogate pair', 'C:\\emoji\\🚀\\repo'],
+    ['long path', `C:\\${'segment\\'.repeat(400)}end`],
+  ])('returns the selected path verbatim: %s', async (_label, path) => {
+    const world = comWorld({ path })
+    installFakeKoffi(world)
+    const { loadWin32DialogBindings } = await loadBindingsModule()
+
+    expect(runFolderDialog(await loadWin32DialogBindings(), 'Pick', vi.fn())).toBe(path)
+    expect(world.freed).toHaveLength(1)
+    expect(world.released).toEqual(['item', 'dialog'])
+  })
+
+  // The Electron guard in decode-under-electron.e2e.ts proves `koffi.view`
+  // aborts the runtime, but it exercises koffi rather than this call site, so
+  // it would stay green if the reader regressed. This pins the call site: the
+  // abort is invisible to every mocked test, so the source itself is the only
+  // place the prohibition can be enforced cheaply.
+  it('never reaches for koffi.view, whose abort no test here could catch', async () => {
+    const source = await readFile(new URL('../src/win32-dialog-bindings.ts', import.meta.url), 'utf8')
+    const code = source.replace(/\/\*\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+    expect(code).not.toMatch(/\bview\s*\(/)
+    expect(code).toContain('decode.string16')
+  })
+
+  it('frees the COM string and releases COM when decoding throws', async () => {
+    const world = comWorld({ decodeThrows: true })
+    installFakeKoffi(world)
+    const { loadWin32DialogBindings } = await loadBindingsModule()
+    const bindings = await loadWin32DialogBindings()
+
+    expect(() => runFolderDialog(bindings, 'Pick', vi.fn())).toThrow('decode.string16 refused')
     expect(world.freed).toHaveLength(1)
     expect(world.released).toEqual(['item', 'dialog'])
     expect(world.uninitialized).toBe(1)
@@ -312,6 +364,39 @@ describe('the worker entry over a mocked process boundary', () => {
     expect(posted).toEqual([
       { kind: 'showing', threadId: 11 },
       { kind: 'done', path: 'C:\\from-worker' },
+    ])
+  })
+
+  it('keeps the channel open for the showing notice so the outcome can still flush', async () => {
+    // `showing` is posted while the modal still holds the loop, so its flush
+    // callback only runs once the dialog returns. A disconnect there closes the
+    // channel in the same tick the outcome is queued and the driver sees `exit`
+    // instead of the chosen path. Only a terminal message may close it.
+    const sends: { kind: string; closes: boolean }[] = []
+    process.env.DSH_DIALOG_TITLE = 'Pick'
+    ;(process as { send?: unknown }).send = (message: { kind: string }, callback?: unknown) => {
+      sends.push({ kind: message.kind, closes: typeof callback === 'function' })
+      return true
+    }
+    vi.doMock('../src/win32-dialog-bindings.ts', () => ({
+      loadWin32DialogBindings: async () => ({
+        setThreadDpiAwareness: () => undefined,
+        coInitializeSta: () => 0,
+        coUninitialize: () => undefined,
+        currentThreadId: () => 11,
+        createFolderDialog: () => ({
+          setOptions: () => 0,
+          setTitle: () => 0,
+          show: () => 0,
+          resultPath: () => ({ hr: 0, path: 'C:\\chosen' }),
+          release: () => undefined,
+        }),
+      }),
+    }))
+    await import('../src/win32-dialog-worker.ts')
+    expect(sends).toEqual([
+      { kind: 'showing', closes: false },
+      { kind: 'done', closes: true },
     ])
   })
 

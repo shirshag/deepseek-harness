@@ -21,7 +21,18 @@ import type { Win32DialogWorkerData } from './win32-dialog-worker.ts'
  * @returns the spawned child process.
  */
 export function spawnDialogWorker(data: Win32DialogWorkerData): ReturnType<typeof spawn> {
-  const env = { ...process.env, DSH_DIALOG_TITLE: data.title }
+  const env = {
+    ...process.env,
+    DSH_DIALOG_TITLE: data.title,
+    // `process.execPath` under Electron is the application binary, and a
+    // PACKAGED one ignores a script argument and relaunches its own app — the
+    // worker would start a second instance that the single-instance lock quits
+    // at once, so the parent only ever sees `exit` with no result. This flag
+    // makes that same binary behave as plain Node. Outside Electron execPath is
+    // already Node and the variable has no meaning.
+    /* v8 ignore next -- the Electron arm: tests always run under plain node */
+    ...process.versions.electron === undefined ? {} : { ELECTRON_RUN_AS_NODE: '1' },
+  }
   const stdio: StdioOptions = ['ignore', 'inherit', 'inherit', 'ipc']
   /* v8 ignore next 3 -- the built-output arm: tests always run unbuilt (src/) */
   if (!import.meta.url.endsWith('.ts')) {

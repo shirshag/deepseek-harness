@@ -83,6 +83,12 @@ if (!app.requestSingleInstanceLock()) {
 /** Start exactly one desktop host and renderer pair. */
 async function start(): Promise<void> {
   await app.whenReady()
+  // Electron installs a default File/Edit/View/Window menu when no application
+  // menu is set. The product surface owns its own navigation, so the bar is
+  // removed on the platforms where it sits inside the window. macOS keeps it:
+  // its menu lives in the system bar and carries the standard Quit, Hide, and
+  // clipboard accelerators, which have no other binding.
+  if (process.platform !== 'darwin') Menu.setApplicationMenu(null)
   const options: RunProfileOptions = {
     environment: loadLayeredEnv('dsh'),
     profile: 'desktop',

@@ -69,15 +69,22 @@ describe('pickWin32Directory', () => {
 
     const silent = harness()
     const exiting = pickWin32Directory(live(), silent.internals)
-    silent.worker.emit('exit', 0)
+    silent.worker.emit('close', 0)
     await expect(exiting).rejects.toThrow('exited before reporting a result')
   })
 
-  it('settles once: a late exit after the result is inert', async () => {
+  it('names a non-zero exit code so a crashed child is distinguishable', async () => {
+    const crashed = harness()
+    const crashing = pickWin32Directory(live(), crashed.internals)
+    crashed.worker.emit('close', 3221225477)
+    await expect(crashing).rejects.toThrow('exited before reporting a result (exit code 3221225477)')
+  })
+
+  it('settles once: a late close after the result is inert', async () => {
     const { worker, internals } = harness()
     const picked = pickWin32Directory(live(), internals)
     worker.post({ kind: 'done', path: 'C:\\once' })
-    worker.emit('exit', 0)
+    worker.emit('close', 0)
     await expect(picked).resolves.toBe('C:\\once')
   })
 

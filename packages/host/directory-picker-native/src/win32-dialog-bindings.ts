@@ -16,29 +16,46 @@ import type { Win32DialogBindings, Win32FolderDialog } from './win32-dialog-logi
 
 interface KoffiFunction { (...args: unknown[]): unknown }
 interface KoffiLibrary { func(convention: string, name: string, result: string, args: string[]): KoffiFunction }
+interface KoffiDecode {
+  (value: unknown, offsetOrType: unknown, type?: unknown): unknown
+  /**
+   * Read a NUL-terminated UTF-16 string at a native address, stopping at the
+   * terminator koffi finds itself.
+   * @param pointer - the address holding the first code unit.
+   * @param length - optional cap in code units; omitted means NUL-terminated.
+   * @returns the decoded string.
+   */
+  string16(pointer: unknown, length?: number): string
+}
 interface Koffi {
   load(path: string): KoffiLibrary
   proto(declaration: string): unknown
   pointer(type: unknown): unknown
   call(pointer: unknown, proto: unknown, ...args: unknown[]): unknown
-  decode(value: unknown, offsetOrType: unknown, type?: unknown): unknown
+  decode: KoffiDecode
   register(fn: (...args: unknown[]) => unknown, type: unknown): unknown
   unregister(callback: unknown): void
   sizeof(type: string): number
-  view(ref: unknown, len: number): ArrayBuffer
 }
 
 /**
- * Read a NUL-terminated UTF-16 string at a native address. koffi's
- * `_Out_ void **` out-params surface a raw address, and
- * `koffi.decode(addr, 'str16')` would dereference it as a pointer — crash
- * on real Windows — so view the memory directly instead.
+ * Read a NUL-terminated UTF-16 string at a native address.
+ *
+ * `koffi.decode.string16` is the supported reader for this: it walks to the
+ * terminator in native code and returns a copy. The two obvious alternatives
+ * are both wrong here. `koffi.decode(addr, 'str16')` dereferences the address
+ * as a pointer-to-pointer, which is not what an `_Out_ void **` yields. And
+ * `koffi.view` builds an external ArrayBuffer over foreign memory, which
+ * Electron forbids — under the packaged app it aborts the process (exit 134)
+ * rather than throwing, so no `try`/`catch` on the calling side can see it.
+ * Viewing a fixed window also truncated any path whose code unit had a zero
+ * low byte, because the scan tested one byte per pair.
+ * @param koffi - the loaded koffi module.
+ * @param address - the native address of the first code unit.
+ * @returns the decoded path.
  */
 function readUtf16(koffi: Koffi, address: unknown): string {
-  const bytes = Buffer.from(koffi.view(address, 32768))
-  let end = 0
-  while (end + 1 < bytes.length && bytes[end] !== 0) end += 2
-  return bytes.toString('utf16le', 0, end)
+  return koffi.decode.string16(address)
 }
 
 const COINIT_APARTMENTTHREADED = 0x2
@@ -156,9 +173,13 @@ export async function loadWin32DialogBindings(): Promise<Win32DialogBindings> {
             const nameOut: unknown[] = [null]
             const gotName = method(item, SLOT_GET_DISPLAY_NAME, protoGetDisplayName)(SIGDN_FILESYSPATH, nameOut)
             if (gotName < 0) return { hr: gotName }
-            const path = readUtf16(koffi, nameOut[0])
-            coTaskMemFree(nameOut[0])
-            return { hr: gotName, path }
+            // GetDisplayName transferred ownership of the string to us, so the
+            // free is owed even when decoding it throws.
+            try {
+              return { hr: gotName, path: readUtf16(koffi, nameOut[0]) }
+            } finally {
+              coTaskMemFree(nameOut[0])
+            }
           } finally {
             method(item, SLOT_RELEASE, protoRelease)()
           }

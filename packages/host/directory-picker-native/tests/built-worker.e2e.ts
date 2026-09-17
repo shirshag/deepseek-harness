@@ -15,20 +15,43 @@ import type { Win32DialogWorkerMessage } from '../src/win32-dialog-worker.ts'
 
 const builtWorker = fileURLToPath(new URL('../lib/worker.cjs', import.meta.url))
 
+/** Drive the built worker over a real IPC channel and record the event order. */
+async function runBuiltWorker(): Promise<{ messages: Win32DialogWorkerMessage[]; order: string[] }> {
+  const messages: Win32DialogWorkerMessage[] = []
+  const order: string[] = []
+  return await new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [builtWorker], {
+      env: { ...process.env, DSH_DIALOG_TITLE: 'Built-artifact guard' },
+      stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
+    })
+    child.on('message', (message: Win32DialogWorkerMessage) => {
+      messages.push(message)
+      order.push(`message:${message.kind}`)
+    })
+    child.on('error', reject)
+    child.on('close', () => {
+      order.push('close')
+      resolve({ messages, order })
+    })
+  })
+}
+
 describe.skipIf(!existsSync(builtWorker) || process.platform === 'win32')('built dialog worker (lib/worker.cjs)', () => {
   it('loads under plain node and reports the native-surface failure', async () => {
-    const message = await new Promise<Win32DialogWorkerMessage>((resolve, reject) => {
-      const child = spawn(process.execPath, [builtWorker], {
-        env: { ...process.env, DSH_DIALOG_TITLE: 'Built-artifact guard' },
-        stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
-      })
-      child.on('message', resolve)
-      child.on('error', reject)
-      child.on('exit', (code) => {
-        reject(new Error(`worker exited (${code}) before reporting`))
-      })
-    })
-    expect(message.kind).toBe('error')
-    expect((message as { kind: 'error'; message: string }).message).toMatch(/ole32|koffi/i)
+    const { messages } = await runBuiltWorker()
+    expect(messages).toHaveLength(1)
+    expect(messages[0]?.kind).toBe('error')
+    expect((messages[0] as { kind: 'error'; message: string }).message).toMatch(/ole32|koffi/i)
+  }, 30_000)
+
+  // The regression this pins: the worker closes its own channel from the
+  // terminal message's flush callback, which means "written", not "read". When
+  // that self-disconnect also exited the process, termination raced the queued
+  // message and the driver saw the child die empty-handed. Delivery must
+  // therefore always precede `close` on a real channel — the guarantee the
+  // driver now relies on by rejecting from `close` rather than `exit`.
+  it('delivers its terminal message before the channel closes', async () => {
+    const { order } = await runBuiltWorker()
+    expect(order).toEqual(['message:error', 'close'])
   }, 30_000)
 })

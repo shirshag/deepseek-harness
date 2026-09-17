@@ -22,6 +22,13 @@
     - id: directory-picker-desktop
       name: '@gyaani/dsh-host-directory-picker-native'
 
+    # The picker is two packages, not one: the host backend opens the chooser,
+    # and this renderless client occupant fills ui-workspace's directory-flow
+    # holes and drives `host.pickDirectory`. Without it the workspace chooser
+    # has nothing behind it and the click does nothing.
+    - id: ui-directory-picker-native
+      name: '@gyaani/dsh-client-ui-directory-picker-native'
+
 - id: connection
   inject: []
   config:

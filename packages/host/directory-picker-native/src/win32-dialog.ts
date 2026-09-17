@@ -13,12 +13,12 @@ import type { Win32DialogWorkerData, Win32DialogWorkerMessage } from './win32-di
 export interface Win32DialogWorkerLike {
   /**
    * Subscribe to a child-process event.
-   * @param event - `message`, `error`, or `exit`.
+   * @param event - `message`, `error`, or `close`.
    * @param listener - the event consumer.
    */
   on(event: 'message', listener: (message: Win32DialogWorkerMessage) => void): unknown
   on(event: 'error', listener: (error: Error) => void): unknown
-  on(event: 'exit', listener: (code: number) => void): unknown
+  on(event: 'close', listener: (code: number | null) => void): unknown
   /**
    * Force-stop the child; the abort path's last resort when `WM_CLOSE`
    * never lands (e.g. the dialog window was never created).
@@ -150,9 +150,19 @@ export async function pickWin32Directory(
         reject(error)
       })
     })
-    worker.on('exit', () => {
+    // `close`, not `exit`: `exit` fires as soon as the process terminates, which
+    // can precede delivery of a `message` already queued on the IPC channel —
+    // the child posts its outcome and exits in the same turn, so `exit` would
+    // race the result it is reporting. `close` follows the stdio and IPC
+    // teardown, after any pending `message` has been emitted, so a delivered
+    // outcome always settles first and this rejection means a genuinely silent
+    // child (crash, or a throw before the handshake).
+    worker.on('close', (code: number | null) => {
       settle(() => {
-        reject(new Error('win32 folder dialog worker exited before reporting a result'))
+        reject(new Error(
+          'win32 folder dialog worker exited before reporting a result'
+          + (code === null || code === 0 ? '' : ` (exit code ${String(code)})`),
+        ))
       })
     })
   })

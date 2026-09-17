@@ -220,6 +220,7 @@
       "@gyaani/dsh-client-ui-user-questions": ["./packages/client/ui-user-questions/src"],
       "@gyaani/dsh-client-ui-trajectory": ["./packages/client/ui-trajectory/src"],
       "@gyaani/dsh-client-ui-workspace": ["./packages/client/ui-workspace/src"],
+      "@gyaani/dsh-client-ui-directory-picker-native": ["./packages/client/ui-directory-picker-native/src"],
       "@gyaani/dsh-client-ui-theme": ["./packages/client/ui-theme/src"],
       "@gyaani/dsh-client-ui-settings": ["./packages/client/ui-settings/src"],
       "@gyaani/dsh-client-ui-settings-general": ["./packages/client/ui-settings-general/src"],
