@@ -33,6 +33,8 @@ python/sdk-runtime/src/deepseek_harness_runtime/runtime/node/
 *.py[cod]
 *.pyd
 apps/web/dist/
+# Electron Builder output: the packaged tree plus the installers, ~900MB.
+apps/desktop/release/
 .artifacts/
 .playwright-mcp/
 .orig
