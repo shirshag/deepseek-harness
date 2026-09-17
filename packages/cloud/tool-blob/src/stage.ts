@@ -17,6 +17,15 @@ export const STAGING_DIRNAME = '.dsh-cloud'
 /** Manifest file stored at the staging root. */
 export const MANIFEST_FILENAME = 'manifest.json'
 
+/**
+ * Which store a staged file came from. Only `blob-store` entries carry a `blob`
+ * that `ctx.blobStore` can address, so only they may be pushed back; a
+ * `knowledge-base` entry's `blob` is a storage URL reached through a signed URL
+ * the host cannot re-mint. Absent means `blob-store`, so manifests written
+ * before this field stay readable.
+ */
+export type ManifestOrigin = 'blob-store' | 'knowledge-base'
+
 /** One staged file's reverse mapping, recorded at pull time. */
 export interface ManifestEntry {
   /** Source blob path relative to the provider's configured root. */
@@ -25,6 +34,8 @@ export interface ManifestEntry {
   readonly etag: string
   /** ISO-8601 timestamp of the pull or push that recorded this entry. */
   readonly pulledAt: string
+  /** Store this file came from; absent means `blob-store`. */
+  readonly origin?: ManifestOrigin
 }
 
 /** Durable mapping from staged local paths to their cloud sources. */

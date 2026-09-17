@@ -52,7 +52,7 @@ const NS = 'workspace'
  * provides a waitable service. apply therefore depends on each slot
  * declaration through `slots.inject()` instead of assuming order.
  */
-export const inject = ['slots', 'sessions', 'workspaces', 'locale', 'connection', 'conversation', 'inputTriggers']
+export const inject = ['slots', 'sessions', 'workspaces', 'locale', 'connection', 'conversation', 'inputTriggers', 'knowledgeBase']
 
 /**
  * Register the browser and picker once their slot declarations are on the
@@ -112,6 +112,7 @@ export function apply(ctx: ClientContext): void {
     },
     createWorkspace: input => ctx.workspaces.create(input),
     cloud: ctx.connection.api,
+    knowledgeBase: ctx.knowledgeBase,
     addCloudFileReference: (sessionId, label, path) => ctx.conversation.input.appendReference(
       sessionId,
       cloudFileReference(label, path),

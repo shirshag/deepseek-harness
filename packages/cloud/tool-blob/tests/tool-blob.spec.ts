@@ -147,6 +147,7 @@ describe('registration and schema', () => {
     for (const name of ['cloud_ls', 'cloud_pull', 'cloud_push']) {
       expect(ctx.tools.get(name)?.name).toBe(name)
     }
+    expect((await ctx.systemPrompt.assemble()).sections.some(item => item.name === 'tool:cloud')).toBe(true)
   })
 
   it('honors the per-tool enablement flags', async () => {
@@ -154,6 +155,22 @@ describe('registration and schema', () => {
     expect(ctx.tools.get('cloud_ls')).toBeUndefined()
     expect(ctx.tools.get('cloud_pull')).toBeUndefined()
     expect(ctx.tools.get('cloud_push')).toBeUndefined()
+  })
+
+  // The shipped presets mount this plugin with every tool off when no storage
+  // provider is configured: the staging half still serves Knowledge Base
+  // downloads, which reach the host over a signed URL and touch no provider.
+  // Guidance describing cloud_* tools would then name tools the model was
+  // never handed, which is how a model spends a turn calling one.
+  it('withholds the prompt guidance when every tool is off, keeping cloudWorkspace', async () => {
+    const { ctx } = await boot({ ls: false, pull: false, push: false })
+    expect((await ctx.systemPrompt.assemble()).sections.some(item => item.name === 'tool:cloud')).toBe(false)
+    expect(ctx.get('cloudWorkspace')).toBeDefined()
+  })
+
+  it('keeps the prompt guidance while any one tool remains on', async () => {
+    const { ctx } = await boot({ ls: true, pull: false, push: false })
+    expect((await ctx.systemPrompt.assemble()).sections.some(item => item.name === 'tool:cloud')).toBe(true)
   })
 })
 

@@ -50,3 +50,22 @@ export const cloudStagedRequestSchema = z.object({
 export const cloudStagedValueSchema = z.object({
   files: z.array(z.object({ source: z.string(), destination: z.string() })),
 }) satisfies z.ZodType<Wire<ResponseValue<'cloud.staged'>>>
+
+/**
+ * cloud.stageSignedUrl request. The bounds here only keep absurd values off the
+ * wire; the host separately validates the URL against its storage-host
+ * allowlist, since a signed URL is a bearer capability.
+ */
+export const cloudStageSignedUrlRequestSchema = z.object({
+  sessionId: sessionIdSchema,
+  url: z.string().min(1).max(4096),
+  kbId: z.string().min(1).max(256),
+  docId: z.string().min(1).max(256),
+  fileName: z.string().min(1).max(256),
+}) satisfies z.ZodType<Wire<RequestPayload<'cloud.stageSignedUrl'>>>
+
+/** cloud.stageSignedUrl response. */
+export const cloudStageSignedUrlValueSchema = z.object({
+  files: z.array(z.object({ source: z.string(), destination: z.string() })),
+  totalBytes: z.number(),
+}) satisfies z.ZodType<Wire<ResponseValue<'cloud.stageSignedUrl'>>>

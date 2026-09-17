@@ -319,6 +319,9 @@ function fakeApi(overrides: Partial<{ muxFrames: MuxFrame[]; hostFrames: HostFra
       async staged(request) {
         return { rpcId: request.rpcId, result: { ok: true, value: { files: [] } } }
       },
+      async stageSignedUrl(request) {
+        return { rpcId: request.rpcId, result: { ok: true, value: { files: [], totalBytes: 0 } } }
+      },
     },
   }
 }

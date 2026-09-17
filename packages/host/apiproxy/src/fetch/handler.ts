@@ -70,7 +70,7 @@ import {
   subagentListRequestSchema,
   subagentPromptRequestSchema,
 } from '../api/subagents.schema.ts'
-import { cloudDownloadRequestSchema, cloudListRequestSchema, cloudStagedRequestSchema } from '../api/cloud.schema.ts'
+import { cloudDownloadRequestSchema, cloudListRequestSchema, cloudStageSignedUrlRequestSchema, cloudStagedRequestSchema } from '../api/cloud.schema.ts'
 
 /**
  * Unary dispatch table, keyed by (and compiler-locked to) RpcMethodMap: a map row without a
@@ -145,6 +145,7 @@ const UNARY_ROUTES: UnaryRoutes = {
   'cloud.list': { schema: cloudListRequestSchema, invoke: (api, r, signal) => api.cloud.list(r, signal) },
   'cloud.download': { schema: cloudDownloadRequestSchema, invoke: (api, r, signal) => api.cloud.download(r, signal) },
   'cloud.staged': { schema: cloudStagedRequestSchema, invoke: (api, r) => api.cloud.staged(r) },
+  'cloud.stageSignedUrl': { schema: cloudStageSignedUrlRequestSchema, invoke: (api, r, signal) => api.cloud.stageSignedUrl(r, signal) },
 }
 
 /** Route lookup that narrows an arbitrary path segment to a map key (single cast point for the string→key refinement). */

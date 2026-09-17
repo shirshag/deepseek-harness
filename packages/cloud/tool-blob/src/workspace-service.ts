@@ -7,12 +7,18 @@
 import type { BlobListRequest, BlobListResult, BlobStoreRuntime } from '@gyaani/dsh-blob-store'
 import { pullPath } from './pull.ts'
 import { readManifest, resolveStageRootForWorkspace, writeManifest } from './stage.ts'
+import { stageSignedUrl } from './signed-url.ts'
+import type { FetchLike, SignedUrlStageRequest } from './signed-url.ts'
 import type { PullCaps } from './pull.ts'
 
 /** Resolved browser-transfer configuration owned by the cloud tool consumer. */
 export interface CloudWorkspaceOptions extends PullCaps {
   /** Absolute staging root override; otherwise the session workspace owns `.dsh-cloud`. */
   readonly stagingDir?: string
+  /** Host patterns a browser-supplied signed storage URL may target. */
+  readonly signedUrlHosts: readonly string[]
+  /** Transport for signed storage requests; the global `fetch` when omitted. */
+  readonly fetchImpl?: FetchLike
 }
 
 /** Values returned after staging one browser-selected cloud path. */
@@ -87,6 +93,46 @@ export class CloudWorkspaceService {
       files: outcome.files.map(file => ({ source: file.source, destination: file.destination })),
       totalBytes: outcome.totalBytes,
       ...(outcome.truncated === undefined ? {} : { truncated: true }),
+    }
+  }
+
+  /**
+   * Stage one Knowledge Base document from the read-only signed URL the browser
+   * resolved, and record it in the shared manifest so it survives reopening the
+   * session. The entry is marked `knowledge-base`, which `cloud_push` refuses:
+   * the host holds no credential that could write the document back.
+   * @param cwd - active session workspace directory.
+   * @param request - document identity and its signed storage URL.
+   * @param signal - cancellation signal forwarded to the storage request.
+   * @returns the staged file and transfer summary.
+   */
+  async stageSignedUrl(
+    cwd: string | undefined,
+    request: SignedUrlStageRequest,
+    signal?: AbortSignal,
+  ): Promise<CloudWorkspaceDownload> {
+    const stageRoot = resolveStageRootForWorkspace(this.options.stagingDir, cwd)
+    const staged = await stageSignedUrl(stageRoot, request, {
+      maxObjectBytes: this.options.maxObjectBytes,
+      allowedHosts: this.options.signedUrlHosts,
+      fetchImpl: this.options.fetchImpl ?? globalThis.fetch.bind(globalThis),
+    }, signal)
+    const manifest = await readManifest(stageRoot)
+    await writeManifest(stageRoot, {
+      version: 1,
+      entries: {
+        ...manifest.entries,
+        [staged.destination]: {
+          blob: staged.source,
+          etag: staged.etag,
+          pulledAt: new Date().toISOString(),
+          origin: 'knowledge-base',
+        },
+      },
+    })
+    return {
+      files: [{ source: staged.source, destination: staged.destination }],
+      totalBytes: staged.totalBytes,
     }
   }
 }

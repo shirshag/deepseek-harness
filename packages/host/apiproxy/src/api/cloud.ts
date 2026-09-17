@@ -59,4 +59,25 @@ export interface CloudApi {
     totalBytes: number
     truncated?: boolean
   }>>
+
+  /**
+   * Stage one Knowledge Base document into the session workspace's
+   * `.dsh-cloud` area from a read-only signed storage URL. The Workbench
+   * credential never leaves the browser, so the browser resolves the signed URL
+   * and the host fetches the bytes with that URL alone; the host validates it
+   * against the configured storage-host allowlist before requesting it.
+   * @param request - session, signed URL, and the document identity that fixes the staged path.
+   * @param signal - cancellation forwarded to the storage request.
+   * @returns the staged relative path and transfer metadata.
+   */
+  stageSignedUrl(request: RpcRequest<{
+    sessionId: SessionId
+    url: string
+    kbId: string
+    docId: string
+    fileName: string
+  }>, signal?: AbortSignal): Promise<RpcResponse<{
+    files: { source: string; destination: string }[]
+    totalBytes: number
+  }>>
 }

@@ -38,6 +38,14 @@ async function bench() {
   const cloud = {
     list: vi.fn(async () => ({ result: { ok: true as const, value: { entries: [] } } })),
     download: vi.fn(async () => ({ result: { ok: true as const, value: { files: [], totalBytes: 0 } } })),
+    stageSignedUrl: vi.fn(async () => ({ result: { ok: true as const, value: { files: [], totalBytes: 0 } } })),
+  }
+  const knowledgeBase = {
+    tenant: vi.fn(() => undefined),
+    subscribe: vi.fn(() => () => {}),
+    listBases: vi.fn(async () => ({ items: [] })),
+    listDocuments: vi.fn(async () => ({ items: [] })),
+    signedUrl: vi.fn(async () => ''),
   }
   ctx.provide('workspaces', {
     create, startSession, rename, insertSessionBefore,
@@ -46,11 +54,12 @@ async function bench() {
   ctx.provide('connection', { api: { cloud } } as never)
   ctx.provide('conversation', { input: { appendReference } } as never)
   ctx.provide('inputTriggers', { registerSource } as never)
+  ctx.provide('knowledgeBase', knowledgeBase as never)
   const locale = new LocaleRuntime(ctx)
   ctx.provide('locale', locale)
   return {
     ctx, slots: ctx.get('slots') as SlotRegistry, locale, create, startSession, rename,
-    insertSessionBefore, open, clear, search, renameSession, binding, fork, cloud, appendReference, registerSource,
+    insertSessionBefore, open, clear, search, renameSession, binding, fork, cloud, knowledgeBase, appendReference, registerSource,
   }
 }
 
@@ -64,7 +73,7 @@ function declare(slots: SlotRegistry, ...names: HoleName[]): () => void {
 
 describe('ui-workspace apply', () => {
   it('declares the services it drives', () => {
-    expect(inject).toEqual(['slots', 'sessions', 'workspaces', 'locale', 'connection', 'conversation', 'inputTriggers'])
+    expect(inject).toEqual(['slots', 'sessions', 'workspaces', 'locale', 'connection', 'conversation', 'inputTriggers', 'knowledgeBase'])
   })
 
   it('registers browser and pickers for declarations arriving before or after apply', async () => {

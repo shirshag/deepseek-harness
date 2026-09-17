@@ -31,6 +31,7 @@ import type {
   SessionId, SessionSearchResultItem, WorkspaceId, WorkspaceView,
 } from '@gyaani/dsh-client-runtime/client'
 import type { IApiClient } from '@gyaani/dsh-client-connection/client'
+import type { KnowledgeBaseService } from '@gyaani/dsh-client-knowledge-base/client'
 import type { createWorkspaceViewStore } from '../stores.ts'
 
 /**
@@ -138,6 +139,8 @@ export type WorkspaceBrowserInjected = DirectoryPickingInjected & {
   createWorkspace: (input: { path: string }) => Promise<WorkspaceView>
   /** Cloud file listing and workspace staging methods from the shared host API. */
   cloud: Pick<IApiClient, 'cloud'>
+  /** Knowledge Base reads carrying the browser's Workbench session credential. */
+  knowledgeBase: KnowledgeBaseService
   /** Append a staged cloud file as a structured reference in one session's draft. */
   addCloudFileReference: (sessionId: SessionId, label: string, path: string) => boolean
 }

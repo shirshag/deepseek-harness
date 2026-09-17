@@ -757,6 +757,7 @@ export function WorkspaceBrowser({
   insertSessionBefore,
   createWorkspace,
   cloud,
+  knowledgeBase,
   addCloudFileReference,
   searchSessions,
   searchResultLimit,
@@ -1278,6 +1279,7 @@ export function WorkspaceBrowser({
         onClose={() => { setCloudFilesOpen(false) }}
         sessionId={currentSessionId}
         api={cloud}
+        knowledgeBase={knowledgeBase}
         onAddToMessage={file => currentSessionId !== undefined
           && addCloudFileReference(currentSessionId, file.label, `.dsh-cloud/${file.destination}`)}
       />

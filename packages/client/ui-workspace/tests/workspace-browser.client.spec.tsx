@@ -74,8 +74,8 @@ function mount(
       },
     },
   }))
-  const cloudDownload = vi.fn(async () => ({
-    result: { ok: true as const, value: { files: [{ source: 'summary.pdf', destination: 'summary.pdf' }], totalBytes: 2048 } },
+  const cloudStage = vi.fn(async () => ({
+    result: { ok: true as const, value: { files: [{ source: 'https://store.example.com/c/d1', destination: 'summary.pdf' }], totalBytes: 2048 } },
   }))
   const cloudStaged = vi.fn(async () => ({ result: { ok: true as const, value: { files: stagedFiles } } }))
   const addCloudFileReference = vi.fn(() => true)
@@ -102,8 +102,25 @@ function mount(
       cloud: {
         staged: cloudStaged,
         list: cloudList,
-        download: cloudDownload,
+        stageSignedUrl: cloudStage,
       },
+    } as never,
+    knowledgeBase: {
+      tenant: () => ({ clientId: 'c1', orgId: 'o1' }),
+      subscribe: () => () => {},
+      listBases: async () => ({ items: [{ id: 'kb1', name: 'Policies', ingestedDocuments: 1, totalDocuments: 1 }] }),
+      listDocuments: async () => ({
+        items: [{
+          id: 'd1',
+          knowledgeBaseId: 'kb1',
+          fileName: 'summary.pdf',
+          fileType: '.pdf',
+          blobUrl: 'https://store.example.com/c/d1_summary.pdf',
+          createdAt: '2026-09-01T00:00:00Z',
+          ingestionStatus: 'ingested',
+        }],
+      }),
+      signedUrl: async () => 'https://store.example.com/c/d1?sig=s&sp=r&se=2099-01-01T00:00:00Z',
     } as never,
     addCloudFileReference,
     useDirectoryFlow: bindSnapshotSelector({ getSnapshot: () => true, subscribe: () => () => {} }),
@@ -112,7 +129,7 @@ function mount(
     ...overrides,
   }
   const view = render(<WorkspaceBrowser {...props} />)
-  return { view, props, store, cloudDownload, cloudStaged, addCloudFileReference }
+  return { view, props, store, cloudStage, cloudStaged, addCloudFileReference }
 }
 
 /** Re-render with (possibly) changed props — WorkspaceBrowser has no side channel. */
@@ -122,20 +139,31 @@ function rerender(b: ReturnType<typeof mount>, overrides: Partial<WorkspaceBrows
 }
 
 describe('WorkspaceBrowser', () => {
-  it('stages a cloud document and adds its friendly reference to the current message', async () => {
+  /** Open the Knowledge Base dialog and descend into the one listed knowledge base. */
+  async function openDocuments(): Promise<void> {
+    fireEvent.click(screen.getByLabelText('Knowledge Base'))
+    fireEvent.click(await screen.findByText('Policies'))
+    await screen.findByText('summary.pdf')
+  }
+
+  it('stages a Knowledge Base document and adds its friendly reference to the current message', async () => {
     const b = mount({
       useSessions: hook(sessionState([summary('active', 1)], { current: sid('active') })),
     })
-    fireEvent.click(screen.getByLabelText('Knowledge Base'))
-    await screen.findByText('summary.pdf')
-    expect(screen.getByText('2 KB')).toBeTruthy()
+    await openDocuments()
     fireEvent.click(screen.getByRole('button', { name: 'Download' }))
     await screen.findByText('Available in this workspace')
     expect(screen.queryByText('Downloaded to .dsh-cloud/summary.pdf')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Use in chat' }))
     expect(b.addCloudFileReference).toHaveBeenCalledWith(sid('active'), 'summary.pdf', '.dsh-cloud/summary.pdf')
     await screen.findByRole('button', { name: 'Added to message' })
-    expect(b.cloudDownload).toHaveBeenCalledWith({ sessionId: sid('active'), path: 'summary.pdf' })
+    expect(b.cloudStage).toHaveBeenCalledWith({
+      sessionId: sid('active'),
+      url: 'https://store.example.com/c/d1?sig=s&sp=r&se=2099-01-01T00:00:00Z',
+      kbId: 'kb1',
+      docId: 'd1',
+      fileName: 'summary.pdf',
+    })
   })
 
   it('keeps a staged file out of the message when the composer refuses the reference', async () => {
@@ -143,8 +171,7 @@ describe('WorkspaceBrowser', () => {
       useSessions: hook(sessionState([summary('active', 1)], { current: sid('active') })),
       addCloudFileReference: vi.fn(() => false),
     })
-    fireEvent.click(screen.getByLabelText('Knowledge Base'))
-    await screen.findByText('summary.pdf')
+    await openDocuments()
     fireEvent.click(screen.getByRole('button', { name: 'Download' }))
     await screen.findByText('Available in this workspace')
     fireEvent.click(screen.getByRole('button', { name: 'Use in chat' }))
@@ -156,14 +183,15 @@ describe('WorkspaceBrowser', () => {
       useSessions: hook(sessionState([summary('active', 1)], { current: sid('active') })),
     }, [{ source: 'reports/summary.pdf', destination: 'reports/summary.pdf' }])
     fireEvent.click(screen.getByLabelText('Knowledge Base'))
+    // The manifest is the only source here: the dialog opens on the knowledge
+    // base list, so the staged row is the sole `summary.pdf` on screen.
     await screen.findByText('Available in this workspace')
-    await screen.findByText('Available in this workspace')
-    expect(screen.getAllByText('summary.pdf')).toHaveLength(2)
+    expect(screen.getAllByText('summary.pdf')).toHaveLength(1)
     expect(b.cloudStaged).toHaveBeenCalledWith({ sessionId: sid('active') })
     fireEvent.click(screen.getByRole('button', { name: 'Done' }))
     fireEvent.click(screen.getByLabelText('Knowledge Base'))
     await screen.findByText('Available in this workspace')
-    expect(screen.getAllByText('summary.pdf')).toHaveLength(2)
+    expect(screen.getAllByText('summary.pdf')).toHaveLength(1)
   })
 
   it('prunes deleted Workspace view state only after the Workspace baseline is ready', async () => {

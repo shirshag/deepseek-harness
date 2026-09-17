@@ -1,7 +1,7 @@
 {
   "name": "@gyaani/dsh-web-app",
   "description": "The dsh browser-surface bundle: the web patch layer over dsh-base plus the runtime glue plugin (frontend dist serving, web-surface prompt, bash runtime variables, URL line)",
-  "version": "0.1.0-rc.5",
+  "version": "0.1.0-rc.6",
   "publishConfig": {
     "access": "public"
   },
@@ -105,7 +105,8 @@
     "@gyaani/dsh-storage-json": "workspace:^",
     "@gyaani/dsh-workspace": "workspace:^",
     "@gyaani/schemastery": "workspace:^",
-    "commander": "^15.0.0"
+    "commander": "^15.0.0",
+    "@gyaani/dsh-client-knowledge-base": "workspace:^"
   },
   "peerDependencies": {
     "@gyaani/cordis-plugin-loader": "workspace:^",

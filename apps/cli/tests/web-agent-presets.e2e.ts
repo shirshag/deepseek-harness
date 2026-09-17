@@ -235,6 +235,28 @@ describe('the shipped Web composition', () => {
     }
   })
 
+  // This file boots with AZURE_CONTAINER_NAME unset, which is the shape of an
+  // ordinary install: nobody configures a blob container to use the Knowledge
+  // Base, because the Knowledge Base is not in one. The seam that receives a
+  // staged document must therefore mount without it. `standard` once gated the
+  // whole cloud-storage group on that variable, which left the Knowledge Base
+  // dialog reporting that it needed Azure credentials it has no use for.
+  it('mounts workspace staging under `standard` with no blob container configured', async () => {
+    expect(process.env.AZURE_CONTAINER_NAME).toBeUndefined()
+    const handle = await ctx.agents.create({
+      sessionId: SessionId('preset-standard-no-container'),
+      setup: agentCtx => ctx.agentPresets.mount(agentCtx, 'standard').then(() => undefined),
+    })
+    try {
+      expect(ctx.agentPresets.serviceFor(handle.agent, 'cloudWorkspace')).toBeDefined()
+      // The provider, and with it every model-facing cloud_* tool, stays off:
+      // they would have no store to reach. Only the staging half survives.
+      expect(toolNames(ctx, handle.agent).filter(name => name.startsWith('cloud_'))).toEqual([])
+    } finally {
+      await handle.dispose()
+    }
+  })
+
   it('keeps two differently composed sessions independent', async () => {
     const full = await ctx.agents.create({
       sessionId: SessionId('preset-both-full'),

@@ -68,7 +68,7 @@ import {
   subagentListValueSchema,
   subagentPromptValueSchema,
 } from '../api/subagents.schema.ts'
-import { cloudDownloadValueSchema, cloudListValueSchema, cloudStagedValueSchema } from '../api/cloud.schema.ts'
+import { cloudDownloadValueSchema, cloudListValueSchema, cloudStageSignedUrlValueSchema, cloudStagedValueSchema } from '../api/cloud.schema.ts'
 
 /**
  * Client consumption face of the contract (shape a): same domain tree as ApiProxy, but unary
@@ -168,6 +168,7 @@ export interface IApiClient {
     list(payload: RequestPayload<'cloud.list'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'cloud.list'>>>
     download(payload: RequestPayload<'cloud.download'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'cloud.download'>>>
     staged(payload: RequestPayload<'cloud.staged'>): Promise<RpcResponse<ResponseValue<'cloud.staged'>>>
+    stageSignedUrl(payload: RequestPayload<'cloud.stageSignedUrl'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'cloud.stageSignedUrl'>>>
   }
   /** client-response passthrough (rpcId is a backfill of the server-request's id — never minted here). */
   respond(message: ClientResponse, signal?: AbortSignal): Promise<RpcReceipt>
@@ -234,6 +235,7 @@ const UNARY_VALUE_SCHEMAS: { [K in keyof RpcMethodMap]: z.ZodType<Wire<ResponseV
   'cloud.list': cloudListValueSchema,
   'cloud.download': cloudDownloadValueSchema,
   'cloud.staged': cloudStagedValueSchema,
+  'cloud.stageSignedUrl': cloudStageSignedUrlValueSchema,
 }
 
 /** Default timeout for bounded unary calls (rpc-compare 2026-07-19: a hung host must not leave callers pending forever). */
@@ -517,6 +519,11 @@ export abstract class AbstractApiClient implements IApiClient {
     list: (payload, signal) => this.callUnary('cloud.list', payload, signal),
     download: (payload, signal) => this.callUnary('cloud.download', payload, signal),
     staged: payload => this.callUnary('cloud.staged', payload),
+    // Staging transfers a whole document at the user's pace, so it may outlive
+    // the normal unary deadline. Caller and connection aborts still apply.
+    stageSignedUrl: (payload, signal) => this.callUnary(
+      'cloud.stageSignedUrl', payload, signal, 'caller-signal-only',
+    ),
   }
 
   readonly events: IApiClient['events'] = {

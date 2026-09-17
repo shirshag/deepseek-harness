@@ -102,12 +102,20 @@
 
 # Cloud storage stays agent-scoped: the provider resolves credentials from the
 # host environment for each operation, while the UI and tools receive only
-# directory entries and staged workspace files. A deployment opts in by setting
-# both AZURE_STORAGE_CONNECTION_STRING and AZURE_CONTAINER_NAME before launch.
+# directory entries and staged workspace files.
+#
+# The seam mounts unconditionally and only the Azure PROVIDER row is gated.
+# BlobStoreRuntime picks a provider at call time rather than at mount time, so
+# a deployment with no container still gets `cloudWorkspace` — and that is what
+# stages Knowledge Base documents, which arrive over a browser-resolved signed
+# URL and need no Azure credential on the host. Gating the whole group took the
+# Knowledge Base down with it.
+#
+# The model-facing cloud_* tools stay off without a container: they have no
+# provider to reach, so offering them would only produce failing calls.
 - id: cloud-storage
   name: cordis:group
   group: true
-  disabled: !!js process.env.AZURE_CONTAINER_NAME === undefined
   isolate:
     blobStore: true
     cloudWorkspace: true
@@ -117,11 +125,16 @@
 
     - id: blob-store-azure
       name: '@gyaani/dsh-blob-store-azure'
+      disabled: !!js process.env.AZURE_CONTAINER_NAME === undefined
       config:
         containerName: !!js process.env.AZURE_CONTAINER_NAME
 
     - id: tool-blob
       name: '@gyaani/dsh-tool-blob'
+      config:
+        ls: !!js process.env.AZURE_CONTAINER_NAME !== undefined
+        pull: !!js process.env.AZURE_CONTAINER_NAME !== undefined
+        push: !!js process.env.AZURE_CONTAINER_NAME !== undefined
 
 # ── plan mode ───────────────────────────────────────────────────────────────
 

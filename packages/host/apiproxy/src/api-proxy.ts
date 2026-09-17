@@ -79,7 +79,6 @@ import type { JobSnapshot } from '@gyaani/dsh-jobs'
 // Type-only: resolves `ctx.get('sessionProjectionCache')` (the cold listing column).
 import type {} from '@gyaani/dsh-session-projection-cache'
 // GoalError narrows domain rejections to their stable codes at the wire boundary.
-import { dshHomePath } from '@gyaani/dsh-home-paths'
 import { GoalError } from '@gyaani/dsh-goal'
 import type { GoalRef as CoreGoalRef } from '@gyaani/dsh-goal'
 // Type-only edges: resolve the command-change stream and `ctx.get('skills')`.
@@ -1857,17 +1856,16 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
     const presets = ctx.get('agentPresets')
     const cloudWorkspace = presets?.serviceFor(agent, 'cloudWorkspace') ?? ctx.get('cloudWorkspace')
     if (cloudWorkspace === undefined) {
-      // The shipped presets gate their whole cloud-storage group on
-      // AZURE_CONTAINER_NAME, so the overwhelmingly common cause is an
-      // unconfigured environment rather than a composition that omits the
-      // plugin — name the exact variables and file instead of the plugin.
+      // This is now a composition fact, not an environment one: the shipped
+      // presets mount the staging seam whether or not a storage provider is
+      // configured, so reaching here means the selected preset omits the
+      // cloud-storage group entirely. Naming Azure credentials here would send
+      // the reader after a variable that changes nothing.
       return {
         error: {
           code: 'internal',
-          message: 'Knowledge Base is not configured for this session.'
-            + ` Set AZURE_STORAGE_CONNECTION_STRING and AZURE_CONTAINER_NAME in ${dshHomePath('.env')}`
-            + ' (or export them before launch) and restart, then select the "standard" or "code" agent preset'
-            + ' — "minimal" and "cordis" mount no cloud storage.',
+          message: 'This session\'s agent preset mounts no workspace staging.'
+            + ' Select the "standard" or "code" agent preset — "minimal" and "cordis" mount none.',
           details: {},
         },
       }
@@ -3623,6 +3621,29 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
         } catch (error: unknown) {
           if (signal !== undefined && isAborted(signal)) return err(request, { code: 'cancelled', message: 'cloud download was aborted', details: {} })
           return err(request, { code: 'internal', message: `cloud download failed: ${error instanceof Error ? error.message : String(error)}`, details: {} })
+        }
+      },
+
+      async stageSignedUrl(request, signal) {
+        if (signal !== undefined && isAborted(signal)) return err(request, { code: 'cancelled', message: 'Knowledge Base staging was aborted', details: {} })
+        const found = await agentFor(request.payload.sessionId)
+        if ('error' in found) return err(request, found.error)
+        const cloudWorkspace = cloudWorkspaceFor(found.agent)
+        if ('error' in cloudWorkspace) return err(request, cloudWorkspace.error)
+        const { url, kbId, docId, fileName } = request.payload
+        try {
+          const outcome = await cloudWorkspace.stageSignedUrl(
+            found.agent.session.header.cwd,
+            { url, kbId, docId, fileName },
+            signal,
+          )
+          if (signal !== undefined && isAborted(signal)) return err(request, { code: 'cancelled', message: 'Knowledge Base staging was aborted', details: {} })
+          return ok(request, { files: [...outcome.files], totalBytes: outcome.totalBytes })
+        } catch (error: unknown) {
+          if (signal !== undefined && isAborted(signal)) return err(request, { code: 'cancelled', message: 'Knowledge Base staging was aborted', details: {} })
+          // The signed URL carries its signature in the query, so the message is
+          // built from the failure alone and never echoes the request payload.
+          return err(request, { code: 'internal', message: `Knowledge Base staging failed: ${error instanceof Error ? error.message : String(error)}`, details: {} })
         }
       },
     },

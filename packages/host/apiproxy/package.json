@@ -1,7 +1,7 @@
 {
   "name": "@gyaani/dsh-host-apiproxy",
   "description": "API gateway: the ApiProxy contract (api/), the fetch carrier pair (fetch/), and the host-side gateway plugin providing ctx.apiProxy",
-  "version": "0.1.0-rc.5",
+  "version": "0.1.0-rc.6",
   "publishConfig": {
     "access": "public"
   },
@@ -54,7 +54,6 @@
     "@gyaani/dsh-tool-blob": "workspace:^",
     "@gyaani/dsh-credentials": "workspace:^",
     "@gyaani/dsh-goal": "workspace:^",
-    "@gyaani/dsh-home-paths": "workspace:^",
     "@gyaani/dsh-host-directory-picker": "workspace:^",
     "@gyaani/dsh-llm": "workspace:^",
     "@gyaani/dsh-native-command": "workspace:^",

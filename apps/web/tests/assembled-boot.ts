@@ -34,6 +34,9 @@ const PLUGINS: readonly (WebBootEntry & { bundlePath: string })[] = [
   { id: '@gyaani/dsh-client-ui-input-trigger', bundlePath: 'packages/client/ui-input-trigger/lib/client.js', url: '/plugins/ui-input-trigger.js', rev: 'fx', inject: ['@gyaani/dsh-client-runtime', '@gyaani/dsh-client-locale'] },
   { id: '@gyaani/dsh-client-ui-tool', bundlePath: 'packages/client/ui-tool/lib/client.js', url: '/plugins/ui-tool.js', rev: 'fx', inject: ['@gyaani/dsh-client-runtime', '@gyaani/dsh-client-locale', '@gyaani/dsh-client-ui-conversation'] },
   { id: '@gyaani/dsh-client-ui-workflow-run', bundlePath: 'packages/client/ui-workflow-run/lib/client.js', url: '/plugins/ui-workflow-run.js', rev: 'fx', inject: ['@gyaani/dsh-client-locale', '@gyaani/dsh-client-runtime', '@gyaani/dsh-client-ui-conversation'] },
+  // ui-workspace injects ctx.knowledgeBase for its Knowledge Base dialog, so the
+  // provider has to be in this graph or the whole browsing region stays pending.
+  { id: '@gyaani/dsh-client-knowledge-base', bundlePath: 'packages/client/knowledge-base/lib/client.js', url: '/plugins/knowledge-base.js', rev: 'fx', inject: ['@gyaani/dsh-client-access'] },
   {
     id: '@gyaani/dsh-client-ui-workspace',
     bundlePath: 'packages/client/ui-workspace/lib/client.js',
@@ -44,6 +47,7 @@ const PLUGINS: readonly (WebBootEntry & { bundlePath: string })[] = [
       '@gyaani/dsh-client-ui-conversation',
       '@gyaani/dsh-client-ui-input-trigger',
       '@gyaani/dsh-client-ui-sidebar',
+      '@gyaani/dsh-client-knowledge-base',
     ],
   },
   { id: '@gyaani/dsh-session-log-export', bundlePath: 'packages/session-query/session-log-export/lib/client.js', url: '/plugins/session-log-download.js', rev: 'fx', inject: ['@gyaani/dsh-client-ui-commands', '@gyaani/dsh-client-ui-conversation'] },

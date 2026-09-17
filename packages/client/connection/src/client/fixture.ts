@@ -2993,6 +2993,13 @@ function createFixtureWorld(options: FixtureOptions): FixtureWorld {
         files: [{ source: request.payload.path, destination: request.payload.path }],
         totalBytes: 0,
       }),
+      stageSignedUrl: request => ok(request, {
+        files: [{
+          source: request.payload.url,
+          destination: `kb/${request.payload.kbId}/${request.payload.docId}/${request.payload.fileName}`,
+        }],
+        totalBytes: 0,
+      }),
     },
     respond(message: ClientResponse): Promise<RpcReceipt> {
       // Same routing discipline as the host: rpcId first, then the payload's
@@ -3165,6 +3172,7 @@ export class FixtureApiClient extends AbstractApiClient {
       case 'cloud.list': return this.api.cloud.list(request, signal)
       case 'cloud.download': return this.api.cloud.download(request, signal)
       case 'cloud.staged': return this.api.cloud.staged(request)
+      case 'cloud.stageSignedUrl': return this.api.cloud.stageSignedUrl(request, signal)
     }
   }
 

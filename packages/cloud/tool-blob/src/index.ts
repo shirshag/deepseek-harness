@@ -32,8 +32,10 @@ export {
   resolveStageRootForWorkspace,
   writeManifest,
 } from './stage.ts'
-export type { Manifest, ManifestEntry } from './stage.ts'
+export type { Manifest, ManifestEntry, ManifestOrigin } from './stage.ts'
 export { listAllUnder, pullPath } from './pull.ts'
+export { KNOWLEDGE_BASE_DIRNAME, assertSignedReadUrl, signedUrlDestination, stageSignedUrl } from './signed-url.ts'
+export type { FetchLike, SignedUrlCaps, SignedUrlStageRequest, SignedUrlStaged } from './signed-url.ts'
 
 /** Cordis plugin name used by loader diagnostics. */
 export const name = 'tool-blob'
@@ -49,6 +51,9 @@ export const DEFAULT_PULL_MAX_FILES = 64
 
 /** Default stop-and-report bound on one pull's total bytes (256 MiB). */
 export const DEFAULT_PULL_MAX_TOTAL_BYTES = 268_435_456
+
+/** Default hosts a browser-supplied signed storage URL may target. */
+export const DEFAULT_SIGNED_URL_HOSTS = ['*.blob.core.windows.net']
 
 /** Plugin config: which cloud tools to register, staging location, and pull guard rails. */
 export interface Config {
@@ -66,6 +71,13 @@ export interface Config {
   pullMaxFiles?: number
   /** Stop-and-report bound on one pull's total bytes. */
   pullMaxTotalBytes?: number
+  /**
+   * Hosts a browser-supplied signed storage URL may target. The browser holds
+   * the only Knowledge Base credential, so it resolves the signed URL and the
+   * host fetches it; this list is what stops that fetch from reaching anywhere
+   * else. A leading `*.` matches one or more leading labels.
+   */
+  signedUrlHosts?: string[]
 }
 
 export const Config: z<Config> = z.object({
@@ -76,6 +88,7 @@ export const Config: z<Config> = z.object({
   pullMaxObjectBytes: z.number().default(DEFAULT_PULL_MAX_OBJECT_BYTES),
   pullMaxFiles: z.number().default(DEFAULT_PULL_MAX_FILES),
   pullMaxTotalBytes: z.number().default(DEFAULT_PULL_MAX_TOTAL_BYTES),
+  signedUrlHosts: z.array(z.string()).default(DEFAULT_SIGNED_URL_HOSTS),
 })
 
 /** Complete config after schemastery applies every field default. */
@@ -93,11 +106,16 @@ export function apply(ctx: Context, config: Config): void {
   assertPositiveInteger('pullMaxFiles', resolved.pullMaxFiles)
   assertPositiveInteger('pullMaxTotalBytes', resolved.pullMaxTotalBytes)
 
-  ctx.systemPrompt.section({
-    name: 'tool:cloud',
-    order: 112,
-    text: 'The cloud_* tools reach files in mounted cloud object storage. Use cloud_ls to browse, cloud_pull to download a blob or directory into .dsh-cloud for local work with the ordinary file tools, and cloud_push to store edits back. Pulled files record their source version, so cloud_push fails loudly when the remote changed meanwhile; re-pull to inspect or pass force:true to overwrite.',
-  })
+  // A deployment that mounts the staging seam without a storage provider turns
+  // every tool off, and the guidance goes with them: describing cloud_* tools
+  // the model was never given is how a model spends a turn calling one.
+  if (resolved.ls || resolved.pull || resolved.push) {
+    ctx.systemPrompt.section({
+      name: 'tool:cloud',
+      order: 112,
+      text: 'The cloud_* tools reach files in mounted cloud object storage. Use cloud_ls to browse, cloud_pull to download a blob or directory into .dsh-cloud for local work with the ordinary file tools, and cloud_push to store edits back. Pulled files record their source version, so cloud_push fails loudly when the remote changed meanwhile; re-pull to inspect or pass force:true to overwrite.',
+    })
+  }
 
   if (resolved.ls) applyLsTool(ctx)
   // stagingDir is optional WITHOUT a schemastery default, so it is read from the
@@ -110,6 +128,7 @@ export function apply(ctx: Context, config: Config): void {
     maxObjectBytes: resolved.pullMaxObjectBytes,
     maxFiles: resolved.pullMaxFiles,
     maxTotalBytes: resolved.pullMaxTotalBytes,
+    signedUrlHosts: resolved.signedUrlHosts,
   })
   ctx.effect(() => ctx.reflect.provide('cloudWorkspace', workspaceService), 'tool-blob.cloudWorkspace')
   if (resolved.pull) {

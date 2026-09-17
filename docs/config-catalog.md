@@ -2450,10 +2450,17 @@ export interface Config {
   pullMaxFiles?: number
   /** Stop-and-report bound on one pull's total bytes. */
   pullMaxTotalBytes?: number
+  /**
+   * Hosts a browser-supplied signed storage URL may target. The browser holds
+   * the only Knowledge Base credential, so it resolves the signed URL and the
+   * host fetches it; this list is what stops that fetch from reaching anywhere
+   * else. A leading `*.` matches one or more leading labels.
+   */
+  signedUrlHosts?: string[]
 }
 ```
 
-Source: [`packages/cloud/tool-blob/src/index.ts:54`](../packages/cloud/tool-blob/src/index.ts)
+Source: [`packages/cloud/tool-blob/src/index.ts:59`](../packages/cloud/tool-blob/src/index.ts)
 
 <a id="gyaanidsh-tool-fs"></a>
 
@@ -3148,6 +3155,7 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 - `@gyaani/dsh-api-gateway` — requires `typert` ([`packages/api/gateway/src/index.ts`](../packages/api/gateway/src/index.ts))
 - `@gyaani/dsh-api-remotes` ([`packages/api/remotes/src/index.ts`](../packages/api/remotes/src/index.ts))
 - `@gyaani/dsh-client-access` ([`packages/client/access/src/index.ts`](../packages/client/access/src/index.ts))
+- `@gyaani/dsh-client-knowledge-base` ([`packages/client/knowledge-base/src/index.ts`](../packages/client/knowledge-base/src/index.ts))
 - `@gyaani/dsh-client-locale` ([`packages/client/locale/src/index.ts`](../packages/client/locale/src/index.ts))
 - `@gyaani/dsh-client-modules` — requires `loader` ([`packages/client/modules/src/index.ts`](../packages/client/modules/src/index.ts))
 - `@gyaani/dsh-client-runtime` ([`packages/client/runtime/src/index.ts`](../packages/client/runtime/src/index.ts))

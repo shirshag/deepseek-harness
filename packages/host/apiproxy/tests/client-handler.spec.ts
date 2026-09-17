@@ -135,6 +135,7 @@ function scriptedApi(overrides: {
       list: r => ok(r, { entries: [] }),
       download: r => ok(r, { files: [], totalBytes: 0 }),
       staged: r => ok(r, { files: [] }),
+      stageSignedUrl: r => ok(r, { files: [], totalBytes: 0 }),
     },
     events: { mux: () => empty<MuxFrame>(), host: () => empty<HostFrame>(), ...overrides.events },
     respond: overrides.respond ?? (() => Promise.resolve({ accepted: false as const, reason: 'not-pending' as const })),

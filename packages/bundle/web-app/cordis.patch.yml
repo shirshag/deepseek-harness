@@ -162,6 +162,12 @@
     - id: client-access
       name: '@gyaani/dsh-client-access'
 
+    # Knowledge Base reads for the workspace browser. Browser-only, because the
+    # Workbench session credential is: it reads the Gyaani Admin API through
+    # client-access and resolves the signed URL the host stages from.
+    - id: knowledge-base
+      name: '@gyaani/dsh-client-knowledge-base'
+
     # Owns both ends of the web transport: node half binds the gateway to the
     # webserver under /api; browser half is the fetch/SSE client.
     - id: connection

@@ -239,6 +239,7 @@ export class FakeApiClient implements IApiClient {
     staged: payload => this.record('cloud.staged', payload, Promise.resolve(ok({ files: [] }))),
     list: payload => this.record('cloud.list', payload, Promise.resolve(ok({ entries: [] }))),
     download: payload => this.record('cloud.download', payload, Promise.resolve(ok({ files: [], totalBytes: 0 }))),
+    stageSignedUrl: payload => this.record('cloud.stageSignedUrl', payload, Promise.resolve(ok({ files: [], totalBytes: 0 }))),
   }
 
   /** When true, streams never fire onOpen (misbehaving-carrier material for the handshake timeout guard). */

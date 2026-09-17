@@ -79,6 +79,7 @@ export interface RpcMethodMap {
   'cloud.list': CloudApi['list']
   'cloud.download': CloudApi['download']
   'cloud.staged': CloudApi['staged']
+  'cloud.stageSignedUrl': CloudApi['stageSignedUrl']
 }
 
 /** Business request payload of method K (reaches through the RpcRequest narrow form to payload). */

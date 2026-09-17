@@ -1,8 +1,14 @@
-/** Browser dialog for cloud documents available to the active workspace. */
+/** Browser dialog for Knowledge Base documents available to the active workspace. */
 
 import { useEffect, useMemo, useState } from 'react'
 import { Button, IconDownloadOutline16, IconFolderOpen16, IconFolderOpenOutline16, Modal } from '@gyaani/dsh-client-ui-primitives'
-import type { CloudEntry, IApiClient, SessionId } from '@gyaani/dsh-client-connection/client'
+import type { IApiClient, SessionId } from '@gyaani/dsh-client-connection/client'
+import type {
+  KnowledgeBaseId,
+  KnowledgeBaseService,
+  KnowledgeDocument,
+  KnowledgeTenant,
+} from '@gyaani/dsh-client-knowledge-base/client'
 import css from './CloudFilesDialog.module.css'
 
 interface ReadyCloudFile {
@@ -12,22 +18,18 @@ interface ReadyCloudFile {
 }
 
 /**
- * Format a byte value for the compact document list.
- * @param bytes - optional provider-reported object size.
- * @returns a compact human-readable value, or undefined when absent.
+ * Where the browser currently is. The API exposes exactly two levels —
+ * knowledge bases, then their documents — so this is a closed pair rather than
+ * a path that could nest further.
  */
-function formatBytes(bytes: number | undefined): string | undefined {
-  if (bytes === undefined) return undefined
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 102.4) / 10} KB`
-  return `${Math.round(bytes / (1024 * 1024) * 10) / 10} MB`
-}
+type Location =
+  | { readonly kind: 'root' }
+  | { readonly kind: 'base'; readonly id: KnowledgeBaseId; readonly name: string }
 
-/** Return the child label within the current browser directory. */
-function entryLabel(path: string, parent: string): string {
-  const relative = parent === '' ? path : path.startsWith(`${parent}/`) ? path.slice(parent.length + 1) : path
-  return relative.replace(/\/+$/, '')
-}
+/** One row in the browser list. */
+type Entry =
+  | { readonly kind: 'base'; readonly id: KnowledgeBaseId; readonly label: string; readonly meta: string }
+  | { readonly kind: 'document'; readonly document: KnowledgeDocument; readonly label: string; readonly meta: string }
 
 /** Return the final filename segment for a staged relative path. */
 function basename(path: string): string {
@@ -36,66 +38,80 @@ function basename(path: string): string {
   return slash === -1 ? trimmed : trimmed.slice(slash + 1)
 }
 
-/** One breadcrumb location, or the collapsed marker standing in for hidden ones. */
-interface Crumb {
-  readonly label: string
-  readonly path: string
-  /** True for the single marker replacing the hidden middle locations. */
-  readonly elided?: boolean
-}
-
-/** Locations kept at both ends when a deep path is collapsed: root plus the last two. */
-const VISIBLE_CRUMBS = 3
-
 /**
- * Return breadcrumb locations from root through the selected prefix. Deep paths
- * keep the root and the two nearest locations, with one marker standing in for
- * the hidden middle, so the trail stays on one row instead of wrapping.
+ * Summarize one knowledge base's ingestion progress for the meta column. The
+ * API reports no storage size at either listing level, so document counts are
+ * the honest thing to show in its place.
+ * @param ingested - documents that finished ingestion.
+ * @param total - documents registered in the knowledge base.
+ * @returns the meta text.
  */
-function breadcrumbs(path: string): readonly Crumb[] {
-  const parts = path.replace(/\/+$/, '').split('/').filter(Boolean)
-  const all: Crumb[] = [
-    { label: 'Knowledge Base', path: '' },
-    ...parts.map((part, index) => ({ label: part, path: parts.slice(0, index + 1).join('/') })),
-  ]
-  if (all.length <= VISIBLE_CRUMBS + 1) return all
-  const hidden = all.slice(1, -(VISIBLE_CRUMBS - 1))
-  return [
-    all[0] as Crumb,
-    { label: '…', path: (hidden.at(-1) as Crumb).path, elided: true },
-    ...all.slice(-(VISIBLE_CRUMBS - 1)),
-  ]
+function baseMeta(ingested: number, total: number): string {
+  if (total === 0) return 'Empty'
+  return `${String(ingested)}/${String(total)} ready`
 }
 
 /**
- * Render and operate the cloud object browser for one active session.
- * @param props - dialog state, selected session, and shared API client.
- * @returns the cloud browsing modal.
+ * Describe one document for the meta column: its type, plus its ingestion state
+ * while that state still matters to the reader.
+ * @param document - the listed document.
+ * @returns the meta text.
+ */
+function documentMeta(document: KnowledgeDocument): string {
+  const type = document.fileType === '' ? 'Document' : document.fileType.replace(/^\./, '').toUpperCase()
+  return document.ingestionStatus === 'ingested' || document.ingestionStatus === ''
+    ? type
+    : `${type} · ${document.ingestionStatus.replace(/_/g, ' ')}`
+}
+
+/**
+ * Render and operate the Knowledge Base browser for one active session.
+ *
+ * Listing runs in the browser, because only the browser holds the Workbench
+ * session credential. Staging runs on the host, because only the host can write
+ * the session workspace the agent reads from. The read-only signed URL is what
+ * crosses between them: the browser resolves it and hands the host that URL
+ * alone, so the credential never leaves this process.
+ * @param props - dialog state, selected session, shared API client, and Knowledge Base reads.
+ * @returns the Knowledge Base browsing modal.
  */
 export function CloudFilesDialog({
-  open, onClose, sessionId, api, onAddToMessage,
+  open, onClose, sessionId, api, knowledgeBase, onAddToMessage,
 }: {
   open: boolean
   onClose: () => void
   sessionId: SessionId | undefined
   api: Pick<IApiClient, 'cloud'>
+  knowledgeBase: KnowledgeBaseService
   onAddToMessage: (file: ReadyCloudFile) => boolean
 }) {
-  const [path, setPath] = useState('')
-  const [entries, setEntries] = useState<readonly CloudEntry[]>([])
-  const [continuationToken, setContinuationToken] = useState<string | undefined>()
+  const [location, setLocation] = useState<Location>({ kind: 'root' })
+  const [entries, setEntries] = useState<readonly Entry[]>([])
+  const [nextPage, setNextPage] = useState<number | undefined>()
   const [phase, setPhase] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle')
   const [error, setError] = useState<string | undefined>()
-  const [downloading, setDownloading] = useState<string | undefined>()
+  const [staging, setStaging] = useState<string | undefined>()
   const [readyFiles, setReadyFiles] = useState<readonly ReadyCloudFile[]>([])
   const [addedDestinations, setAddedDestinations] = useState<readonly string[]>([])
-  const crumbs = useMemo(() => breadcrumbs(path), [path])
+  const [tenant, setTenant] = useState<KnowledgeTenant | undefined>(() => knowledgeBase.tenant())
+
+  const clientId = tenant?.clientId
+  const orgId = tenant?.orgId
+  const scope = useMemo<KnowledgeTenant | undefined>(
+    () => (clientId === undefined || orgId === undefined ? undefined : { clientId, orgId }),
+    [clientId, orgId],
+  )
+
+  useEffect(() => {
+    setTenant(knowledgeBase.tenant())
+    return knowledgeBase.subscribe(() => { setTenant(knowledgeBase.tenant()) })
+  }, [knowledgeBase])
 
   useEffect(() => {
     if (!open) return
-    setPath('')
+    setLocation({ kind: 'root' })
     setEntries([])
-    setContinuationToken(undefined)
+    setNextPage(undefined)
     setError(undefined)
     setReadyFiles([])
     setAddedDestinations([])
@@ -128,45 +144,62 @@ export function CloudFilesDialog({
       setError('Open a workspace session before browsing the Knowledge Base.')
       return
     }
+    if (scope === undefined) {
+      setPhase('loading')
+      setError(undefined)
+      return
+    }
     const controller = new AbortController()
     setPhase('loading')
     setError(undefined)
-    api.cloud.list({ sessionId, ...(path === '' ? {} : { path }), maxResults: 100 }, controller.signal)
-      .then((response) => {
-        if (controller.signal.aborted) return
-        const result = response.result
-        if (!result.ok) {
-          setPhase('error')
-          setError(result.error.message)
-          return
-        }
-        setEntries(result.value.entries)
-        setContinuationToken(result.value.continuationToken)
-        setPhase('ready')
-      })
-      .catch((reason: unknown) => {
-        if (controller.signal.aborted) return
-        setPhase('error')
-        setError(reason instanceof Error ? reason.message : String(reason))
-      })
+    const page = location.kind === 'root'
+      ? knowledgeBase.listBases({ tenant: scope, page: 1 }, controller.signal).then(result => ({
+        entries: result.items.map((base): Entry => ({
+          kind: 'base', id: base.id, label: base.name, meta: baseMeta(base.ingestedDocuments, base.totalDocuments),
+        })),
+        nextPage: result.nextPage,
+      }))
+      : knowledgeBase.listDocuments({ tenant: scope, kbId: location.id, page: 1 }, controller.signal).then(result => ({
+        entries: result.items.map((document): Entry => ({
+          kind: 'document', document, label: document.fileName, meta: documentMeta(document),
+        })),
+        nextPage: result.nextPage,
+      }))
+    page.then((result) => {
+      if (controller.signal.aborted) return
+      setEntries(result.entries)
+      setNextPage(result.nextPage)
+      setPhase('ready')
+    }).catch((reason: unknown) => {
+      if (controller.signal.aborted) return
+      setPhase('error')
+      setError(reason instanceof Error ? reason.message : String(reason))
+    })
     return () => { controller.abort() }
-  }, [api.cloud, open, path, sessionId])
+  }, [knowledgeBase, location, open, scope, sessionId])
 
   const loadMore = async (): Promise<void> => {
-    if (sessionId === undefined || continuationToken === undefined || phase === 'loading') return
+    if (scope === undefined || nextPage === undefined || phase === 'loading') return
     setPhase('loading')
     setError(undefined)
     try {
-      const response = await api.cloud.list({
-        sessionId,
-        ...(path === '' ? {} : { path }),
-        maxResults: 100,
-        continuationToken,
-      })
-      const result = response.result
-      if (!result.ok) throw new Error(result.error.message)
-      setEntries(current => [...current, ...result.value.entries])
-      setContinuationToken(result.value.continuationToken)
+      const result = location.kind === 'root'
+        ? await knowledgeBase.listBases({ tenant: scope, page: nextPage })
+          .then(page => ({
+            entries: page.items.map((base): Entry => ({
+              kind: 'base' as const, id: base.id, label: base.name, meta: baseMeta(base.ingestedDocuments, base.totalDocuments),
+            })),
+            nextPage: page.nextPage,
+          }))
+        : await knowledgeBase.listDocuments({ tenant: scope, kbId: location.id, page: nextPage })
+          .then(page => ({
+            entries: page.items.map((document): Entry => ({
+              kind: 'document' as const, document, label: document.fileName, meta: documentMeta(document),
+            })),
+            nextPage: page.nextPage,
+          }))
+      setEntries(current => [...current, ...result.entries])
+      setNextPage(result.nextPage)
       setPhase('ready')
     } catch (reason: unknown) {
       setPhase('error')
@@ -174,12 +207,19 @@ export function CloudFilesDialog({
     }
   }
 
-  const download = async (entry: CloudEntry): Promise<void> => {
-    if (sessionId === undefined || entry.kind !== 'blob') return
-    setDownloading(entry.path)
+  const download = async (document: KnowledgeDocument): Promise<void> => {
+    if (sessionId === undefined) return
+    setStaging(document.id)
     setError(undefined)
     try {
-      const response = await api.cloud.download({ sessionId, path: entry.path })
+      const url = await knowledgeBase.signedUrl({ blobUrl: document.blobUrl })
+      const response = await api.cloud.stageSignedUrl({
+        sessionId,
+        url,
+        kbId: document.knowledgeBaseId,
+        docId: document.id,
+        fileName: document.fileName,
+      })
       const result = response.result
       if (!result.ok) throw new Error(result.error.message)
       setReadyFiles((current) => {
@@ -193,7 +233,7 @@ export function CloudFilesDialog({
     } catch (reason: unknown) {
       setError(reason instanceof Error ? reason.message : String(reason))
     } finally {
-      setDownloading(undefined)
+      setStaging(undefined)
     }
   }
 
@@ -219,59 +259,63 @@ export function CloudFilesDialog({
       footer={<Button variant="outline" onClick={onClose}>Done</Button>}
     >
       <nav className={css.breadcrumbs} aria-label="Knowledge Base path">
-        {crumbs.map((crumb, index) => (
-          <span className={css.breadcrumb} key={crumb.path}>
-            {index > 0 && <span className={css.separator}>/</span>}
-            <button
-              type="button"
-              className={css.breadcrumbButton}
-              title={crumb.elided === true ? crumb.path : crumb.label}
-              {...(crumb.elided === true ? { 'aria-label': `Go to ${crumb.path}` } : {})}
-              disabled={crumb.path === path || phase === 'loading'}
-              onClick={() => { setPath(crumb.path) }}
-            >
-              {crumb.label}
+        <span className={css.breadcrumb}>
+          <button
+            type="button"
+            className={css.breadcrumbButton}
+            title="Knowledge Base"
+            disabled={location.kind === 'root' || phase === 'loading'}
+            onClick={() => { setLocation({ kind: 'root' }) }}
+          >
+            Knowledge Base
+          </button>
+        </span>
+        {location.kind === 'base' && (
+          <span className={css.breadcrumb}>
+            <span className={css.separator}>/</span>
+            <button type="button" className={css.breadcrumbButton} title={location.name} disabled>
+              {location.name}
             </button>
           </span>
-        ))}
+        )}
       </nav>
 
       <div className={css.list} aria-live="polite">
         {phase === 'loading' && entries.length === 0 && <div className={css.status}>Loading Knowledge Base files…</div>}
         {error !== undefined && <div className={css.error} role="alert">{error}</div>}
         {phase === 'ready' && entries.length === 0 && <div className={css.empty}>No documents in this folder.</div>}
-        {entries.map(entry => entry.kind === 'prefix'
+        {entries.map(entry => entry.kind === 'base'
           ? (
             <button
               type="button"
               className={css.entry}
-              key={entry.path}
-              onClick={() => { setPath(entry.path.replace(/\/+$/, '')) }}
+              key={entry.id}
+              onClick={() => { setLocation({ kind: 'base', id: entry.id, name: entry.label }) }}
             >
               <IconFolderOpen16 size={18} />
-              <span className={css.entryName}>{entryLabel(entry.path, path)}</span>
-              <span className={css.entryMeta}>Folder</span>
+              <span className={css.entryName}>{entry.label}</span>
+              <span className={css.entryMeta}>{entry.meta}</span>
             </button>
           )
           : (
-            <div className={css.entry} key={entry.path}>
+            <div className={css.entry} key={entry.document.id}>
               <IconFolderOpenOutline16 size={18} />
-              <span className={css.entryName}>{entryLabel(entry.path, path)}</span>
-              <span className={css.entryMeta}>{formatBytes(entry.size) ?? 'Document'}</span>
+              <span className={css.entryName}>{entry.label}</span>
+              <span className={css.entryMeta}>{entry.meta}</span>
               <Button
                 size="sm"
                 variant="outline"
                 icon={<IconDownloadOutline16 />}
-                disabled={downloading !== undefined}
-                onClick={() => { void download(entry) }}
+                disabled={staging !== undefined}
+                onClick={() => { void download(entry.document) }}
               >
-                {downloading === entry.path ? 'Downloading…' : 'Download'}
+                {staging === entry.document.id ? 'Downloading…' : 'Download'}
               </Button>
             </div>
           ))}
       </div>
 
-      {continuationToken !== undefined && (
+      {nextPage !== undefined && (
         <Button variant="ghost" className={css.more} disabled={phase === 'loading'} onClick={() => { void loadMore() }}>
           {phase === 'loading' ? 'Loading…' : 'Load more'}
         </Button>

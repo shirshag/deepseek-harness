@@ -18,6 +18,7 @@ import {
   resolveStageRoot,
   writeManifest,
 } from './stage.ts'
+import type { ManifestOrigin } from './stage.ts'
 
 /** Resolved push configuration. */
 export interface PushToolOptions {
@@ -47,7 +48,7 @@ export interface PushValue {
  */
 export function parsePushArgs(
   args: { path: string; remotePath?: string; force?: boolean },
-  manifestEntries: Readonly<Record<string, { blob: string; etag: string }>>,
+  manifestEntries: Readonly<Record<string, { blob: string; etag: string; origin?: ManifestOrigin }>>,
 ): { localRel: string; blobPath: string; guardedEtag: string | undefined } {
   if (args.path.trim().length === 0) throw new Error('path must be a non-empty string')
   const localRel = normalizeLocalPath(args.path)
@@ -56,6 +57,9 @@ export function parsePushArgs(
   if (remotePath === undefined || remotePath === '') {
     if (entry === undefined) {
       throw new Error(`"${args.path}" was not pulled in this staging area; pass remotePath to push it to an explicit cloud path`)
+    }
+    if (entry.origin === 'knowledge-base') {
+      throw new Error(`"${args.path}" came from the Knowledge Base, which this tool cannot write back to; pass remotePath to publish it to an explicit cloud path instead`)
     }
     // Pushing back to the recorded source: the pull-time token guards unless forced.
     return { localRel, blobPath: entry.blob, ...(args.force === true ? { guardedEtag: undefined } : { guardedEtag: entry.etag }) }
