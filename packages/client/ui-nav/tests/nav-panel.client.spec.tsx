@@ -22,6 +22,7 @@ function mountPanel({
   allowed = ['dashboard', 'knowledgeBase'],
 }: { collapsed?: boolean; width?: number; allowed?: Array<'dashboard' | 'knowledgeBase'> } = {}) {
   const toggleNav = vi.fn()
+  const signOut = vi.fn()
   let current = { collapsed, width }
   // The panel never reads the global hooks itself, but they ride the
   // standard props share; stub them as never-called functions.
@@ -33,12 +34,14 @@ function mountPanel({
       access={{
         policies: WORKBENCH_POLICIES,
         can: (policy: AccessPolicy) => allowed.some(key => WORKBENCH_POLICIES[key] === policy),
+        signOut,
       } as never}
     />
   )
   const view = render(root())
   return {
     toggleNav,
+    signOut,
     rerender(next: Partial<typeof current>) {
       current = { ...current, ...next }
       view.rerender(root())
@@ -67,6 +70,24 @@ describe('NavPanel', () => {
     mountPanel({ allowed: ['knowledgeBase'] })
     expect(screen.queryByRole('button', { name: 'Dashboard' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Knowledge Base' })).toBeTruthy()
+  })
+
+  it('the sign-out control ends the session through the access service', () => {
+    const b = mountPanel()
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+    expect(b.signOut).toHaveBeenCalledOnce()
+  })
+
+  it('keeps sign-out reachable from the collapsed rail, where the label is gone', () => {
+    const b = mountPanel({ collapsed: true })
+    const button = screen.getByRole('button', { name: 'Sign out' })
+    // The rail drops every label, so the accessible name comes from aria-label
+    // and the hover affordance from title; without both the control is a bare
+    // icon nobody can identify.
+    expect(button.getAttribute('title')).toBe('Sign out')
+    expect(screen.queryByText('Sign out')).toBeNull()
+    fireEvent.click(button)
+    expect(b.signOut).toHaveBeenCalledOnce()
   })
 
   it('the collapse control routes through the injected toggle', () => {

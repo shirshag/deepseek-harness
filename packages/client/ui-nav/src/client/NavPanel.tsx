@@ -114,6 +114,19 @@ export function NavPanel({
       </nav>
 
       <div className={css.foot}>
+        {/* Signing out discards the tokens and leaves for the login route, so
+            the panel unmounts underneath this click; there is no post-click
+            state to render and nothing to await. */}
+        <button
+          type="button"
+          className={css.signOut}
+          aria-label="Sign out"
+          title={wide ? undefined : 'Sign out'}
+          onClick={() => { access.signOut() }}
+        >
+          <IconUserOutline16 size={16} />
+          {wide && <span className={css.collapseLabel}>Sign out</span>}
+        </button>
         <button
           type="button"
           className={css.collapse}

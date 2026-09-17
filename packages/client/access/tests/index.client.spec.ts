@@ -28,6 +28,10 @@ describe('access client plugin', () => {
     await expect(ctx.workbenchAccess.requestProtected('/v1/test')).rejects.toThrow('access fixture does not issue protected requests')
     expect(ctx.workbenchAccess.can(WORKBENCH_POLICIES.dashboard)).toBe(true)
     expect(ctx.workbenchAccess.can(WORKBENCH_POLICIES.knowledgeBase)).toBe(true)
+    // Signing out of a fixture leaves it signed in: no server backs it, so
+    // there is no session to end and nowhere to send the browser.
+    ctx.workbenchAccess.signOut()
+    expect(ctx.workbenchAccess.getSnapshot().status).toBe('ready')
   })
 
   it('installs a denying service at the login route so injecting entries still activate', async () => {
@@ -47,6 +51,10 @@ describe('access client plugin', () => {
       .rejects.toThrow('the login route issues no protected requests')
     await ctx.workbenchAccess.retryEffectiveAccess()
     ctx.workbenchAccess.subscribe(() => {})()
+    // The login form is already the current route, so signing out is a no-op
+    // rather than a second redirect to where the browser already is.
+    ctx.workbenchAccess.signOut()
+    expect(ctx.workbenchAccess.getSnapshot().status).toBe('unauthorized')
     expect(globalThis.fetch).not.toHaveBeenCalled()
   })
 

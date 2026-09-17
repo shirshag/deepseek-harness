@@ -126,6 +126,13 @@ export interface WorkbenchAccessService extends WorkbenchAccessSource {
    * @returns true only when both are present.
    */
   can(policy: AccessPolicy): boolean
+  /**
+   * End the session at the user's request: discard the stored tokens, tell the
+   * other tabs sharing this origin, and return to the login route. Identical in
+   * effect to a server-rejected session, because the outcome the user asked for
+   * is the same one an expiry produces.
+   */
+  signOut(): void
 }
 
 /**

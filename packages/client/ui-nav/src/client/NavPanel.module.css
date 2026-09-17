@@ -161,16 +161,24 @@
   white-space: nowrap;
 }
 
-/* Foot: bottom-pinned collapse control; the rail keeps the expand chevron. */
+/* Foot: bottom-pinned sign-out and collapse controls; the rail keeps both as
+   icons. Stacked rather than side by side so the collapsed rail — 36px wide —
+   shows them without either one losing its hit area. */
 .foot {
   flex: none;
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
   border-top: 1px solid var(--dsw-specific-nav-border);
   padding-top: 8px;
 }
 
-.collapse {
+/* One shape for both foot controls: they differ only in glyph and label, so
+   sharing the rules keeps the rail and the expanded column aligned by
+   construction rather than by two blocks kept in step by hand. */
+.collapse,
+.signOut {
   flex: none;
   display: flex;
   align-items: center;
@@ -188,12 +196,14 @@
   cursor: pointer;
 }
 
-.root.collapsed .collapse {
+.root.collapsed .collapse,
+.root.collapsed .signOut {
   width: 36px;
   padding: 0;
 }
 
-.collapse:hover {
+.collapse:hover,
+.signOut:hover {
   background: var(--dsw-specific-nav-hover);
   color: var(--dsw-specific-nav-label-primary);
 }

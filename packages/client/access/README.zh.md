@@ -4,7 +4,7 @@
 
 Workbench 浏览器认证与有效访问插件。Web 外壳校验部署配置并将其作为 `workbenchConfig` 提供；这个立即加载的插件负责本地 token 读取、刷新、有效访问获取、已选组织持久化，以及保护 UI 使用的可观察访问状态。
 
-Token 只从同源 `localStorage` 读取：`access_token`、`refresh_token` 和毫秒级 `token_expires_at`。受保护请求只接受位于配置 API 根路径下的根相对路径，并附加一个 `Authorization: Bearer` 请求头。已经以 `/v1` 结尾的 API 根路径不会被重复拼接：以 `/v1/` 开头的请求路径会去掉自身前缀，因此 `.../api/gyaani` 和 `.../api/gyaani/v1` 解析到同一端点。该服务绝不添加 cookie 请求头、复制请求头或把 token 放进 URL。缺失 access token 只能通过 refresh token 恢复。过期时间在 30 秒内时开始刷新，持久化替换值并保留未轮换的 refresh token；主动请求与排队的 `401` 重试都共享单飞刷新。无法恢复的刷新或第二次 `401` 会清除本地状态、发出 `auth:unauthorized`，并重定向到外壳自有的 Workbench 登录路由 `<app-base>/login`。
+Token 只从同源 `localStorage` 读取：`access_token`、`refresh_token` 和毫秒级 `token_expires_at`。受保护请求只接受位于配置 API 根路径下的根相对路径，并附加一个 `Authorization: Bearer` 请求头。已经以 `/v1` 结尾的 API 根路径不会被重复拼接：以 `/v1/` 开头的请求路径会去掉自身前缀，因此 `.../api/gyaani` 和 `.../api/gyaani/v1` 解析到同一端点。该服务绝不添加 cookie 请求头、复制请求头或把 token 放进 URL。缺失 access token 只能通过 refresh token 恢复。过期时间在 30 秒内时开始刷新，持久化替换值并保留未轮换的 refresh token；主动请求与排队的 `401` 重试都共享单飞刷新。无法恢复的刷新或第二次 `401` 会清除本地状态、发出 `auth:unauthorized`，并重定向到外壳自有的 Workbench 登录路由 `<app-base>/login`。`signOut()` 按用户请求结束会话，并走同一套清理流程 —— 清除 token、向同源的其他标签页广播移除、并重定向 —— 因为主动登出与过期登出最终都把浏览器带到同一个地方。
 
 `GET /v1/access/effective` 仅为 `{ success: true, data }` 创建已认证快照。网络失败、非认证 HTTP 错误、未成功信封和不完整数据会保留 token 存储并暴露可重试错误。返回的成员资格依次选择持久化且有效的 `org_id`、`primary` 成员资格和第一个成员资格；空组织列表仍然有效。`BroadcastChannel("auth_channel")` 与 `storage` 事件只包含变更种类。Token 更新在代际围栏后重新加载有效访问；token 移除会清除受保护状态并重定向。
 

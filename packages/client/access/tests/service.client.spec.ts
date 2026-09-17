@@ -305,6 +305,38 @@ describe('protected requests and refresh', () => {
       expect(b.redirects).toEqual(['/workbench/login'])
     }
   })
+
+  it('signs out on request: clears storage, tells the other tabs, and returns to login', async () => {
+    const b = harness(async () => json(effective()))
+    seed(b.storage, { access: 'access', refresh: 'refresh', expiry: String(NOW + 60_000) })
+    // start() is what opens the broadcast channel, so a service that was only
+    // hydrated has no other tabs to tell; the sign-out path is only complete
+    // on a started service.
+    const dispose = b.service.start()
+    await vi.waitFor(() => { expect(b.service.getSnapshot().status).toBe('ready') })
+
+    b.service.signOut()
+
+    expect(b.service.getSnapshot().status).toBe('unauthorized')
+    expect(b.storage.values.size).toBe(0)
+    expect(b.events.at(-1)).toBe('auth:unauthorized')
+    expect(b.redirects).toEqual(['/workbench/login'])
+    // The other tabs on this origin have to drop the same session; without the
+    // broadcast they keep a token this one just revoked.
+    expect(b.channel.messages).toEqual([{ type: 'tokens-removed' }])
+    dispose()
+  })
+
+  it('signing out twice redirects once, because the second call has nothing to end', async () => {
+    const b = harness(async () => json(effective()))
+    seed(b.storage, { access: 'access', expiry: String(NOW + 60_000) })
+    await b.service.retryEffectiveAccess()
+
+    b.service.signOut()
+    b.service.signOut()
+
+    expect(b.redirects).toEqual(['/workbench/login'])
+  })
 })
 
 describe('cross-tab synchronization', () => {

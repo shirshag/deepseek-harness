@@ -70,6 +70,9 @@ function fixtureService(): WorkbenchAccessService {
       && state.access.permissionSet.has(policy.permission),
     requestProtected: async () => { throw new Error('access fixture does not issue protected requests') },
     retryEffectiveAccess: async () => {},
+    // The fixture stands in for a signed-in session that no server backs, so
+    // there is nothing to discard and nowhere to send the browser.
+    signOut: () => {},
   }
 }
 
@@ -91,6 +94,8 @@ function signedOutService(): WorkbenchAccessService {
     can: () => false,
     requestProtected: () => Promise.reject(new Error('workbench access: the login route issues no protected requests')),
     retryEffectiveAccess: () => Promise.resolve(),
+    // Already signed out, and the login form is already the current route.
+    signOut: () => {},
   }
 }
 

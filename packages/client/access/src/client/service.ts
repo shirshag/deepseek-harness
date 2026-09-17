@@ -236,6 +236,16 @@ export class WorkbenchAccess implements WorkbenchAccessService {
   }
 
   /** @inheritdoc */
+  signOut(): void {
+    // A deliberate sign-out and a rejected session end the same way, so this
+    // reuses that teardown rather than repeating it: an in-flight reload is
+    // abandoned, the tokens are cleared, the other tabs on this origin are
+    // told, and the login route takes over.
+    this.generationAbort.abort()
+    this.unauthorized()
+  }
+
+  /** @inheritdoc */
   async retryEffectiveAccess(): Promise<void> {
     this.generationAbort.abort()
     this.generationAbort = new AbortController()

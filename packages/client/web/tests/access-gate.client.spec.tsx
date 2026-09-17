@@ -18,6 +18,7 @@ function access(initial: WorkbenchAccessState) {
       policies: WORKBENCH_POLICIES,
       can: () => false,
       requestProtected: async () => new Response(),
+      signOut: () => {},
     } satisfies WorkbenchAccessService,
     set(next: WorkbenchAccessState) {
       state = next
