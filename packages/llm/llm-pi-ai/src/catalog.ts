@@ -274,6 +274,61 @@ function invalid(provider: string, detail: string): never {
 }
 
 /**
+ * The request path each protocol appends to `baseURL` itself.
+ *
+ * `baseURL` is a prefix, not a URL to resolve against, which is what keeps a
+ * deployment path such as `https://gateway.example/openai/v1` intact — and
+ * also what makes pasting the *operation* URL a silent mistake. An endpoint
+ * of `https://…/v1/responses` under `openai-responses` produces a request to
+ * `/v1/responses/responses`, which the provider answers with a bewildering
+ * complaint about the second segment rather than about the endpoint.
+ *
+ * Only protocols whose appended path is a fact appear here, each read from
+ * the shipped SDK rather than assumed. Deliberately absent:
+ * `google-generative-ai` clears its `apiVersion` precisely because the
+ * endpoint is expected to carry the version path; `openai-codex-responses`
+ * resolves its URL rather than concatenating; and `google-vertex`,
+ * `bedrock-converse-stream` and `mistral-conversations` do not concatenate a
+ * plain `baseUrl` at all. An unlisted protocol is not checked, because a
+ * guess here would refuse a working route.
+ */
+const APPENDED_REQUEST_PATH: Readonly<Record<string, string>> = {
+  // openai/resources/chat/completions/completions.js
+  'openai-completions': '/chat/completions',
+  // openai/resources/responses/responses.js
+  'openai-responses': '/responses',
+  // azure-openai-responses.js hands the same OpenAI client its baseURL
+  'azure-openai-responses': '/responses',
+  // @anthropic-ai/sdk/resources/messages/messages.js
+  'anthropic-messages': '/v1/messages',
+  // pi-ai/dist/api/pi-messages.js builds `${baseUrl}/messages`
+  'pi-messages': '/messages',
+}
+
+/**
+ * Refuse an endpoint that already ends in the path its protocol appends.
+ *
+ * Matched case-insensitively and tolerant of a trailing slash, because a
+ * pasted URL carries whichever the source happened to use and neither
+ * changes what the request would become.
+ * @param provider - route key, for the error message.
+ * @param modelId - the model being resolved, for the error message.
+ * @param api - the resolved wire protocol.
+ * @param baseUrl - the resolved endpoint.
+ */
+function assertEndpointIsApiRoot(provider: string, modelId: string, api: string, baseUrl: string): void {
+  const appended = APPENDED_REQUEST_PATH[api]
+  if (appended === undefined) return
+  const trimmed = baseUrl.replace(/\/+$/u, '')
+  if (!trimmed.toLowerCase().endsWith(appended)) return
+  invalid(
+    provider,
+    `model "${modelId}" baseURL ends in "${appended}", which the ${api} protocol appends itself —`
+    + ` the request would go to "${trimmed}${appended}". Set baseURL to the API root instead.`,
+  )
+}
+
+/**
  * The one wire protocol a catalog route's shipped models agree on. This is what
  * lets a deployment add a model the installed catalog has not caught up with —
  * a provider's newest release — without restating the protocol its siblings
@@ -503,6 +558,7 @@ export function resolveRouteModels(request: RouteCatalogRequest): RouteCatalog {
     if (baseUrl === undefined) {
       invalid(provider, `model "${entry.id}" needs a baseURL; the installed catalog does not describe this route`)
     }
+    assertEndpointIsApiRoot(provider, entry.id, api, baseUrl)
     // Capacities fall back to the route's own defaults, so a model listing that
     // discloses nothing but ids still yields a serviceable route. The fallback
     // is a guess by construction, which is why it is a configurable route field

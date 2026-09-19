@@ -122,7 +122,14 @@ export function apply(ctx: Context, config?: ConnectionConfig): void {
       path: string,
       handle: WebUpgradeRoute['handler'],
     ): void => {
-      apiCtx.effect(() => apiCtx.webServer.registerUpgrade({
+      // The `webServer` resolved above through `ctx.get`, not
+      // `apiCtx.webServer`. This plugin declares no injections, so the
+      // property proxy is topology-sensitive and reads undefined inside this
+      // injected fiber: the access threw, the effect died, and both WebSocket
+      // downlinks went unregistered while `/api` kept answering over HTTP.
+      // The webserver then destroys every upgrade socket as an unknown route,
+      // which the browser reports only as a failed connection.
+      apiCtx.effect(() => webServer.registerUpgrade({
         path,
         handler: (req, socket, head) => {
           if (!isTrustedApiRequest(req, trustedHosts)) {

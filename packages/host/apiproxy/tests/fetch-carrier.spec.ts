@@ -286,6 +286,14 @@ function fakeApi(overrides: Partial<{ muxFrames: MuxFrame[]; hostFrames: HostFra
         return { rpcId: request.rpcId, result: { ok: true, value: {} } }
       },
     },
+    models: {
+      async publish(request) {
+        return { rpcId: request.rpcId, result: { ok: true, value: { models: [] } } }
+      },
+      async published(request) {
+        return { rpcId: request.rpcId, result: { ok: true, value: { models: [] } } }
+      },
+    },
     llm: {
       async providers(request) {
         return { rpcId: request.rpcId, result: { ok: true, value: { providers: [] } } }

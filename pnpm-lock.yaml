@@ -1343,6 +1343,9 @@ importers:
       '@gyaani/dsh-client-locale':
         specifier: workspace:^
         version: link:../../client/locale
+      '@gyaani/dsh-client-managed-models':
+        specifier: workspace:^
+        version: link:../../client/managed-models
       '@gyaani/dsh-client-modules':
         specifier: workspace:^
         version: link:../../client/modules
@@ -1472,6 +1475,9 @@ importers:
       '@gyaani/dsh-host-webserver':
         specifier: workspace:^
         version: link:../../host/webserver
+      '@gyaani/dsh-llm-managed':
+        specifier: workspace:^
+        version: link:../../llm/llm-managed
       '@gyaani/dsh-mcp-client':
         specifier: workspace:^
         version: link:../../mcp/mcp-client
@@ -1656,6 +1662,24 @@ importers:
       react:
         specifier: ^18.2.0
         version: 18.3.1
+
+  packages/client/managed-models:
+    devDependencies:
+      '@gyaani/cordis':
+        specifier: workspace:^
+        version: link:../../../vendor/cordis
+      '@gyaani/dsh-api-remotes':
+        specifier: workspace:^
+        version: link:../../api/remotes
+      '@gyaani/dsh-client-access':
+        specifier: workspace:^
+        version: link:../access
+      '@gyaani/dsh-client-runtime':
+        specifier: workspace:^
+        version: link:../runtime
+      '@gyaani/dsh-invariants':
+        specifier: workspace:^
+        version: link:../../runtime-diagnostics/invariants
 
   packages/client/modules:
     devDependencies:
@@ -5047,6 +5071,9 @@ importers:
       '@gyaani/dsh-invariants':
         specifier: workspace:^
         version: link:../../runtime-diagnostics/invariants
+      '@gyaani/dsh-llm-managed':
+        specifier: workspace:^
+        version: link:../../llm/llm-managed
       '@gyaani/dsh-storage':
         specifier: workspace:^
         version: link:../../storage/storage
@@ -5494,6 +5521,31 @@ importers:
       '@gyaani/dsh-settings':
         specifier: workspace:^
         version: link:../../settings/settings
+
+  packages/llm/llm-managed:
+    dependencies:
+      '@gyaani/schemastery':
+        specifier: workspace:^
+        version: link:../../../vendor/schemastery
+    devDependencies:
+      '@gyaani/cordis':
+        specifier: workspace:^
+        version: link:../../../vendor/cordis
+      '@gyaani/dsh-agent-default-model':
+        specifier: workspace:^
+        version: link:../../core/agent-default-model
+      '@gyaani/dsh-attachment':
+        specifier: workspace:^
+        version: link:../../attachment/attachment
+      '@gyaani/dsh-invariants':
+        specifier: workspace:^
+        version: link:../../runtime-diagnostics/invariants
+      '@gyaani/dsh-llm':
+        specifier: workspace:^
+        version: link:../llm
+      '@gyaani/dsh-llm-pi-ai':
+        specifier: workspace:^
+        version: link:../llm-pi-ai
 
   packages/llm/llm-pi-ai:
     dependencies:

@@ -31,6 +31,7 @@ export type {
   GoalsApi, GoalRef,
   SettingsApi, SettingsNamespaceView, SettingsPathOpView, SettingsSecretView,
   CredentialsApi, CredentialView, ConfigurableProviderView, DiscoveredModelView, LlmApi,
+  ModelsApi, PublishedModelRow, PublishedModelView, PublishedReasoning, PublishedReasoningEffort,
   CloudApi, CloudEntry, CloudStagedFile,
 } from './api.ts'
 export {

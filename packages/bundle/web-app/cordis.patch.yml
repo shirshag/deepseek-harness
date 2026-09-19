@@ -22,6 +22,29 @@
 - id: hmr
   disabled: true
 
+# ── managed-models exclusive mode ───────────────────────────────────────────
+#
+# MANAGED_MODELS_ONLY says a tenant deployment serves admin-published
+# routes and nothing else. It is deliberately separate from
+# MODEL_CONNECTION_SHARED_SECRET, which only says this build can open a sealed
+# route: a deployment may set the secret alone to run admin routes beside a
+# developer's own keys.
+#
+# Filtering happens by not mounting, because `ctx.llm` has no visibility flag —
+# a model is in the picker exactly when its route is in the adapter map. Taking
+# the adapters out rather than hiding the Models page also removes their
+# settings sections, so a hand-written `llm-pi-ai:` block in settings.yaml
+# registers nothing and `settings.mutate` refuses the namespace outright.
+#
+# These target rows the dsh-base layer inserted. Each states `id` only: a patch
+# whose `name` disagrees with the target is skipped whole, which here would
+# silently leave the adapter mounted.
+- id: llm-deepseek
+  disabled: !!js "!!process.env.MANAGED_MODELS_ONLY"
+
+- id: llm-pi-ai
+  disabled: !!js "!!process.env.MANAGED_MODELS_ONLY"
+
 # Full-text session search is opt-in (the base row's `openAt: never`). This
 # restatement keeps the Web values on one ephemeral in-memory index; a
 # deployment enabling content search overrides `openAt` to `first-search` in a
@@ -141,6 +164,26 @@
         basePath: '/'
         trustedHosts: !!js ctx.webStartup.trustedHosts
 
+    # Admin-supplied model routes, host half: it holds the secret that opens a
+    # published route's sealed connection and registers the result on ctx.llm.
+    # Mounted only in a tenant deployment that supplies the secret — absent it,
+    # the row could open no route, and the browser half is disabled with it so
+    # a plain `dsh web` neither publishes nor reports a missing registry. A
+    # secret that is present but wrong still fails loud, at the first publish.
+    - id: llm-managed
+      name: '@gyaani/dsh-llm-managed'
+      disabled: !!js "!process.env.MODEL_CONNECTION_SHARED_SECRET"
+      config:
+        secret: !!js process.env.MODEL_CONNECTION_SHARED_SECRET
+        # How that secret becomes the AES-256 key. It must match the admin
+        # backend exactly: a mismatch is reported as an authentication-tag
+        # failure, which AES-GCM cannot distinguish from a tampered blob.
+        keyDerivation: !!js process.env.MODEL_CONNECTION_KEY_DERIVATION ?? 'raw'
+        # In exclusive mode the composed default names deepseek-official,
+        # whose adapter is no longer mounted, so every new Agent would fail
+        # with model-unavailable before the user could pick anything.
+        repairDefaultModel: !!js "!!process.env.MANAGED_MODELS_ONLY"
+
     # The client-plugin reload chain, always mounted: it is idle until a
     # rebuild watcher (pnpm run dev:web) actually rewrites client bundles. It
     # is a row rather than a child of web-runtime because its node half is a
@@ -167,6 +210,15 @@
     # client-access and resolves the signed URL the host stages from.
     - id: knowledge-base
       name: '@gyaani/dsh-client-knowledge-base'
+
+    # Admin-supplied model routes, browser half. It is the only tier that can
+    # read /v1/model-list, because the Workbench session credential lives here;
+    # it forwards each row — including the sealed connection blob it cannot
+    # open — to the host over models.publish, and publishes again whenever the
+    # session changes. Disabled together with its host half.
+    - id: managed-models
+      name: '@gyaani/dsh-client-managed-models'
+      disabled: !!js "!process.env.MODEL_CONNECTION_SHARED_SECRET"
 
     # Owns both ends of the web transport: node half binds the gateway to the
     # webserver under /api; browser half is the fetch/SSE client.
@@ -209,8 +261,13 @@
     - id: ui-settings-general
       name: '@gyaani/dsh-client-ui-settings-general'
 
+    # The page carrying the API-key input, the custom-provider card and
+    # endpoint model discovery. Unmounted in exclusive mode, where the only
+    # routes are the ones the admin published and none of them has a settings
+    # address. (It already declines to register off loopback on its own.)
     - id: ui-settings-models
       name: '@gyaani/dsh-client-ui-settings-models'
+      disabled: !!js "!!process.env.MANAGED_MODELS_ONLY"
 
     - id: ui-settings-plugin-inventory
       name: '@gyaani/dsh-client-ui-settings-plugin-inventory'

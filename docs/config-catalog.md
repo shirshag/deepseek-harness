@@ -936,6 +936,63 @@ Depends on: [`RetryPolicyConfig`](../packages/llm/llm/src/index.ts)
 
 Source: [`packages/llm/llm-deepseek/src/index.ts:62`](../packages/llm/llm-deepseek/src/index.ts)
 
+<a id="gyaanidsh-llm-managed"></a>
+
+## `@gyaani/dsh-llm-managed`
+
+Requires: `llm`
+
+```ts config-catalog
+/** Plugin config. Both fields are deployment facts the admin backend dictates. */
+export interface Config {
+  /**
+   * The shared secret, base64, as the admin backend publishes it. Required:
+   * a build with no secret could open no route, so an absent value is a
+   * misconfiguration and fails at load rather than at first sign-in.
+   *
+   * Source this from the packaged deployment configuration, never from a
+   * `VITE_` variable — that would bake it into the public browser bundle.
+   */
+  secret: string
+  /** How {@link secret} becomes the AES-256 key; must match the backend. */
+  keyDerivation?: ConnectionKeyDerivation
+  /**
+   * Repoint the Agent default model at a published route when the stored
+   * default names a route nobody serves.
+   *
+   * For a deployment that serves admin routes *only*: the composed default
+   * names a provider whose adapter is no longer mounted, and every new Agent
+   * would fail with `model-unavailable` before the user could pick anything.
+   *
+   * Off by default, because a deployment running admin routes beside a
+   * developer's own keys must never have its stored selection rewritten.
+   */
+  repairDefaultModel?: boolean
+}
+
+/**
+ * How the shared secret becomes the AES-256 key.
+ *
+ * - `raw` — the base64-decoded secret used directly; must be exactly 32 bytes.
+ * - `sha256` — SHA-256 over those decoded bytes; accepts any secret width.
+ * - `sha256-text` — SHA-256 over the secret **as written**, its base64 text
+ *   hashed as UTF-8 without decoding it first.
+ *
+ * The last is the one a reader will misjudge, so it is spelled out: for a
+ * secret published in base64, `sha256` and `sha256-text` hash different bytes
+ * and produce unrelated keys. Backends that treat the secret as an opaque
+ * string rather than as encoded key material land on `sha256-text`, and the
+ * reference Gyaani Admin backend is one of them.
+ *
+ * This is a deployment fact that must match the admin backend exactly, so it
+ * is configured rather than guessed — a mismatch surfaces as an
+ * authentication-tag failure with no other clue.
+ */
+export type ConnectionKeyDerivation = 'raw' | 'sha256' | 'sha256-text'
+```
+
+Source: [`packages/llm/llm-managed/src/index.ts:64`](../packages/llm/llm-managed/src/index.ts)
+
 <a id="gyaanidsh-llm-pi-ai"></a>
 
 ## `@gyaani/dsh-llm-pi-ai`
@@ -3157,6 +3214,7 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 - `@gyaani/dsh-client-access` ([`packages/client/access/src/index.ts`](../packages/client/access/src/index.ts))
 - `@gyaani/dsh-client-knowledge-base` ([`packages/client/knowledge-base/src/index.ts`](../packages/client/knowledge-base/src/index.ts))
 - `@gyaani/dsh-client-locale` ([`packages/client/locale/src/index.ts`](../packages/client/locale/src/index.ts))
+- `@gyaani/dsh-client-managed-models` ([`packages/client/managed-models/src/index.ts`](../packages/client/managed-models/src/index.ts))
 - `@gyaani/dsh-client-modules` — requires `loader` ([`packages/client/modules/src/index.ts`](../packages/client/modules/src/index.ts))
 - `@gyaani/dsh-client-runtime` ([`packages/client/runtime/src/index.ts`](../packages/client/runtime/src/index.ts))
 - `@gyaani/dsh-client-ui-agent-preset` ([`packages/client/ui-agent-preset/src/index.ts`](../packages/client/ui-agent-preset/src/index.ts))

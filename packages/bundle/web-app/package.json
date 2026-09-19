@@ -106,7 +106,9 @@
     "@gyaani/dsh-workspace": "workspace:^",
     "@gyaani/schemastery": "workspace:^",
     "commander": "^15.0.0",
-    "@gyaani/dsh-client-knowledge-base": "workspace:^"
+    "@gyaani/dsh-client-knowledge-base": "workspace:^",
+    "@gyaani/dsh-client-managed-models": "workspace:^",
+    "@gyaani/dsh-llm-managed": "workspace:^"
   },
   "peerDependencies": {
     "@gyaani/cordis-plugin-loader": "workspace:^",

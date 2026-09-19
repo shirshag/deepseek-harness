@@ -1,0 +1,66 @@
+{
+  "name": "@gyaani/dsh-client-managed-models",
+  "description": "Admin-supplied model routes, browser half, for the Gyaani",
+  "version": "0.1.0-rc.6",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
+    "directory": "packages/client/managed-models"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./invariant": {
+      "types": "./lib/types/invariant.d.ts",
+      "default": "./lib/invariant.js"
+    },
+    "./client": {
+      "types": "./lib/types/client/index.d.ts",
+      "default": "./lib/client.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "client": {
+      "inject": [
+        "@gyaani/dsh-client-access",
+        "@gyaani/dsh-client-runtime"
+      ],
+      "platform": "web"
+    }
+  },
+  "scripts": {
+    "bundle": "tsdown",
+    "watch": "tsdown --watch"
+  },
+  "license": "MIT",
+  "peerDependencies": {
+    "@gyaani/cordis": "workspace:^",
+    "@gyaani/dsh-api-remotes": "workspace:^",
+    "@gyaani/dsh-client-access": "workspace:^",
+    "@gyaani/dsh-client-runtime": "workspace:^",
+    "@gyaani/dsh-invariants": "workspace:^"
+  },
+  "devDependencies": {
+    "@gyaani/cordis": "workspace:^",
+    "@gyaani/dsh-api-remotes": "workspace:^",
+    "@gyaani/dsh-client-access": "workspace:^",
+    "@gyaani/dsh-client-runtime": "workspace:^",
+    "@gyaani/dsh-invariants": "workspace:^"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/invariant.js",
+    "lib/client.js",
+    "lib/types/**/*.d.ts"
+  ]
+}

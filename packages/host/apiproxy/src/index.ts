@@ -88,6 +88,7 @@ export class ApiProxyService extends Service implements ApiProxy {
   readonly agentPresets: ApiProxy['agentPresets']
   readonly settings: ApiProxy['settings']
   readonly credentials: ApiProxy['credentials']
+  readonly models: ApiProxy['models']
   readonly llm: ApiProxy['llm']
   readonly cloud: ApiProxy['cloud']
   readonly events: ApiProxy['events']
@@ -117,6 +118,7 @@ export class ApiProxyService extends Service implements ApiProxy {
     this.agentPresets = api.agentPresets
     this.settings = api.settings
     this.credentials = api.credentials
+    this.models = api.models
     this.llm = api.llm
     this.cloud = api.cloud
     this.events = api.events

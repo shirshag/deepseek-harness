@@ -125,6 +125,10 @@ function scriptedApi(overrides: {
       unset: err,
       ...overrides.credentials,
     },
+    models: {
+      publish: r => ok(r, { models: [] }),
+      published: r => ok(r, { models: [] }),
+    },
     llm: {
       providers: r => ok(r, { providers: [] }),
       models: r => ok(r, { groups: [], failures: [] }),

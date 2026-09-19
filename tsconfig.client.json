@@ -50,6 +50,7 @@
     { "path": "./packages/client/ui-slots" },
     { "path": "./packages/client/access" },
     { "path": "./packages/client/knowledge-base" },
+    { "path": "./packages/client/managed-models" },
     { "path": "./packages/client/schema-form" },
     { "path": "./packages/client/ui-attachment" },
     { "path": "./packages/client/ui-primitives" },

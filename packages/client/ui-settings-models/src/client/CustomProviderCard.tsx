@@ -232,6 +232,10 @@ export function CustomProviderCard(props: CustomProviderCardProps): ReactNode {
           disabled={profileDisabled}
           onChange={(event) => { setBaseURL(event.target.value) }}
         />
+        {/* The placeholder alone did not carry this: pasting the request URL
+            doubles the path, and the provider's 400 names the duplicated
+            segment rather than the endpoint. */}
+        <p className={styles['advancedHint']}>{t('baseUrlHint')}</p>
       </div>
       <div className={styles['field']}>
         <span className={styles['fieldLabel']}>{t('customApi')}</span>

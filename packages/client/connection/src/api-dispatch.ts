@@ -81,6 +81,11 @@ const PRIVILEGED_METHODS = new Set([
   'credentials.set',
   'credentials.unset',
   'llm.discoverModels',
+  // Publishing a route set hands the host an endpoint and a credential to
+  // start calling, and `published` reports which routes an install holds.
+  // Both belong to the configuration plane, not the picker's roster.
+  'models.publish',
+  'models.published',
 ])
 
 /**

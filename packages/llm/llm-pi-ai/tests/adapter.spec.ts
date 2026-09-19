@@ -354,8 +354,11 @@ describe('PiAiAdapter provider routing', () => {
 
 describe('provider profile lifecycle', () => {
   it('keeps adapter helpers off the package root', () => {
+    // `resolveProfiles` is deliberately NOT in this list. It is the supported
+    // way to build profiles programmatically — `@gyaani/dsh-llm-managed` turns
+    // admin-published routes into them — so it is a public extension point
+    // rather than an internal conversion helper. The rest stay off the root.
     for (const helper of [
-      'resolveProfiles',
       'toPiContext',
       'toPiReplayState',
       'toPiAssistant',

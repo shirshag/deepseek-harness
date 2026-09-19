@@ -276,6 +276,11 @@ export class FakeApiClient implements IApiClient {
     mutate: payload => this.record('settings.mutate', payload, Promise.resolve(ok({ ns: 'fake', schema: {}, value: {}, applies: 'live' as const, secrets: [], revision: 0 }))),
   }
 
+  readonly models: IApiClient['models'] = {
+    publish: payload => this.record('models.publish', payload, Promise.resolve(ok({ models: [] }))),
+    published: payload => this.record('models.published', payload, Promise.resolve(ok({ models: [] }))),
+  }
+
   readonly credentials: IApiClient['credentials'] = {
     describe: payload => this.record('credentials.describe', payload, Promise.resolve(ok({ credentials: {} }))),
     set: payload => this.record('credentials.set', payload, Promise.resolve(ok({}))),

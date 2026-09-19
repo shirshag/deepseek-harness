@@ -68,7 +68,13 @@ import { discoverModels } from './discovery.ts'
 
 export { PiAiAdapter } from './adapter.ts'
 export type { PiAiAdapterOptions } from './adapter.ts'
-export { Config } from './config.ts'
+export { Config, resolveProfiles } from './config.ts'
+// The route-vocabulary constants and pi-ai's own level type, re-exported so a
+// consumer building profiles programmatically (an admin-supplied route set,
+// for instance) validates against the same closed sets this package does
+// without taking its own pi-ai dependency.
+export { MODALITIES, THINKING_LEVELS } from './catalog.ts'
+export type { ModelThinkingLevel } from '@earendil-works/pi-ai'
 export type {
   PiAiCompatProfile,
   PiAiModality,

@@ -302,6 +302,57 @@ describe('hand-declared providers', () => {
     })).toThrow(/more than once/)
   })
 
+  // A `baseURL` is a prefix, so pasting the operation URL doubles the path and
+  // the provider complains about the duplicated segment rather than about the
+  // endpoint. `openai-responses` answered exactly that: a 400 naming
+  // `response_id: 'responses'`.
+  describe('an endpoint that already carries the path its protocol appends', () => {
+    const declare = (api: string, baseURL: string): (() => unknown) => () => resolveProfiles({
+      'acme-gateway': { api, baseURL, models: [{ id: 'm', contextWindow: 1, maxTokens: 1 }] },
+    })
+
+    it.each([
+      ['openai-responses', 'https://gateway.test/v1/responses', '/responses'],
+      ['openai-completions', 'https://gateway.test/v1/chat/completions', '/chat/completions'],
+      ['anthropic-messages', 'https://gateway.test/v1/messages', '/v1/messages'],
+    ])('refuses %s pointed at %s', (api, baseURL, appended) => {
+      const thrown = declare(api, baseURL)
+      expect(thrown).toThrow(new RegExp(`baseURL ends in "${appended}"`))
+      // The message must carry the protocol and the doubled URL, because the
+      // provider's own error names neither.
+      expect(thrown).toThrow(new RegExp(`which the ${api} protocol appends itself`))
+      expect(thrown).toThrow(/Set baseURL to the API root instead/)
+    })
+
+    it('refuses it with a trailing slash, which a pasted URL often carries', () => {
+      expect(declare('openai-responses', 'https://gateway.test/v1/responses/')).toThrow(/baseURL ends in/)
+    })
+
+    it('refuses it whatever the casing, since the host part is case-insensitive anyway', () => {
+      expect(declare('openai-responses', 'https://gateway.test/v1/Responses')).toThrow(/baseURL ends in/)
+    })
+
+    it('accepts a path segment that another protocol appends but this one does not', () => {
+      // A gateway may legitimately serve Chat Completions under a `/responses`
+      // path; only the protocol's own suffix is evidence of the mistake.
+      expect(declare('openai-completions', 'https://gateway.test/v1/responses')).not.toThrow()
+    })
+
+    // The map covers `azure-openai-responses` and `pi-messages` too, which a
+    // hand-declared route cannot reach: `PROTOCOLS` offers only the three
+    // above, and a catalog route carrying one of the others supplies its own
+    // root endpoint. An unlisted protocol is refused by that allowlist before
+    // this check would see it, which is the layer the assertion names.
+    it('never reaches the check for a protocol a route may not name at all', () => {
+      expect(declare('acme-native', 'https://gateway.test/v1/responses')).toThrow(/supported protocols are/)
+    })
+
+    it('accepts an API root, so the check is not refusing every endpoint', () => {
+      expect(declare('openai-responses', 'https://gateway.test/v1')).not.toThrow()
+      expect(declare('openai-completions', 'https://gateway.test/openai/v1')).not.toThrow()
+    })
+  })
+
   it('rejects a declaration that names no wire protocol or endpoint', () => {
     expect(() => resolveProfiles({
       'acme-gateway': { baseURL: 'https://acme.test', models: [{ id: 'm', contextWindow: 1, maxTokens: 1 }] },

@@ -15,6 +15,7 @@ import type { GoalsApi } from './goals.ts'
 import type { SettingsApi } from './settings.ts'
 import type { CredentialsApi } from './credentials.ts'
 import type { LlmApi } from './llm.ts'
+import type { ModelsApi } from './models.ts'
 import type { DownloadsApi } from './downloads.ts'
 import type { CloudApi } from './cloud.ts'
 import type { ClientResponse, RpcReceipt } from './rpc.ts'
@@ -32,6 +33,8 @@ export interface ApiProxy {
   settings: SettingsApi
   credentials: CredentialsApi
   llm: LlmApi
+  /** Admin-supplied model routes; the browser publishes, the host registers. */
+  models: ModelsApi
   cloud: CloudApi
   /** Host-only download surfaces (GET, no wire envelope); absent from IApiClient. */
   downloads: DownloadsApi
@@ -49,6 +52,9 @@ export type {
   ModelReasoningEffort, ModelSelection, PromptContentPart, QueueAction, SessionModels,
   SessionListMetadata, SessionProjectionsBlock, SessionSearchItem, SessionsApi, SessionSummary,
 } from './sessions.ts'
+export type {
+  ModelsApi, PublishedModelRow, PublishedModelView, PublishedReasoning, PublishedReasoningEffort,
+} from './models.ts'
 export type { DirectoryEntry, DirectoryListing, HostApi, HostFileContents } from './host.ts'
 export { HOST_READ_FILE_MAX_BYTES } from './host.ts'
 export type {

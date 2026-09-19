@@ -84,6 +84,20 @@ export interface RpcErrorDetailsMap {
   /** A credential write was refused (read-only shadowing layer or storage failure); the message is the seam's own text. */
   'credential-rejected': { ref: string }
   /**
+   * The deployment mounts no managed model registry, so admin-supplied
+   * routes cannot be published or described. A composition fact, not a
+   * transient one: a non-tenant build never answers these methods.
+   */
+  'models-unavailable': {}
+  /**
+   * A published route set was refused: a sealed connection would not open,
+   * or a row named something the adapter cannot serve. The message is the
+   * registry's own text and names the offending route and field. The
+   * previous route set is still registered — the swap is staged, so a
+   * refusal changes nothing.
+   */
+  'models-rejected': {}
+  /**
    * Interrogating a draft provider endpoint did not produce a model listing:
    * no adapter family serves the namespace, the protocol has no listing this
    * build can read, or the endpoint was unreachable, refused the credential,

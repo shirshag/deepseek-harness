@@ -2961,6 +2961,21 @@ function createFixtureWorld(options: FixtureOptions): FixtureWorld {
         return ok(request, {})
       },
     },
+    models: {
+      // The fixture composes no managed model registry, so it answers the
+      // same way a non-tenant deployment does rather than pretending to
+      // hold admin routes.
+      publish: request => err(request, {
+        code: 'models-unavailable',
+        message: 'managed model routes are absent in the fixture composition',
+        details: {},
+      }),
+      published: request => err(request, {
+        code: 'models-unavailable',
+        message: 'managed model routes are absent in the fixture composition',
+        details: {},
+      }),
+    },
     llm: {
       providers: request => ok(request, {
         providers: [
@@ -3163,6 +3178,8 @@ export class FixtureApiClient extends AbstractApiClient {
       case 'settings.update': return this.api.settings.update(request)
       case 'settings.replace': return this.api.settings.replace(request)
       case 'settings.mutate': return this.api.settings.mutate(request)
+      case 'models.publish': return this.api.models.publish(request)
+      case 'models.published': return this.api.models.published(request)
       case 'credentials.describe': return this.api.credentials.describe(request)
       case 'credentials.set': return this.api.credentials.set(request)
       case 'credentials.unset': return this.api.credentials.unset(request)

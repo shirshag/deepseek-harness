@@ -95,6 +95,9 @@ import type {} from '@gyaani/dsh-skill'
 import { SettingsConflictError, settingsNamespace } from '@gyaani/dsh-settings'
 import type { SettingsDescriptor, SettingsNamespace, SettingsPathOp } from '@gyaani/dsh-settings'
 import { credentialRef } from '@gyaani/dsh-credentials'
+// Type-only side-effect import: it carries the `ctx.managedModels`
+// augmentation, which is optional at runtime and absent in a non-tenant build.
+import type {} from '@gyaani/dsh-llm-managed'
 // Value edge: the rename impl narrows the title service's validation failure; the import also resolves `ctx.get('sessionTitle')`.
 import { SessionTitleInvalidError } from '@gyaani/dsh-session-title'
 import type { CallId } from '@gyaani/dsh-llm/brand'
@@ -2056,6 +2059,14 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
     return { code: 'internal', message: 'credentials service is absent: this deployment does not mount a credential provider (e.g. @gyaani/dsh-credentials-local) in its composition', details: {} }
   }
 
+  function managedModelsAbsent(): RpcError {
+    return {
+      code: 'models-unavailable',
+      message: 'managed model routes are absent: this deployment does not mount @gyaani/dsh-llm-managed in its composition',
+      details: {},
+    }
+  }
+
   /** Map one redacted settings descriptor to its wire view. */
   function namespaceView(descriptor: SettingsDescriptor): SettingsNamespaceView {
     return {
@@ -3499,6 +3510,34 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
           })
         }
         return ok(request, {})
+      },
+    },
+
+    models: {
+      publish(request) {
+        const managed = ctx.get('managedModels')
+        if (managed === undefined) return Promise.resolve(err(request, managedModelsAbsent()))
+        try {
+          managed.publish(request.payload.models)
+        } catch (error: unknown) {
+          // The registry stages the whole set before committing, so the
+          // previous routes are still registered here. Reporting the reason
+          // verbatim is the only way the operator learns which row is wrong:
+          // the message names the route and the field, and nothing else
+          // surfaces it.
+          return Promise.resolve(err(request, {
+            code: 'models-rejected',
+            message: error instanceof Error ? error.message : String(error),
+            details: {},
+          }))
+        }
+        return Promise.resolve(ok(request, { models: [...managed.list()] }))
+      },
+
+      published(request) {
+        const managed = ctx.get('managedModels')
+        if (managed === undefined) return Promise.resolve(err(request, managedModelsAbsent()))
+        return Promise.resolve(ok(request, { models: [...managed.list()] }))
       },
     },
 
