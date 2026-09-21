@@ -1,7 +1,7 @@
 {
   "name": "@gyaani/dsh-commands",
   "description": "Plugin-owned human command registry for Gyaani UIs",
-  "version": "0.1.0-rc.6",
+  "version": "0.1.0-rc.7",
   "publishConfig": {
     "access": "public"
   },

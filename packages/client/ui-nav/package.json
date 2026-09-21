@@ -1,7 +1,7 @@
 {
   "name": "@gyaani/dsh-client-ui-nav",
   "description": "Primary-nav plugin: the GYAANi product navigation rail (profile card, menu items, collapse control)",
-  "version": "0.1.0-rc.6",
+  "version": "0.1.0-rc.7",
   "publishConfig": {
     "access": "public"
   },

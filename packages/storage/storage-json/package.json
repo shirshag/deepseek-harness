@@ -1,7 +1,7 @@
 {
   "name": "@gyaani/dsh-storage-json",
   "description": "JSON file KV storage backend for the Gyaani storage hub",
-  "version": "0.1.0-rc.6",
+  "version": "0.1.0-rc.7",
   "publishConfig": {
     "access": "public"
   },

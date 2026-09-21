@@ -1,7 +1,7 @@
 {
   "name": "@gyaani/dsh-client-managed-models",
   "description": "Admin-supplied model routes, browser half, for the Gyaani",
-  "version": "0.1.0-rc.6",
+  "version": "0.1.0-rc.7",
   "publishConfig": {
     "access": "public"
   },

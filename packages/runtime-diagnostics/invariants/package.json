@@ -1,7 +1,7 @@
 {
   "name": "@gyaani/dsh-invariants",
   "description": "Registry service for package-owned Gyaani runtime invariants",
-  "version": "0.1.0-rc.6",
+  "version": "0.1.0-rc.7",
   "publishConfig": {
     "access": "public"
   },

@@ -1,7 +1,7 @@
 {
   "name": "@gyaani/dsh-client-knowledge-base",
   "description": "Knowledge Base plugin: browses the Gyaani Admin API's knowledge bases and documents with the Workbench session credential",
-  "version": "0.1.0-rc.6",
+  "version": "0.1.0-rc.7",
   "publishConfig": {
     "access": "public"
   },

@@ -1,7 +1,7 @@
 {
   "name": "@gyaani/dsh-web-search-tavily",
   "description": "Tavily-backed search provider for the Gyaani web capability seam (ctx.web)",
-  "version": "0.1.0-rc.6",
+  "version": "0.1.0-rc.7",
   "publishConfig": {
     "access": "public"
   },
