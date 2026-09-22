@@ -581,15 +581,17 @@ describe('sandbox escalation through ctx.approval', () => {
     expect(schema.parameters.properties).not.toHaveProperty('sandbox_permissions')
   })
 
-  it('rejects injected escalation without a sandbox and non-widening escalation without prompting', async () => {
+  it('rejects injected escalation without a sandbox, and treats a non-widening request as a no-op', async () => {
     const plain = await setup()
     expect(text(await call(plain.ctx, 'pwsh', escalate))).toContain('not available in this composition')
 
     const { ctx } = await setupSandboxed(true)
     const prompted = vi.fn()
     ctx.on('approval/request', () => { prompted(); return Promise.resolve<ApprovalOutcome>('allowed-once') })
+    // Equal to the effective mode: nothing to escalate, so the call runs
+    // instead of losing the turn, and no human is asked.
     const result = await call(ctx, 'pwsh', { ...escalate, sandbox_permissions: 'workspace-write' }, sandboxAgent('workspace-write'))
-    expect(text(result)).toContain('not strictly wider')
+    expect(result.isError ?? false).toBe(false)
     expect(prompted).not.toHaveBeenCalled()
 
     const malformed = sandboxAgent()
@@ -597,7 +599,10 @@ describe('sandbox escalation through ctx.approval', () => {
       type: 'sandbox/mode',
       data: { mode: 'unknown-mode' },
     })
-    expect(text(await call(ctx, 'pwsh', escalate, malformed))).toContain('not strictly wider')
+    // An effective mode this build does not recognize still fails closed —
+    // now by naming that, rather than by a widening comparison that happened
+    // to say no.
+    expect(text(await call(ctx, 'pwsh', escalate, malformed))).toContain('is not a known sandbox mode')
   })
 
   it('fails closed when approval cannot be routed', async () => {

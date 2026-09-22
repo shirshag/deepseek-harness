@@ -12,6 +12,10 @@ Responses cross a wire boundary, so `decode.ts` validates every field the plugin
 
 The browser never fetches the document itself. It hands the signed URL to the host through `cloud.stageSignedUrl`, and the host writes the bytes into the session workspace's `.dsh-cloud` area — the only place the agent can read them from. That split is what keeps the Workbench credential in the browser while the file lands on the host.
 
+Two different things can be done with a resolved URL, and only one of them involves the host. **Adding a document to the workspace** hands the URL to `cloud.stageSignedUrl`, which needs the session's staging seam — the shipped `standard` and `code` presets mount it, `minimal` and `cordis` do not. **Downloading** opens the URL in the browser, so it reaches the person under every preset and the host never sees the bytes. Browsing needs neither: `listBases` and `listDocuments` are browser-side HTTP and are gated on nothing.
+
+That last point is load-bearing. `cloud.staged`, which fills the "available in this workspace" lane, answers an empty list rather than an error where no seam is mounted — otherwise a read that only asks *what is already staged* takes the whole browser down with it, which is exactly what it did.
+
 ## Model Experience
 
 None, as this browser plugin only reads the Admin API for the operator; the staged file reaches a model as the workspace-relative path `@gyaani/dsh-client-ui-workspace` appends to a draft.

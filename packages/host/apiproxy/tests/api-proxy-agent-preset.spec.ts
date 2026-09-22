@@ -305,6 +305,61 @@ describe('a capability the session\'s preset mounts', () => {
     services.delete('cloud-1')
   })
 
+  // The reported failure. Opening the Knowledge Base fires `cloud.staged`
+  // eagerly to fill "available in this workspace", while the document list
+  // itself is browser-side HTTP that needs no seam at all. Refusing the staged
+  // read put a red agent-preset banner over a working browser — and over the
+  // details panel's workspace-file list, which calls the same RPC.
+  it('answers an empty staged list when the session mounts no staging, instead of refusing', async () => {
+    const { api } = await harness(['minimal'])
+    await api.sessions.create(request({ sessionId: SessionId('kb-1'), agentPreset: 'minimal' }))
+    // No `services` entry: `serviceFor` resolves no cloudWorkspace, exactly as
+    // a preset without the cloud-storage group does.
+
+    const response = await api.cloud.staged(request({ sessionId: SessionId('kb-1') }))
+
+    expect(response.result).toMatchObject({ ok: true, value: { files: [] } })
+  })
+
+  // The write still refuses — staging is the one call that genuinely needs the
+  // seam, and silently not staging would be worse than saying so.
+  it('still refuses to stage a signed URL when the session mounts no staging', async () => {
+    const { api } = await harness(['minimal'])
+    await api.sessions.create(request({ sessionId: SessionId('kb-2'), agentPreset: 'minimal' }))
+
+    const response = await api.cloud.stageSignedUrl(request({
+      sessionId: SessionId('kb-2'),
+      url: 'https://storage.example.test/doc.pdf?sig=redacted',
+      kbId: 'kb',
+      docId: 'doc',
+      fileName: 'doc.pdf',
+    }))
+
+    expect(response.result).toMatchObject({ ok: false })
+  })
+
+  // The message this replaced named "minimal" and "cordis" on every absence,
+  // without ever reading the session. It said the same thing for a deployment
+  // that composed no roster at all, so an operator was sent to change a preset
+  // that had never been the cause.
+  it('names the preset the session actually records when it refuses', async () => {
+    const { api } = await harness(['minimal'])
+    await api.sessions.create(request({ sessionId: SessionId('kb-3'), agentPreset: 'minimal' }))
+
+    const response = await api.cloud.stageSignedUrl(request({
+      sessionId: SessionId('kb-3'),
+      url: 'https://storage.example.test/doc.pdf?sig=redacted',
+      kbId: 'kb',
+      docId: 'doc',
+      fileName: 'doc.pdf',
+    }))
+
+    const result = response.result
+    expect(result.ok).toBe(false)
+    if (result.ok) throw new Error('expected a refusal')
+    expect(result.error.message).toContain('agent preset "minimal"')
+  })
+
   it('serves the skill catalog from the session\'s own registry', async () => {
     const { api } = await harness(['standard'])
     await api.sessions.create(request({ sessionId: SessionId('k1'), agentPreset: 'standard' }))

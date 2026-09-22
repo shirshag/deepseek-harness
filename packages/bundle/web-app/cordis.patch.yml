@@ -272,8 +272,26 @@
     - id: ui-settings-plugin-inventory
       name: '@gyaani/dsh-client-ui-settings-plugin-inventory'
 
+    # `htmlArtifacts` renders an ```html fence in an assistant message as a
+    # live document instead of as source. The frame is sandboxed to
+    # `allow-scripts` alone, so the document has an opaque origin, no network
+    # (`connect-src 'none'`), and no navigation — it cannot read the Workbench
+    # tokens in localStorage or reach /api. What it can still do is draw
+    # misleading content inside its own box, which is why the artifact banner
+    # is drawn outside the frame and stays visible.
+    #
+    # This is composition configuration rather than a Settings row because
+    # `settings.describe` is loopback-only: a deployed tenant would get no
+    # control at all.
+    #
+    # The env switch restricts, so it follows the DSH_TELEMETRY_DISABLED /
+    # MANAGED_MODELS_ONLY convention: ANY non-empty value turns artifacts off,
+    # including `0` and `false`. A switch that governs whether model-authored
+    # script executes must fail safe, so a typo disables rather than enables.
     - id: ui-conversation
       name: '@gyaani/dsh-client-ui-conversation'
+      config:
+        htmlArtifacts: !!js "!process.env.DSH_HTML_ARTIFACTS_DISABLED"
 
     # Tool call tree, generic fallback, and keyed business Tool views.
     - id: ui-tool

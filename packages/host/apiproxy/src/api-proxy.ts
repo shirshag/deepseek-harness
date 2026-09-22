@@ -1854,24 +1854,48 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
     return err(request, { code: 'internal', message: String(error), details })
   }
 
+  /**
+   * The staging seam mounted in this agent's preset realm, or `undefined`
+   * when this session has none. Separate from {@link cloudWorkspaceFor}
+   * because absence is not always a failure: a caller that only asks what is
+   * staged can answer "nothing" without it.
+   * @param agent - the calling agent, whose preset realm owns the seam.
+   * @returns the staging service, or `undefined` when none is mounted.
+   */
+  function cloudWorkspaceOf(agent: Agent): NonNullable<ReturnType<typeof ctx.get<'cloudWorkspace'>>> | undefined {
+    const presets = ctx.get('agentPresets')
+    return presets?.serviceFor(agent, 'cloudWorkspace') ?? ctx.get('cloudWorkspace')
+  }
+
+  /**
+   * Say why staging is unavailable, reading the session rather than guessing.
+   *
+   * The message this replaced asserted a cause it had not checked: it named
+   * `minimal` and `cordis` on every absence, including a deployment that
+   * composed no preset roster at all and a session whose agent joined no
+   * standing mount. Both present as the same `undefined`, and a fresh install
+   * resolves to `standard`, so the named presets were often simply wrong — an
+   * operator debugging from that text was sent to change a setting that had
+   * never been the problem.
+   * @param agent - the calling agent, for its session's recorded preset.
+   * @returns the user-facing reason.
+   */
+  function stagingUnavailable(agent: Agent): string {
+    if (ctx.get('agentPresets') === undefined) {
+      return 'Workspace staging is unavailable: this deployment composes no agent presets.'
+    }
+    const preset = resolveSessionPreset(agent.session)
+    return preset === undefined
+      ? 'Workspace staging is not mounted for this session, which records no agent preset.'
+      : `Workspace staging is not mounted for this session's agent preset "${preset}".`
+        + ' The shipped "standard" and "code" presets mount it; "minimal" and "cordis" do not.'
+  }
+
   /** Resolve the cloud transfer service mounted in this particular agent preset's isolated realm. */
   function cloudWorkspaceFor(agent: Agent): NonNullable<ReturnType<typeof ctx.get<'cloudWorkspace'>>> | { error: RpcError } {
-    const presets = ctx.get('agentPresets')
-    const cloudWorkspace = presets?.serviceFor(agent, 'cloudWorkspace') ?? ctx.get('cloudWorkspace')
+    const cloudWorkspace = cloudWorkspaceOf(agent)
     if (cloudWorkspace === undefined) {
-      // This is now a composition fact, not an environment one: the shipped
-      // presets mount the staging seam whether or not a storage provider is
-      // configured, so reaching here means the selected preset omits the
-      // cloud-storage group entirely. Naming Azure credentials here would send
-      // the reader after a variable that changes nothing.
-      return {
-        error: {
-          code: 'internal',
-          message: 'This session\'s agent preset mounts no workspace staging.'
-            + ' Select the "standard" or "code" agent preset — "minimal" and "cordis" mount none.',
-          details: {},
-        },
-      }
+      return { error: { code: 'internal', message: stagingUnavailable(agent), details: {} } }
     }
     return cloudWorkspace
   }
@@ -3604,8 +3628,14 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
       async staged(request) {
         const found = await agentFor(request.payload.sessionId)
         if ('error' in found) return err(request, found.error)
-        const cloudWorkspace = cloudWorkspaceFor(found.agent)
-        if ('error' in cloudWorkspace) return err(request, cloudWorkspace.error)
+        const cloudWorkspace = cloudWorkspaceOf(found.agent)
+        // A session with no staging seam has nothing staged, which is an
+        // answer rather than a failure. Refusing here put an agent-preset
+        // error on the Knowledge Base browser — a surface that reads the admin
+        // API from the browser and needs no seam at all — and on the details
+        // panel's workspace-file list beside it. Only `stageSignedUrl`, which
+        // writes, still refuses.
+        if (cloudWorkspace === undefined) return ok(request, { files: [] })
         try {
           const files = await cloudWorkspace.staged(found.agent.session.header.cwd)
           return ok(request, { files: [...files] })

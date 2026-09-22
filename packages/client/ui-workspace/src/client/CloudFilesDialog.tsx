@@ -94,6 +94,14 @@ export function CloudFilesDialog({
   const [readyFiles, setReadyFiles] = useState<readonly ReadyCloudFile[]>([])
   const [addedDestinations, setAddedDestinations] = useState<readonly string[]>([])
   const [tenant, setTenant] = useState<KnowledgeTenant | undefined>(() => knowledgeBase.tenant())
+  /**
+   * Whether this session can stage at all. Read from the staged-list call,
+   * which answers an empty list where staging is mounted and fails where it is
+   * not — so the browser learns the capability without a probe of its own.
+   */
+  const [stagingReadable, setStagingReadable] = useState(true)
+  /** The document whose signed URL is being resolved for a browser download. */
+  const [downloading, setDownloading] = useState<string | undefined>(undefined)
 
   const clientId = tenant?.clientId
   const orgId = tenant?.orgId
@@ -115,25 +123,32 @@ export function CloudFilesDialog({
     setError(undefined)
     setReadyFiles([])
     setAddedDestinations([])
+    setStagingReadable(true)
   }, [open, sessionId])
 
   useEffect(() => {
     if (!open || sessionId === undefined) return
     let cancelled = false
+    // Failing to read what is already staged must not blank the browser. The
+    // document list beside it is browser-side HTTP against the admin API and
+    // shares nothing with this call, so a failure here means only that the
+    // "available in this workspace" lane stays empty. It used to set the
+    // dialog-wide error, which put a red banner over a working list — and
+    // because the listing effect clears that error synchronously while this
+    // one lands later, the banner won and stayed.
+    const swallow = (): void => { if (!cancelled) setStagingReadable(false) }
     api.cloud.staged({ sessionId }).then((response) => {
       if (cancelled) return
       const result = response.result
       if (!result.ok) {
-        setError(result.error.message)
+        swallow()
         return
       }
       setReadyFiles((current) => {
         const staged = result.value.files.map(file => ({ ...file, label: basename(file.destination) }))
         return [...current, ...staged.filter(file => !current.some(candidate => candidate.destination === file.destination))]
       })
-    }).catch((reason: unknown) => {
-      if (!cancelled) setError(reason instanceof Error ? reason.message : String(reason))
-    })
+    }).catch(swallow)
     return () => { cancelled = true }
   }, [api.cloud, open, sessionId])
 
@@ -204,6 +219,32 @@ export function CloudFilesDialog({
     } catch (reason: unknown) {
       setPhase('error')
       setError(reason instanceof Error ? reason.message : String(reason))
+    }
+  }
+
+  /**
+   * Hand the document to the person, not to the agent.
+   *
+   * The signed URL is resolved in the browser and the bytes never reach the
+   * host, so this works under every agent preset — including the ones that
+   * mount no staging seam. That is the whole point: a reader who only wants
+   * the file should not need the agent's workspace to exist.
+   *
+   * Opened rather than fetched, because the storage account's CORS policy is
+   * not ours to rely on. In the desktop shell the main process routes an
+   * https: target to the system browser through its existing window-open
+   * fence, so the file lands in the usual downloads folder either way.
+   * @param entry - the document to hand over.
+   */
+  const saveToDevice = async (entry: KnowledgeDocument): Promise<void> => {
+    setDownloading(entry.id)
+    try {
+      const url = await knowledgeBase.signedUrl({ blobUrl: entry.blobUrl })
+      window.open(url, '_blank', 'noopener,noreferrer')
+    } catch (reason: unknown) {
+      setError(reason instanceof Error ? reason.message : String(reason))
+    } finally {
+      setDownloading(undefined)
     }
   }
 
@@ -306,11 +347,27 @@ export function CloudFilesDialog({
                 size="sm"
                 variant="outline"
                 icon={<IconDownloadOutline16 />}
-                disabled={staging !== undefined}
-                onClick={() => { void download(entry.document) }}
+                disabled={downloading !== undefined}
+                title="Save the document to this device"
+                onClick={() => { void saveToDevice(entry.document) }}
               >
-                {staging === entry.document.id ? 'Downloading…' : 'Download'}
+                {downloading === entry.document.id ? 'Opening…' : 'Download'}
               </Button>
+              {/* Staging is a different act from downloading: it puts the
+                  bytes where the AGENT can read them. Offered only where the
+                  session mounts the seam, so a preset without it shows the
+                  download alone rather than a control that always fails. */}
+              {stagingReadable && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={staging !== undefined}
+                  title="Copy into this session's workspace so the agent can read it"
+                  onClick={() => { void download(entry.document) }}
+                >
+                  {staging === entry.document.id ? 'Adding…' : 'Add to workspace'}
+                </Button>
+              )}
             </div>
           ))}
       </div>

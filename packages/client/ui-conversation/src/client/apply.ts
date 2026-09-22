@@ -117,17 +117,40 @@ function selectApproval({ interactions }: ComposerChainProps): ApprovalWait | nu
   return interactions.find((i): i is ApprovalWait => i.kind === 'approval') ?? null
 }
 
+/** Composition configuration for the conversation plugin. */
+export interface ConversationConfig {
+  /**
+   * Render an ```html fence in an assistant message as a live, sandboxed
+   * document instead of as source.
+   *
+   * Composition configuration rather than a Settings row, because a Settings
+   * row is not available where it would matter most: `settings.describe` is
+   * loopback-only, so a deployed tenant — exactly the operator who might want
+   * model-authored script not executing — would get no control at all. Here
+   * the deployment sets it, on every topology, including from an environment
+   * variable through a `!!js` expression.
+   *
+   * The document runs with an opaque origin, no network, and no navigation
+   * (see `ARTIFACT_SANDBOX` and `ARTIFACT_CSP` in ui-primitives). What it
+   * cannot be prevented from doing is drawing misleading content inside its
+   * own frame, which is why the artifact banner is drawn by the app outside
+   * the frame and stays visible.
+   */
+  htmlArtifacts?: boolean
+}
+
 /** Mounts the conversation plugin.
  * @param ctx - Client root context.
+ * @param config - Composition configuration; artifacts default on.
  */
-export function apply(ctx: Context): void {
+export function apply(ctx: Context, config: ConversationConfig = {}): void {
   const sessions = ctx.sessions
   const workspaces = ctx.workspaces
   const layout = ctx.layout
   const slots = ctx.slots
 
   registerConversationNodes(ctx)
-  registerChatNodeRenderers(ctx)
+  registerChatNodeRenderers(ctx, config.htmlArtifacts ?? true)
 
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-conversation: dictionaries')
 

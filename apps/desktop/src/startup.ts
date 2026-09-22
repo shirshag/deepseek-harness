@@ -11,6 +11,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, protocol, shell
 import type { IpcMainEvent, IpcMainInvokeEvent } from 'electron'
 import electronUpdater from 'electron-updater'
 import { loadLayeredEnv } from '@gyaani/dsh-app-boot'
+import { applyBakedEnv } from './baked-env.ts'
 import { runProfile, type RunProfileOptions } from '@gyaani/dsh/profile-boot'
 import type { Context } from '@gyaani/cordis'
 import type {} from '@gyaani/dsh-agent'
@@ -89,6 +90,12 @@ async function start(): Promise<void> {
   // its menu lives in the system bar and carries the standard Quit, Hide, and
   // clipboard accelerators, which have no other binding.
   if (process.platform !== 'darwin') Menu.setApplicationMenu(null)
+  // Before the layers are assembled, so a fixed value lands in the inherited
+  // layer and outranks both `.env` files — including `$DSH_HOME/.env`, which
+  // belongs to the recipient. A developer build bakes nothing and this is a
+  // no-op.
+  const fixed = applyBakedEnv()
+  if (fixed.length > 0) console.info(`desktop: configuration fixed by this build: ${fixed.join(', ')}`)
   const options: RunProfileOptions = {
     environment: loadLayeredEnv('dsh'),
     profile: 'desktop',

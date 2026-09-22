@@ -30,8 +30,16 @@ export interface CloudStagedFile {
 export interface CloudApi {
   /**
    * List cloud files already staged in the active session workspace.
+   *
+   * A session whose agent preset mounts no staging seam answers with an empty
+   * list rather than an error: nothing can have been staged there, which is a
+   * fact about the session and not a failure of the call. That keeps this
+   * read off the preset's critical path — the Knowledge Base browser and the
+   * details panel's workspace-file list both call it while doing work that
+   * needs no seam. `stageSignedUrl`, which writes, still refuses.
    * @param request - session whose workspace owns the staging directory.
-   * @returns durable staged files, including downloads from earlier browser sessions.
+   * @returns durable staged files, including downloads from earlier browser
+   * sessions; empty when this session mounts no staging.
    */
   staged(request: RpcRequest<{ sessionId: SessionId }>): Promise<RpcResponse<{ files: CloudStagedFile[] }>>
 

@@ -22,6 +22,7 @@ import type * as Md from 'mdast'
 import type {} from 'mdast-util-math'
 import { normalizeUri } from 'micromark-util-sanitize-uri'
 import { CodeBlock } from './CodeBlock.tsx'
+import { HtmlArtifact } from './HtmlArtifact.tsx'
 import { renderTexToReact } from './katex.tsx'
 import type { PositionedBlock } from './incremental.ts'
 import css from './MarkdownText.module.css'
@@ -32,6 +33,12 @@ export interface MarkdownCodeLabels {
   copyLabel?: string | undefined
   /** Copy-button label during the post-copy confirmation window. */
   copiedLabel?: string | undefined
+  /** Artifact banner label; an artifact is a fence rendering, so its chrome copy rides here too. */
+  artifactLabel?: string | undefined
+  /** Artifact toggle, shown while the source is visible. */
+  previewLabel?: string | undefined
+  /** Artifact toggle, shown while the document is visible. */
+  sourceLabel?: string | undefined
 }
 
 function sanitizeUrl(url: string): string {
@@ -123,6 +130,13 @@ export interface MarkdownRenderContext {
   readonly streaming: boolean
   /** Localized fence copy-button labels. */
   readonly codeLabels: MarkdownCodeLabels | undefined
+  /**
+   * Render an `html` fence as a live sandboxed document rather than as
+   * source. Absent means off: this package is a pure atom that several
+   * surfaces consume, and executing model-authored script is not a default
+   * any of them should inherit without saying so.
+   */
+  readonly htmlArtifacts?: boolean
   /** Inline-code file mentions; absent wherever no opener vocabulary exists. */
   readonly fileMentions: MarkdownFileMentions | undefined
   /** Inside an anchor's children: interactive mentions must not nest there. */
@@ -310,6 +324,22 @@ function renderCode(node: Md.Code, key: Key, context: MarkdownRenderContext): Re
   // The replaced pipeline recovered the grammar id from the hast class with
   // /language-([\w-]+)/, which truncates at the first non-word character.
   const lang = language === undefined ? undefined : /^[\w-]+/.exec(language)?.[0]
+  if (!context.streaming && context.htmlArtifacts === true && (lang === 'html' || lang === 'svg')) {
+    // Live artifact. `!context.streaming` is load-bearing twice: a partially
+    // streamed document would execute half a script, and the settled pass is
+    // the only one whose source is final. The isolation lives in
+    // HtmlArtifact's sandbox attribute, not here.
+    return (
+      <HtmlArtifact
+        key={key}
+        code={node.value}
+        lang={lang}
+        labels={context.codeLabels}
+        copyLabel={context.codeLabels?.copyLabel}
+        copiedLabel={context.codeLabels?.copiedLabel}
+      />
+    )
+  }
   if (!context.streaming && lang === 'math') {
     // ```math fences render as display TeX once settled (rehype-katex parity);
     // its text extraction saw the code block's trailing newline.

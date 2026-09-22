@@ -41,6 +41,17 @@ export const WIDER_MODES: Record<string, readonly SandboxMode[]> = {
 export const ESCALATION_TARGETS: readonly SandboxMode[] = ['workspace-write', 'danger-full-access']
 
 /**
+ * Every mode a request or a session may name, floor first.
+ *
+ * `ESCALATION_TARGETS` is this without the floor, because nothing escalates
+ * *to* `read-only`. This set exists separately so an unrecognized mode — from
+ * a malformed `sandbox/mode` event, or an unadvertised argument that reached
+ * execute anyway — is refused as the unknown value it is, rather than falling
+ * through a widening comparison that happens to say no.
+ */
+const KNOWN_MODES: readonly SandboxMode[] = ['read-only', ...ESCALATION_TARGETS]
+
+/**
  * Validate the escalation argument pairing a tool schema cannot express:
  * `sandbox_permissions` and `justification` travel together — an approval
  * prompt without a reason, or a reason driving nothing, is a malformed ask —
@@ -156,11 +167,31 @@ export interface EscalationRequest {
  */
 export async function approveEscalation<A, C>(request: EscalationRequest, approval: EscalationApproval<A, C>): Promise<SandboxMode> {
   const { requestedMode: mode, effectiveMode, justification, subject } = request
+  // An unrecognized effective mode is the fail-closed case: it means the
+  // session carries a `sandbox/mode` this build does not know, and no grant
+  // can be reasoned about against it. Refused before anything else, because
+  // every comparison below would otherwise be meaningless.
+  if (!KNOWN_MODES.includes(effectiveMode)) {
+    throw new Error(`sandbox escalation refused: this call's current mode "${effectiveMode}" is not a known sandbox mode`)
+  }
+  if (!KNOWN_MODES.includes(mode as SandboxMode)) {
+    throw new Error(`sandbox escalation to "${mode}" names no known sandbox mode; expected one of ${ESCALATION_TARGETS.join(', ')}`)
+  }
   // Strict widening is an EXECUTION check against the call's effective mode —
   // deliberately not a schema constraint (the enum is the closed target
   // vocabulary; the effective mode is per-call truth).
+  //
+  // A request that does not widen is a no-op rather than a failure. The
+  // parameter is an *escalation* lever, and asking for a mode the call
+  // already holds — or a narrower one — escalates nothing, so there is
+  // nothing to approve and nothing to refuse. Failing here instead cost the
+  // whole call: the schema advertises `sandbox_permissions` whenever the
+  // capability confines at all, so a model that cannot see its effective mode
+  // is offered a knob that hard-fails a call which would otherwise have
+  // succeeded. The grant is still never wider than the call already had,
+  // which is the invariant that matters.
   if (!(WIDER_MODES[effectiveMode] ?? []).includes(mode as SandboxMode)) {
-    throw new Error(`sandbox escalation to "${mode}" is not strictly wider than this call's current "${effectiveMode}" mode`)
+    return effectiveMode
   }
   if (approval.approver === undefined) {
     throw new Error(`sandbox escalation to "${mode}" requires approval, but no approval service is composed`)

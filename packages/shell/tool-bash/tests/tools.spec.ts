@@ -601,15 +601,17 @@ describe('sandbox escalation through the generic task producer', () => {
     }
   })
 
-  it('rejects injected escalation without a sandbox and non-widening escalation without prompting', async () => {
+  it('rejects injected escalation without a sandbox, and treats a non-widening request as a no-op', async () => {
     const plain = await setup()
     expect(text(await call(plain, 'bash', escalate))).toContain('not available in this composition')
 
     const { ctx } = await setupSandboxed(true)
     const prompted = vi.fn()
     ctx.on('approval/request', () => { prompted(); return Promise.resolve<ApprovalOutcome>('allowed-once') })
+    // Equal to the effective mode: nothing to escalate, so the call runs
+    // instead of losing the turn, and no human is asked.
     const result = await call(ctx, 'bash', { ...escalate, sandbox_permissions: 'workspace-write' }, sandboxAgent('workspace-write'))
-    expect(text(result)).toContain('not strictly wider')
+    expect(result.isError ?? false).toBe(false)
     expect(prompted).not.toHaveBeenCalled()
 
     const malformed = sandboxAgent()
@@ -617,7 +619,10 @@ describe('sandbox escalation through the generic task producer', () => {
       type: 'sandbox/mode',
       data: { mode: 'unknown-mode' },
     })
-    expect(text(await call(ctx, 'bash', escalate, malformed))).toContain('not strictly wider')
+    // An effective mode this build does not recognize still fails closed —
+    // now by naming that, rather than by a widening comparison that happened
+    // to say no.
+    expect(text(await call(ctx, 'bash', escalate, malformed))).toContain('is not a known sandbox mode')
   })
 
   it('fails closed when approval cannot be routed', async () => {

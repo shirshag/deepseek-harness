@@ -151,7 +151,7 @@ describe('WorkspaceBrowser', () => {
       useSessions: hook(sessionState([summary('active', 1)], { current: sid('active') })),
     })
     await openDocuments()
-    fireEvent.click(screen.getByRole('button', { name: 'Download' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add to workspace' }))
     await screen.findByText('Available in this workspace')
     expect(screen.queryByText('Downloaded to .dsh-cloud/summary.pdf')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Use in chat' }))
@@ -172,7 +172,7 @@ describe('WorkspaceBrowser', () => {
       addCloudFileReference: vi.fn(() => false),
     })
     await openDocuments()
-    fireEvent.click(screen.getByRole('button', { name: 'Download' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add to workspace' }))
     await screen.findByText('Available in this workspace')
     fireEvent.click(screen.getByRole('button', { name: 'Use in chat' }))
     expect((await screen.findByRole('alert')).textContent).toBe('The file could not be added to the current message.')

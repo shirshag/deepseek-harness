@@ -1,6 +1,6 @@
 import type { Context } from '@gyaani/cordis'
 import { NS } from '../locales.ts'
-import { AssistantNodeView } from './AssistantNodeView.tsx'
+import { bindAssistantNodeView } from './AssistantNodeView.tsx'
 import { CommandNodeView, ManualCompactionNodeView } from './CommandNodeView.tsx'
 import {
   CompactionNodeView, ContextMessageNodeView, RetryNodeView, TurnErrorNodeView,
@@ -11,8 +11,12 @@ import { TurnTailNodeView } from './TurnTailNodeView.tsx'
 /**
  * Register this package's business renderers behind the keyed Chat Node seat.
  * @param ctx - owning UI Conversation context.
+ * @param htmlArtifacts - deployment policy: render an `html` fence as a live
+ * sandboxed document rather than as source. Bound here, once, because it is
+ * composition configuration rather than anything a node carries.
  */
-export function registerChatNodeRenderers(ctx: Context): void {
+export function registerChatNodeRenderers(ctx: Context, htmlArtifacts: boolean): void {
+  const AssistantNodeView = bindAssistantNodeView(htmlArtifacts)
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register(
     { name: 'conversation.chat.node', key: 'user', locale: NS }, UserMessageNodeView))
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register(

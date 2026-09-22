@@ -1,0 +1,77 @@
+/* Geometry follows CodeBlock so an artifact and a fence sit on the same
+   rhythm; the frame itself draws nothing, because its document owns its own
+   background (assemble-artifact's BASE_STYLE). */
+
+.artifact {
+  --dsl-artifact-border-radius: 12px;
+
+  position: relative;
+  margin: 16px 0;
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-markdown-code-block);
+  border-radius: var(--dsl-artifact-border-radius);
+}
+
+.artifact:not(:last-child) {
+  margin-bottom: 11px;
+}
+
+.bannerWrap {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  background-color: var(--dsw-alias-bg-base);
+  border-top-left-radius: var(--dsl-artifact-border-radius);
+  border-top-right-radius: var(--dsl-artifact-border-radius);
+}
+
+/* The banner is the only non-spoofable chrome an artifact has: it is drawn
+   by the app, outside the frame, and the document inside cannot paint over
+   it. It stays visible in preview mode for that reason. */
+.banner {
+  background: var(--dsw-alias-markdown-code-block-banner);
+  padding: 9px 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  font: var(--dsw-font-xs-13);
+  border-top-left-radius: var(--dsl-artifact-border-radius);
+  border-top-right-radius: var(--dsl-artifact-border-radius);
+}
+
+.label {
+  color: var(--dsw-alias-label-primary);
+  font-family: var(--ds-font-family-code);
+  font-size: 12px;
+  line-height: 18px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.action {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.toggle {
+  background-color: rgb(255 255 255 / 0);
+  border: none;
+  padding: 0;
+  margin: 0;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+
+.frame {
+  display: block;
+  width: 100%;
+  border: none;
+  background: #fff;
+  border-bottom-left-radius: var(--dsl-artifact-border-radius);
+  border-bottom-right-radius: var(--dsl-artifact-border-radius);
+}

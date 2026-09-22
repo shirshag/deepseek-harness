@@ -81,13 +81,41 @@ describe('approveEscalation', () => {
     expect(seen[0]?.reason).toBe('escalate sandbox to workspace-write: the user asked to write in the workspace')
   })
 
-  it('a non-widening request fails closed with its own text and never asks', async () => {
+  // The parameter is an escalation lever, so a request that escalates nothing
+  // does nothing. It used to fail the whole call instead, which was expensive
+  // for a request that wanted no more than it already had: the schema
+  // advertises `sandbox_permissions` whenever the capability confines at all,
+  // so a model that cannot see its effective mode reaches for it and loses the
+  // turn. The grant is still never wider than the call already had.
+  it('a non-widening request is a no-op: grants the effective mode and never asks', async () => {
     const seen: unknown[] = []
     const spy = ingredients({ approver: approver('allowed-once', r => seen.push(r)) })
-    await expect(approveEscalation(req({ requestedMode: 'read-only' }), spy))
-      .rejects.toThrow(/not strictly wider than this call's current "read-only" mode/)
-    await expect(approveEscalation(req({ requestedMode: 'workspace-write', effectiveMode: 'danger-full-access' as never }), spy))
-      .rejects.toThrow(/not strictly wider/)
+    // Equal to the effective mode.
+    await expect(approveEscalation(req({ requestedMode: 'read-only' }), spy)).resolves.toBe('read-only')
+    // Narrower than the effective mode — the reported case: a call already at
+    // danger-full-access asking for workspace-write.
+    await expect(approveEscalation(req({ requestedMode: 'workspace-write', effectiveMode: 'danger-full-access' }), spy))
+      .resolves.toBe('danger-full-access')
+    expect(seen).toEqual([])
+  })
+
+  // An effective mode this build does not recognize means the session carries
+  // a `sandbox/mode` from somewhere else. Nothing can be reasoned about
+  // against it, so it is refused before any comparison — the fail-closed case
+  // the widening check used to cover by accident.
+  it('refuses an unrecognized effective mode rather than comparing against it', async () => {
+    const seen: unknown[] = []
+    const spy = ingredients({ approver: approver('allowed-once', r => seen.push(r)) })
+    await expect(approveEscalation(req({ effectiveMode: 'unknown-mode' as never }), spy))
+      .rejects.toThrow(/current mode "unknown-mode" is not a known sandbox mode/)
+    expect(seen).toEqual([])
+  })
+
+  it('refuses an unrecognized requested mode, naming the vocabulary', async () => {
+    const seen: unknown[] = []
+    const spy = ingredients({ approver: approver('allowed-once', r => seen.push(r)) })
+    await expect(approveEscalation(req({ requestedMode: 'root' }), spy))
+      .rejects.toThrow(/"root" names no known sandbox mode; expected one of workspace-write, danger-full-access/)
     expect(seen).toEqual([])
   })
 
