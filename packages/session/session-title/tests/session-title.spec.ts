@@ -9,6 +9,7 @@ import SessionTitleService, {
   normalizeSessionTitle,
   truncateTitleUtf8,
 } from '@gyaani/dsh-session-title'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 const CONFIG = {
   fallbackMaxWords: 5,
@@ -39,6 +40,7 @@ describe('SessionTitleService', () => {
   it('logs and folds an immediate fallback after the first eligible human text message', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     await ctx.plugin(SessionTitleService, CONFIG)
     const session = ctx.sessions.create(SessionId('fresh'))
     session.append('turn/start', {
@@ -75,6 +77,7 @@ describe('SessionTitleService', () => {
   it('derives a fallback title from the direct prompt instead of baked prefix context', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     await ctx.plugin(SessionTitleService, CONFIG)
     const session = ctx.sessions.create(SessionId('prefixed-title'))
     session.append('turn/start', {
@@ -93,6 +96,7 @@ describe('SessionTitleService', () => {
   it('waits through synthetic, empty, and non-text messages, then keeps the first fallback', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     await ctx.plugin(SessionTitleService, CONFIG)
     const session = ctx.sessions.create(SessionId('eligibility'))
     session.append('turn/start', {

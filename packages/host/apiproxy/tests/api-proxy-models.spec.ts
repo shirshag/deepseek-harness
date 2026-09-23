@@ -22,6 +22,8 @@ import UserQuestionService from '@gyaani/dsh-user-questions'
 import type { RpcRequest } from '@gyaani/dsh-host-apiproxy/api/rpc'
 import { RpcId } from '@gyaani/dsh-host-apiproxy/api/rpc'
 import { createApiProxy } from '../src/api-proxy.ts'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
+import { PROXY_OWNER_CONFIG } from './owner.ts'
 
 let nextRpc = 1
 function request<P>(payload: P): RpcRequest<P> {
@@ -82,6 +84,7 @@ async function harness(logged?: {
   sessionId: SessionId
 }> {
   const ctx = new Context()
+  await ctx.plugin(FixedSessionOwner, PROXY_OWNER_CONFIG)
   await ctx.plugin(SessionStore)
   await ctx.plugin(SystemPrompt, { persona: '' })
   await ctx.plugin(LlmRuntime)

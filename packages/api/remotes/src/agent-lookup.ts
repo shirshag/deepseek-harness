@@ -2,7 +2,9 @@
 
 import type { Context } from '@gyaani/cordis'
 import type { Agent, AgentOptions, AgentSetup } from '@gyaani/dsh-agent'
-import type { Session, SessionEvent, SessionHeader, SessionId } from '@gyaani/dsh-session'
+import { sameOwner } from '@gyaani/dsh-session'
+import type { Session, SessionEvent, SessionHeader, SessionId, SessionOwner } from '@gyaani/dsh-session'
+import type {} from '@gyaani/dsh-session-owner'
 import type {} from '@gyaani/dsh-session-persistence'
 import { TypertLookupFailure } from '@gyaani/dsh-typert-protocol'
 import type {} from '@gyaani/dsh-typert-registry'
@@ -87,27 +89,77 @@ export function apiRemoteSubagentOwnershipError(sessionId: SessionId): ApiRemote
 /**
  * Inspect one cold served session without repairing, resuming, or publishing it.
  * @param ctx - Host Context carrying the optional persistence provider.
+ * @param owner - the verified caller; a session it does not own reads as absent.
  * @param sessionId - durable identity to inspect.
  * @returns detached metadata and events for a servable session.
  * @throws {@link ApiRemoteSessionNotFound} when the identity has no project-backed session.
  */
 export async function inspectApiRemoteSession(
   ctx: Context,
+  owner: SessionOwner,
   sessionId: SessionId,
 ): Promise<{ meta: SessionHeader; events: SessionEvent[] }> {
   const persistence = ctx.get('sessionPersistence')
   if (persistence === undefined) {
     throw new Error('session persistence is not configured (load a dsh-session-persistence backend)')
   }
-  const meta = (await persistence.list()).find(candidate => candidate.id === sessionId)
+  const meta = (await persistence.list(owner)).find(candidate => candidate.id === sessionId)
   if (meta === undefined || meta.cwd === undefined) {
     throw new ApiRemoteSessionNotFound(`session "${sessionId}" not found`)
   }
-  const inspected = await persistence.inspect(sessionId)
+  const inspected = await persistence.inspect(owner, sessionId)
   if (inspected.meta.cwd === undefined) {
     throw new ApiRemoteSessionNotFound(`session "${sessionId}" not found`)
   }
   return { meta: inspected.meta, events: [...inspected.events] }
+}
+
+/**
+ * Prove one session is visible to a principal without reading its events.
+ *
+ * Deliberately cheaper than {@link inspectApiRemoteSession}: it is called on
+ * the hot path before an in-flight resume is joined, where the events are not
+ * wanted and a second full read per caller would be paid on every join.
+ * @param ctx - Host Context carrying the optional persistence provider.
+ * @param owner - the verified caller.
+ * @param sessionId - durable identity to check.
+ * @throws {@link ApiRemoteSessionNotFound} when the principal does not own it.
+ */
+export async function assertApiRemoteSessionVisible(
+  ctx: Context,
+  owner: SessionOwner,
+  sessionId: SessionId,
+): Promise<void> {
+  const persistence = ctx.get('sessionPersistence')
+  if (persistence === undefined) {
+    throw new Error('session persistence is not configured (load a dsh-session-persistence backend)')
+  }
+  const visible = (await persistence.list(owner)).some(candidate => candidate.id === sessionId)
+  if (!visible) throw new ApiRemoteSessionNotFound(`session "${sessionId}" not found`)
+}
+
+/**
+ * The owner a Typert Remote lookup acts as.
+ *
+ * Typert's `agent` and `session` lookups are keyed by session id alone -- the
+ * protocol carries no caller principal -- so a resolve reached through them
+ * cannot authorize as the signed-in user. It authorizes as the deployment's
+ * own owner instead, which in a per-user deployment denies rather than leaks:
+ * a session stamped with a real user's id never matches a configured one.
+ * Carrying the principal through Typert is the real fix and is not in scope
+ * here.
+ * @param ctx - Host Context carrying the optional owner provider.
+ * @returns the deployment's configured owner.
+ */
+function deploymentOwner(ctx: Context): SessionOwner {
+  const resolver = ctx.get('sessionOwner')
+  if (resolver === undefined) {
+    throw new Error(
+      'api remotes: a Typert session lookup needs a sessionOwner provider '
+      + '(compose @gyaani/dsh-session-owner-fixed)',
+    )
+  }
+  return resolver.current()
 }
 
 /**
@@ -116,35 +168,56 @@ export async function inspectApiRemoteSession(
  * subagent-owned identities retain the legacy `agent-busy` fence.
  * @param ctx - owning Host Context.
  * @param options - defaults and Agent-scope setup used only for cold resume.
- * @returns resolver shared by legacy API Proxy methods and Typert lookups.
+ * @returns resolver, taking the verified caller, shared by legacy API Proxy
+ * methods and Typert lookups.
  */
 export function createApiRemoteAgentResolver(
   ctx: Context,
   options: ApiRemoteAgentOptions,
-): (sessionId: SessionId) => Promise<ApiRemoteAgentResult> {
+): (owner: SessionOwner, sessionId: SessionId) => Promise<ApiRemoteAgentResult> {
   const resumes = new Map<SessionId, Promise<Agent>>()
 
-  const fencedLiveAgent = (sessionId: SessionId): ApiRemoteAgentResult | undefined => {
+  /** A session another principal owns is reported as absent, never as refused. */
+  const notFound = (sessionId: SessionId): ApiRemoteAgentResult => ({
+    error: { code: 'session-not-found', message: `session "${sessionId}" not found`, details: { sessionId } },
+  })
+
+  const fencedLiveAgent = (owner: SessionOwner, sessionId: SessionId): ApiRemoteAgentResult | undefined => {
     const live = ctx.agents.get(sessionId)
     if (live === undefined) return undefined
+    if (!sameOwner(owner, live.session.header.owner)) return notFound(sessionId)
     if (hasApiRemoteSubagentOwner(ctx, live.session, live)) {
       return { error: apiRemoteSubagentOwnershipError(sessionId) }
     }
     return { agent: live }
   }
 
-  const agentFor = async (sessionId: SessionId): Promise<ApiRemoteAgentResult> => {
-    const fenced = fencedLiveAgent(sessionId)
+  const agentFor = async (owner: SessionOwner, sessionId: SessionId): Promise<ApiRemoteAgentResult> => {
+    const fenced = fencedLiveAgent(owner, sessionId)
     if (fenced !== undefined) return fenced
     const attached = ctx.sessions.get(sessionId)
-    if (attached !== undefined && hasApiRemoteSubagentOwner(ctx, attached, undefined)) {
-      return { error: apiRemoteSubagentOwnershipError(sessionId) }
+    if (attached !== undefined) {
+      if (!sameOwner(owner, attached.header.owner)) return notFound(sessionId)
+      if (hasApiRemoteSubagentOwner(ctx, attached, undefined)) {
+        return { error: apiRemoteSubagentOwnershipError(sessionId) }
+      }
+    }
+    // Ownership is settled BEFORE the in-flight map is consulted. `resumes` is
+    // keyed by session id alone -- it has to be, because two concurrent resumes
+    // of one session would race to publish the same Agent -- so a caller that
+    // joined an existing promise would otherwise inherit the authorization of
+    // whoever started it.
+    try {
+      await assertApiRemoteSessionVisible(ctx, owner, sessionId)
+    } catch (error: unknown) {
+      if (error instanceof ApiRemoteSessionNotFound) return notFound(sessionId)
+      throw error
     }
     let resume = resumes.get(sessionId)
     if (resume === undefined) {
       resume = (async () => {
         try {
-          const inspected = await inspectApiRemoteSession(ctx, sessionId)
+          const inspected = await inspectApiRemoteSession(ctx, owner, sessionId)
           if (hasApiRemoteSubagentOwner(ctx, { header: inspected.meta }, undefined)) {
             throw new ApiRemoteSubagentSessionOwnership(sessionId)
           }
@@ -180,9 +253,10 @@ export function createApiRemoteAgentResolver(
       if (error instanceof ApiRemoteSubagentSessionOwnership) {
         return { error: apiRemoteSubagentOwnershipError(error.sessionId) }
       }
-      const fenced = fencedLiveAgent(sessionId)
+      const fenced = fencedLiveAgent(owner, sessionId)
       if (fenced !== undefined) return fenced
       const attached = ctx.sessions.get(sessionId)
+      if (attached !== undefined && !sameOwner(owner, attached.header.owner)) return notFound(sessionId)
       if (attached !== undefined && hasApiRemoteSubagentOwner(ctx, attached, undefined)) {
         return { error: apiRemoteSubagentOwnershipError(sessionId) }
       }
@@ -198,7 +272,7 @@ export function createApiRemoteAgentResolver(
 
   ctx.inject(['typert'], (typeCtx) => {
     const resolveAgent = async (sessionId: SessionId): Promise<Agent> => {
-      const found = await agentFor(sessionId)
+      const found = await agentFor(deploymentOwner(ctx), sessionId)
       if ('error' in found) throw new TypertLookupFailure(found.error)
       return found.agent
     }

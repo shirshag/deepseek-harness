@@ -10,14 +10,15 @@
 
 import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
-import type { SessionEvent, SessionId, SessionHeader, SurfaceOp } from '@gyaani/dsh-session'
+import { scanStoredEvents, sessionEventFrom, sessionHeaderFrom } from '@gyaani/dsh-session-persistence'
+import type { SessionEvent, SessionHeader } from '@gyaani/dsh-session'
 
 /**
  * The on-disk schema version. Bumped only on a breaking change to the table
  * layout; orthogonal to a session's own `version` (which versions the EVENT
  * vocabulary, stored per session in the `sessions` row).
  */
-export const SCHEMA_VERSION = 15
+export const SCHEMA_VERSION = 16
 
 /** SQLite application id protecting unrelated databases from persistence writes. */
 export const SESSION_PERSISTENCE_SQLITE_APPLICATION_ID = 0x44534850
@@ -33,6 +34,9 @@ export interface SessionRow {
   id: string
   version: number
   created_at: number
+  owner_client_id: string
+  owner_org_id: string
+  owner_user_id: string
   cwd: string | null
   parent_session: string | null
   seed_length: number | null
@@ -123,6 +127,9 @@ function configureDatabase(db: DatabaseSync, path: string, journalMode: JournalM
         id               TEXT PRIMARY KEY,
         version          INTEGER NOT NULL,
         created_at       INTEGER NOT NULL,
+        owner_client_id  TEXT NOT NULL,
+        owner_org_id     TEXT NOT NULL,
+        owner_user_id    TEXT NOT NULL,
         cwd              TEXT,
         parent_session   TEXT,
         seed_length      INTEGER,
@@ -177,20 +184,20 @@ function configureDatabase(db: DatabaseSync, path: string, journalMode: JournalM
  * @returns the header, `NULL` columns mapped to omitted optional fields.
  */
 export function rowToMeta(row: SessionRow): SessionHeader {
-  if (!Number.isSafeInteger(row.created_at) || row.created_at < 0) {
-    throw new Error('stored session createdAt must be a non-negative safe integer')
-  }
-  return {
+  return sessionHeaderFrom({
     version: row.version,
-    id: row.id as SessionId,
+    id: row.id,
     createdAt: row.created_at,
-    ...row.cwd !== null ? { cwd: row.cwd } : {},
-    ...row.parent_session !== null ? { parentSession: row.parent_session as SessionId } : {},
-    ...row.seed_length !== null ? { seedLength: row.seed_length } : {},
-    ...row.origin !== null ? { origin: row.origin } : {},
-    ...row.delegation_depth !== null ? { delegationDepth: row.delegation_depth } : {},
-    ...row.agent_preset !== null ? { agentPreset: row.agent_preset } : {},
-  }
+    ownerClientId: row.owner_client_id,
+    ownerOrgId: row.owner_org_id,
+    ownerUserId: row.owner_user_id,
+    cwd: row.cwd,
+    parentSession: row.parent_session,
+    seedLength: row.seed_length,
+    origin: row.origin,
+    delegationDepth: row.delegation_depth,
+    agentPreset: row.agent_preset,
+  })
 }
 
 /**
@@ -200,28 +207,20 @@ export function rowToMeta(row: SessionRow): SessionHeader {
  *   ({@link scanRows} treats that as a hole, not corruption, in the tail).
  */
 export function rowToEvent(row: EventRow): SessionEvent {
-  // Surface-metadata fields are conditional on the event type in the type
-  // system; spread them so each variant gets only the fields it declares.
-  const surfaceFields = {
-    ...row.source_event_seqs !== null ? { sourceEventSeqs: JSON.parse(row.source_event_seqs) as number[] } : {},
-    ...row.surface_op !== null ? { surfaceOp: JSON.parse(row.surface_op) as SurfaceOp } : {},
-  }
-  const ignorableField = row.ignorable === 1 ? { ignorable: true as const } : {}
-  return {
-    type: row.type as SessionEvent['type'],
+  return sessionEventFrom({
+    type: row.type,
     seq: row.seq,
     time: row.time,
-    data: JSON.parse(row.data) as SessionEvent['data'],
-    ...surfaceFields,
-    ...ignorableField,
-  } as SessionEvent
+    data: row.data,
+    sourceEventSeqs: row.source_event_seqs,
+    surfaceOp: row.surface_op,
+    ignorable: row.ignorable === 1,
+  })
 }
 
 /**
- * Find the preserved prefix of ordered event rows. Fully written rows in an
- * interrupted final turn remain in the prefix. The first unparsable row or seq
- * gap after the last `turn/end` marks a tolerated torn tail; the same hole in
- * the committed region rejects.
+ * Find the preserved prefix of ordered event rows, applying the shared
+ * torn-tail rule to this backend's rows.
  *
  * @param rows - one session's event rows, ordered by seq ascending.
  * @param base - the seq the first row is expected to carry; `0` for a whole
@@ -230,41 +229,5 @@ export function rowToEvent(row: EventRow): SessionEvent {
  *   delete starts at — when a torn tail exists.
  */
 export function scanRows(rows: readonly EventRow[], base = 0): { preserved: SessionEvent[]; tornFrom?: number } {
-  // Pass 1: parse each row's data; a row whose data is not valid JSON is a hole.
-  // (The seq/type COLUMNS are always present even when `data` is corrupt.)
-  interface Parsed { ok: boolean; event?: SessionEvent }
-  const parsed: Parsed[] = rows.map((row) => {
-    try {
-      return { ok: true, event: rowToEvent(row) }
-    } catch {
-      return { ok: false }
-    }
-  })
-
-  // The last index that is a valid `turn/end` — holes through a closed turn
-  // are always committed corruption.
-  let lastTurnEnd = -1
-  for (let i = parsed.length - 1; i >= 0; i--) {
-    if (parsed[i]?.ok && rows[i]?.type === 'turn/end') { lastTurnEnd = i; break }
-  }
-
-  // Preserve the contiguous prefix, including a complete interrupted turn;
-  // holes through the last committed boundary throw, while later holes stop.
-  const preserved: SessionEvent[] = []
-  for (let i = 0; i < rows.length; i++) {
-    const p = parsed[i]
-    if (!p?.ok || p.event === undefined) {
-      if (i <= lastTurnEnd) throw new Error(`corrupt session log: unparsable committed event at seq ${rows[i]?.seq}`)
-      break // torn tail fragment after the last turn/end — stop, tolerate
-    }
-    if (p.event.seq !== base + i) {
-      if (i <= lastTurnEnd) throw new Error(`corrupt session log: seq gap in committed region (expected ${base + i}, got ${p.event.seq})`)
-      break // gap after the last turn/end — torn tail, stop
-    }
-    preserved.push(p.event)
-  }
-
-  // Any rows past the preserved prefix are a never-committed torn tail; their
-  // first seq is the deletion point for load's physical repair.
-  return preserved.length < rows.length ? { preserved, tornFrom: base + preserved.length } : { preserved }
+  return scanStoredEvents(rows, rowToEvent, base)
 }

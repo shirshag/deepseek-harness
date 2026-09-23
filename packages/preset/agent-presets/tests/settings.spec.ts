@@ -21,6 +21,7 @@ import FileSettingsProvider from '@gyaani/dsh-settings-file'
 import { settingsNamespace } from '@gyaani/dsh-settings'
 import { describe, expect, it } from 'vitest'
 import AgentPresets, { COMPOSITION_FILE, SETTINGS_NAMESPACE } from '@gyaani/dsh-agent-presets'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), 'fixtures')
 const ROOTS = [{ path: join(FIXTURES, 'system'), trust: 'system' as const }]
@@ -43,6 +44,7 @@ async function harness(
   ctx.loader.builtins.include = Include
   await ctx.plugin(LlmRuntime)
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   await ctx.plugin(SystemPrompt, { persona: '' })
   await ctx.plugin(ToolRuntime)
   await ctx.plugin(AgentRegistry)

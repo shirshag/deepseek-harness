@@ -31,6 +31,12 @@
     },
     {
       "path": "../../runtime-diagnostics/invariants"
+    },
+    {
+      "path": "../../session/session-owner-fixed"
+    },
+    {
+      "path": "../../session/session-owner"
     }
   ]
 }

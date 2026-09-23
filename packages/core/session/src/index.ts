@@ -12,9 +12,9 @@ import { deepFreeze } from '@gyaani/dsh-llm'
 import { scopeOf, scopeTarget } from '@gyaani/dsh-scope'
 import type { Scoped } from '@gyaani/dsh-scope'
 import type { Message } from '@gyaani/dsh-llm'
-import { SESSION_FORMAT_VERSION, SessionId } from './types.ts'
+import { DETACHED_SESSION_OWNER, SESSION_FORMAT_VERSION, SessionId } from './types.ts'
 import type { TypertLookup } from '@gyaani/dsh-typert-protocol'
-import type { CreateSessionOptions, EpochHeader, PrepareSessionOptions, RequestContext, SessionEvent, SessionEventMap, SessionEventType, SessionHeader, SurfaceIntent, SurfaceEventType } from './types.ts'
+import type { CreateSessionOptions, EpochHeader, PrepareSessionOptions, RequestContext, SessionEvent, SessionEventMap, SessionEventType, SessionHeader, SessionOwner, SurfaceIntent, SurfaceEventType } from './types.ts'
 import { snapshotJsonValue } from './json.ts'
 import { deriveEventMessage, SurfaceManager } from './surface.ts'
 import type { SessionSurface } from './surface.ts'
@@ -92,6 +92,24 @@ declare module '@gyaani/dsh-typert-protocol' {
   }
 }
 
+/**
+ * Validate the durable owner. A durable boundary: an owner that is absent or
+ * partially filled would be written into a row every later read has to decide
+ * what to do with, so it is refused here rather than propagated.
+ */
+function validateOwner(input: unknown): void {
+  if (input === null || typeof input !== 'object' || Array.isArray(input)) {
+    throw new Error('session header owner is not a plain JSON record')
+  }
+  const owner = input as Record<string, unknown>
+  for (const part of ['clientId', 'organizationId', 'userId'] as const) {
+    const value = owner[part]
+    if (typeof value !== 'string' || value.length === 0) {
+      throw new Error(`session header owner ${part} must be a non-empty string`)
+    }
+  }
+}
+
 /** Validate and freeze one detached creation header in place. */
 function validateSessionHeader(id: SessionId, input: unknown): SessionHeader {
   if (input === null || typeof input !== 'object' || Array.isArray(input)) {
@@ -109,6 +127,7 @@ function validateSessionHeader(id: SessionId, input: unknown): SessionHeader {
     || record.createdAt < 0) {
     throw new Error('session header createdAt must be a non-negative safe integer')
   }
+  validateOwner(record.owner)
   if (record.cwd !== undefined) {
     if (typeof record.cwd !== 'string') throw new Error('session header cwd must be a string')
     if (!isAbsolute(record.cwd)) {
@@ -149,7 +168,7 @@ function validateRestoredSessionHeader(id: SessionId, input: unknown): SessionHe
 /** Detach, validate, and freeze the creation metadata published by a session. */
 function snapshotSessionHeader(id: SessionId, source?: SessionHeader): SessionHeader {
   const input: unknown = source === undefined
-    ? { version: SESSION_FORMAT_VERSION, id, createdAt: Date.now() }
+    ? { version: SESSION_FORMAT_VERSION, id, createdAt: Date.now(), owner: DETACHED_SESSION_OWNER }
     : source
   const snapshot = snapshotJsonValue(input)
   if (snapshot === undefined) throw new Error('session header is not losslessly JSON-serializable')
@@ -860,6 +879,51 @@ export class SessionStore extends Service {
    *   lossless-JSON record with valid scalar fields, or `meta.cwd` is a
    *   non-absolute path.
    */
+  /**
+   * Resolve the durable owner: the caller's explicit value when it has one,
+   * otherwise the composed `ctx.sessionOwner`.
+   *
+   * A named step rather than an inline `??` in the header literal, because it
+   * is the point where a deployment with no owner provider has to fail. There
+   * is no anonymous fallback: an unowned session is either visible to everyone
+   * or reachable by no one, and both are worse than refusing to create it.
+   *
+   * Read through `ctx.get` rather than a declared injection: the store is core
+   * and must not take a runtime dependency on the seam, so a composition
+   * without one still loads and fails only if it actually creates a session.
+   *
+   * @param explicit - the owner the caller already knows, if any.
+   * @returns the owner to stamp.
+   * @throws when neither the caller nor a composed resolver supplies one.
+   */
+  private resolveOwner(explicit?: SessionOwner): SessionOwner {
+    if (explicit !== undefined) return explicit
+    // Typed locally rather than imported: the Definition package depends on
+    // this one for `SessionOwner`, so importing it back would make the project
+    // references circular. `ctx.get` on a key this program does not know is
+    // `any`, so the cast narrows rather than widens — the one thing it cannot
+    // catch is a typo in the key, which is why the key appears exactly here.
+    const resolver = this.ctx.get('sessionOwner') as { current(): SessionOwner } | undefined
+    if (resolver === undefined) {
+      throw new Error(
+        'cannot create a session: no owner was supplied and no sessionOwner provider is composed '
+        + '(add @gyaani/dsh-session-owner-fixed, or pass meta.owner)',
+      )
+    }
+    return resolver.current()
+  }
+
+  /**
+   * Mint a detached session and stamp its durable header, without entering it
+   * into the store. The owner comes from `options.meta.owner` when the caller
+   * inherits an existing scope (a fork, a subagent child) and otherwise from
+   * the composed `sessionOwner` provider; a composition supplying neither is
+   * refused here rather than persisting an unowned session.
+   * @param id - the session id to mint, or `undefined` to allocate one.
+   * @param options - optional seed, seed source, and durable header fields.
+   * @returns the prepared detached session, ready to `enter`.
+   * @throws when the id already exists, or when no owner can be resolved.
+   */
   prepare(id?: SessionId, options?: PrepareSessionOptions): Session {
     let sessionId: SessionId
     if (id === undefined) {
@@ -884,6 +948,7 @@ export class SessionStore extends Service {
       ...meta?.origin === undefined ? {} : { origin: meta.origin },
       ...meta?.delegationDepth === undefined ? {} : { delegationDepth: meta.delegationDepth },
       ...meta?.agentPreset === undefined ? {} : { agentPreset: meta.agentPreset },
+      owner: this.resolveOwner(meta?.owner),
     }
     return Session.create(sessionId, seed, header)
   }
@@ -1089,6 +1154,10 @@ export class SessionStore extends Service {
       meta: {
         ...liveSource.header.cwd !== undefined ? { cwd: liveSource.header.cwd } : {},
         parentSession: liveSource.id,
+        // A fork carries the source's history, so it carries the source's
+        // owner. Resolving a fresh one would let a read of the fork disclose
+        // the ancestor's transcript to a different scope.
+        owner: liveSource.header.owner,
         seedLength: seed.length,
       },
     })

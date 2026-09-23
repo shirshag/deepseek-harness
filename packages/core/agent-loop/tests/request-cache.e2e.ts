@@ -9,6 +9,7 @@ import AgentRegistry, { type Agent } from '@gyaani/dsh-agent'
 
 import AgentLoop from '@gyaani/dsh-agent-loop'
 import * as LlmDeepSeek from '@gyaani/dsh-llm-deepseek'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 /**
  * With-key proof that log-derived requests translate into real provider cache hits: a
@@ -41,6 +42,7 @@ async function loopHarness(): Promise<Context> {
   const created = new Context()
   await created.plugin(LlmRuntime)
   await created.plugin(SessionStore)
+  await created.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   await created.plugin(SystemPrompt, { persona: SYSTEM })
   await created.plugin(ToolRuntime)
   await created.plugin(AgentRegistry)

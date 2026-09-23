@@ -1,11 +1,15 @@
 /** Token lifecycle, protected fetch, effective-access normalization, and cross-tab synchronization. */
 
+import {
+  asRecord, normalizeEffectiveAccess, resolveApiPath, selectOrganization, stringField,
+} from '@gyaani/dsh-access-envelope'
+import type { OrganizationMembership } from '@gyaani/dsh-access-envelope'
 import type {
-  AccessPolicy, EffectiveAccessSnapshot, EffectiveModule, OrganizationMembership,
-  TokenSnapshot, WorkbenchAccessService, WorkbenchAccessState, WorkbenchClientId,
-  WorkbenchConfig, WorkbenchOrgId, WorkbenchUserId,
+  AccessPolicy, TokenSnapshot, WorkbenchAccessService, WorkbenchAccessState, WorkbenchConfig,
 } from './types.ts'
 import { canAccess, WORKBENCH_POLICIES } from './types.ts'
+
+export { normalizeEffectiveAccess, resolveApiPath } from '@gyaani/dsh-access-envelope'
 
 const ACCESS_TOKEN_KEY = 'access_token'
 const REFRESH_TOKEN_KEY = 'refresh_token'
@@ -55,100 +59,6 @@ export function workbenchLoginPath(appBasePath: string): string {
 }
 
 /**
- * Normalize and validate one root-relative API path without permitting prefix escape.
- * @param apiRoot - Normalized deployment API root.
- * @param path - Root-relative API path.
- * @returns an absolute URL below `apiRoot`.
- */
-export function resolveApiPath(apiRoot: string, path: string): URL {
-  if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\')) {
-    throw new Error(`workbench access: API path must be root-relative, received ${JSON.stringify(path)}`)
-  }
-  const root = new URL(apiRoot)
-  const prefix = root.pathname.replace(/\/$/, '')
-  const suffix = prefix.endsWith('/v1') && path.startsWith('/v1/') ? path.slice(3) : path
-  const url = new URL(`${prefix}${suffix}`, root.origin)
-  if (url.origin !== root.origin || (url.pathname !== prefix && !url.pathname.startsWith(`${prefix}/`))) {
-    throw new Error(`workbench access: API path escapes configured root: ${JSON.stringify(path)}`)
-  }
-  return url
-}
-
-function asRecord(value: unknown, subject: string): Record<string, unknown> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    throw new Error(`effective access: ${subject} must be an object`)
-  }
-  return value as Record<string, unknown>
-}
-
-function stringField(record: Record<string, unknown>, field: string, subject: string): string {
-  const value = record[field]
-  if (typeof value !== 'string' || value.length === 0) {
-    throw new Error(`effective access: ${subject}.${field} must be a non-empty string`)
-  }
-  return value
-}
-
-function stringArray(record: Record<string, unknown>, field: string): readonly string[] {
-  const value = record[field]
-  if (!Array.isArray(value) || value.some(item => typeof item !== 'string')) {
-    throw new Error(`effective access: data.${field} must be a string array`)
-  }
-  return Object.freeze([...value as string[]])
-}
-
-function roleArray(record: Record<string, unknown>): readonly string[] {
-  const value = record.roles
-  if (!Array.isArray(value)) throw new Error('effective access: data.roles must be an array')
-  return Object.freeze(value.map((item, index) => typeof item === 'string'
-    ? item
-    : stringField(asRecord(item, `data.roles[${String(index)}]`), 'role_code', `data.roles[${String(index)}]`)))
-}
-
-/**
- * Validate and normalize the successful effective-access envelope.
- * @param value - Untrusted JSON response returned by the access endpoint.
- * @returns normalized access data without an organization selection.
- */
-export function normalizeEffectiveAccess(value: unknown): Omit<EffectiveAccessSnapshot, 'activeOrganization'> {
-  const envelope = asRecord(value, 'response')
-  if (envelope.success !== true) throw new Error('effective access: response success is not true')
-  const data = asRecord(envelope.data, 'data')
-  const orgValues = data.orgs
-  if (!Array.isArray(orgValues)) throw new Error('effective access: data.orgs must be an array')
-  const organizations = Object.freeze(orgValues.map((item, index): OrganizationMembership => {
-    const membership = asRecord(item, `data.orgs[${String(index)}]`)
-    return Object.freeze({
-      ...membership,
-      org_id: stringField(membership, 'org_id', `data.orgs[${String(index)}]`) as WorkbenchOrgId,
-      membership_type: stringField(membership, 'membership_type', `data.orgs[${String(index)}]`),
-    }) as OrganizationMembership
-  }))
-  const moduleValues = data.modules
-  if (!Array.isArray(moduleValues)) throw new Error('effective access: data.modules must be an array')
-  const modules = Object.freeze(moduleValues.map((item, index): EffectiveModule => {
-    const module = asRecord(item, `data.modules[${String(index)}]`)
-    return Object.freeze({
-      ...module,
-      module_code: stringField(module, 'module_code', `data.modules[${String(index)}]`),
-    }) as EffectiveModule
-  }))
-  const modulesByCode: Record<string, EffectiveModule> = {}
-  for (const module of modules) modulesByCode[module.module_code] = module
-  const permissions = stringArray(data, 'permissions')
-  return Object.freeze({
-    userId: stringField(data, 'user_id', 'data') as WorkbenchUserId,
-    clientId: stringField(data, 'client_id', 'data') as WorkbenchClientId,
-    organizations,
-    roles: roleArray(data),
-    modules,
-    modulesByCode: Object.freeze(modulesByCode),
-    permissions,
-    permissionSet: new Set(permissions),
-  })
-}
-
-/**
  * Create the production browser dependencies for the access service.
  * @returns browser operations bound to this tab.
  */
@@ -183,7 +93,7 @@ export class WorkbenchAccess implements WorkbenchAccessService {
   private state: WorkbenchAccessState = Object.freeze({ status: 'loading' })
   private readonly listeners = new Set<() => void>()
   private tokens: TokenSnapshot = Object.freeze({})
-  private refreshInFlight: Promise<void> | undefined
+  private refreshInFlight: Promise<boolean> | undefined
   private generation = 0
   private generationAbort = new AbortController()
   private broadcast: BroadcastPort | undefined
@@ -243,6 +153,34 @@ export class WorkbenchAccess implements WorkbenchAccessService {
     // told, and the login route takes over.
     this.generationAbort.abort()
     this.unauthorized()
+  }
+
+  /** @inheritdoc */
+  async callerBearer(): Promise<string | undefined> {
+    try {
+      return await this.freshTokenSilently()
+    } catch {
+      // The only rejection this path produces is the generation abort of a
+      // reload that overtook us; the caller's answer is the same either way.
+      return undefined
+    }
+  }
+
+  /** @inheritdoc */
+  activeOrgId(): string | undefined {
+    return this.state.status === 'ready' ? this.state.access.activeOrganization?.org_id : undefined
+  }
+
+  /** @inheritdoc */
+  async whenSettled(): Promise<void> {
+    if (this.state.status !== 'loading') return
+    await new Promise<void>((resolve) => {
+      const off = this.subscribe(() => {
+        if (this.state.status === 'loading') return
+        off()
+        resolve()
+      })
+    })
   }
 
   /** @inheritdoc */
@@ -335,36 +273,55 @@ export class WorkbenchAccess implements WorkbenchAccessService {
     return new Request(template.clone(), { headers })
   }
 
-  private async ensureFreshToken(): Promise<void> {
+  /**
+   * Bring the access token inside the fresh window without navigating.
+   *
+   * This is the whole of the freshness rule; the redirecting behaviour that
+   * `requestProtected` needs is the thin wrapper below rather than a second
+   * copy of the rule. Splitting them this way is what lets `callerBearer`
+   * report a lost session by returning undefined: the wire must never be able
+   * to navigate the page away mid-prompt.
+   * @returns the usable access token, or undefined when no session remains.
+   */
+  private async freshTokenSilently(): Promise<string | undefined> {
     const { accessToken, refreshToken, expiresAt } = this.tokens
-    if (accessToken === undefined) {
-      if (refreshToken === undefined) {
-        this.unauthorized()
-        throw new UnauthorizedError('workbench access: no recoverable session')
-      }
-      await this.refreshTokens()
-      return
-    }
-    if (expiresAt === undefined || expiresAt <= this.platform.now() + REFRESH_WINDOW_MS) {
-      if (refreshToken !== undefined) await this.refreshTokens()
-      else {
-        this.unauthorized()
-        throw new UnauthorizedError('workbench access: expiring access token has no refresh token')
-      }
-    }
+    if (accessToken !== undefined
+      && expiresAt !== undefined
+      && expiresAt > this.platform.now() + REFRESH_WINDOW_MS) return accessToken
+    if (refreshToken === undefined) return undefined
+    return await this.refreshOnce() ? this.tokens.accessToken : undefined
   }
 
-  private async refreshTokens(): Promise<void> {
+  /** Redirecting freshness gate: a lost session ends here, as protected calls require. */
+  private async ensureFreshToken(): Promise<void> {
+    if (await this.freshTokenSilently() !== undefined) return
+    this.unauthorized()
+    throw new UnauthorizedError('workbench access: no recoverable session')
+  }
+
+  /**
+   * Single-flight refresh that neither redirects nor throws on refusal.
+   * @returns whether the stored tokens were replaced; an abort still rejects.
+   */
+  private async refreshOnce(): Promise<boolean> {
     if (this.refreshInFlight !== undefined) return await this.refreshInFlight
-    const promise = this.performRefresh().catch((error: unknown) => {
+    const promise = this.performRefresh().then(() => true, (error: unknown) => {
       if (isAbort(error)) throw error
-      this.unauthorized()
-      throw new UnauthorizedError('workbench access: token refresh failed')
+      return false
     }).finally(() => {
-      if (this.refreshInFlight === promise) this.refreshInFlight = undefined
+      // Unconditional: a new promise is only ever created while this slot is
+      // undefined, so the one settling here is always the one it holds. The
+      // guard this replaces was dead, and the coverage gate is what found it.
+      this.refreshInFlight = undefined
     })
     this.refreshInFlight = promise
     return await promise
+  }
+
+  private async refreshTokens(): Promise<void> {
+    if (await this.refreshOnce()) return
+    this.unauthorized()
+    throw new UnauthorizedError('workbench access: token refresh failed')
   }
 
   private async performRefresh(): Promise<void> {
@@ -401,11 +358,16 @@ export class WorkbenchAccess implements WorkbenchAccessService {
     this.broadcast?.postMessage({ type: 'tokens-updated' })
   }
 
+  /**
+   * Choose the active membership and persist it for the next page load. The
+   * selection rule itself lives in the shared envelope module, because the
+   * Host applies the same one to the organization a request declares; only
+   * the storage of the prior choice is this tab's concern.
+   * @param organizations - Returned memberships, in server order.
+   * @returns the selected membership, or undefined when the list is empty.
+   */
   private selectOrganization(organizations: readonly OrganizationMembership[]): OrganizationMembership | undefined {
-    const prior = this.safeRead(ACTIVE_ORG_KEY)
-    const selected = organizations.find(org => org.org_id === prior)
-      ?? organizations.find(org => org.membership_type === 'primary')
-      ?? organizations[0]
+    const selected = selectOrganization(organizations, this.safeRead(ACTIVE_ORG_KEY))
     this.safeWrite(ACTIVE_ORG_KEY, selected?.org_id)
     return selected
   }

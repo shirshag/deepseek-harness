@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-09-22-knowledge-base-browsing-is-preset-free.md
+2026-09-22-knowledge-base-browsing-is-preset-free.md: c8c5db8fdb80f5f614f92190aa9ac7baf2707c1b
+2026-09-22-knowledge-base-browsing-is-preset-free.zh.md: 8bd0521c870d6a7983e622f38ae7e7efa092ff74

@@ -10,7 +10,7 @@ import ToolRuntime, { TOOL_ABORTED_BEFORE_DISPATCH } from '@gyaani/dsh-tools'
 import { assembleContextFor, type Agent } from '@gyaani/dsh-agent'
 import AgentRegistry from '@gyaani/dsh-agent'
 import AgentLoop from '@gyaani/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@gyaani/dsh-agent-loop-testkit'
+import { TESTKIT_SESSION_OWNER as TEST_OWNER, mountAgentLoopTestDependencies } from '@gyaani/dsh-agent-loop-testkit'
 import JsonlSessionPersistence from '@gyaani/dsh-session-persistence-jsonl'
 import SubagentRuntime from '@gyaani/dsh-subagent'
 import type { SubagentStartRequest } from '@gyaani/dsh-subagent'
@@ -20,7 +20,7 @@ import * as ToolTasks from '@gyaani/dsh-tool-jobs'
 import { MockAdapter, textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import * as mock from './scripted-provider.ts'
 import * as tool from '../src/index.ts'
-import { SessionId } from '@gyaani/dsh-session'
+import { SESSION_FORMAT_VERSION, SessionId } from '@gyaani/dsh-session'
 
 const testToolSignal = new AbortController().signal
 
@@ -117,7 +117,7 @@ describe('dsh-tool-subagent', () => {
     // Schema omission is advertising, not enforcement: the arg validator
     // allows undeclared keys, so the opt-out must also hold in execute().
     const ctx = await setup({ provider: 'mock', enableRunInBackground: false })
-    const parent = { id: SessionId('sess-off'), inject: () => {}, options: {}, session: { header: { version: 0, id: 'sess-off', createdAt: 0 } } } as unknown as Agent
+    const parent = { id: SessionId('sess-off'), inject: () => {}, options: {}, session: { header: { version: SESSION_FORMAT_VERSION, id: 'sess-off', createdAt: 0 , owner: TEST_OWNER} } } as unknown as Agent
 
     const forced = await callSubagent(ctx, { description: 'd', prompt: 'p', run_in_background: true }, { agent: parent })
     expect(forced.isError).toBe(true)
@@ -763,7 +763,7 @@ describe('dsh-tool-subagent background mode', () => {
       ctx: scopeFiber.ctx,
       inject,
       options: {},
-      session: { id, header: { version: 0, id, createdAt: 0 } },
+      session: { id, header: { version: SESSION_FORMAT_VERSION, id, createdAt: 0 } },
     } as unknown as Agent
     ctx.agents.register(agent)
     return agent
@@ -1052,7 +1052,7 @@ describe('dsh-tool-subagent continuable background mode', () => {
       expect(ctx.agents.get(SessionId(childId!))).toBeUndefined()
     }, { timeout: 5_000 })
     // The child id names a durable session carrying its continuation descriptor.
-    const loaded = await ctx.sessionPersistence.load(SessionId(childId!))
+    const loaded = await ctx.sessionPersistence.load(TEST_OWNER, SessionId(childId!))
     expect(loaded.events.some(event => event.type === 'subagent/descriptor')).toBe(true)
     expect(loaded.events.some(event => event.type === 'assistant/message')).toBe(true)
   })
@@ -1129,7 +1129,7 @@ describe('dsh-tool-subagent continuable background mode', () => {
     expect(cancelledChildId).toBeDefined()
     expect(survivingChildId).toBeDefined()
     expect(ctx.agents.get(cancelledChildId!)).toBeUndefined()
-    await expect(ctx.sessionPersistence.load(cancelledChildId!)).rejects.toThrow(/not found/)
+    await expect(ctx.sessionPersistence.load(TEST_OWNER, cancelledChildId!)).rejects.toThrow(/not found/)
 
     expect(succeeded.isError ? undefined : succeeded.value).toEqual({
       kind: 'continuable',
@@ -1138,7 +1138,7 @@ describe('dsh-tool-subagent continuable background mode', () => {
     await vi.waitFor(() => {
       expect(ctx.agents.get(survivingChildId!)).toBeUndefined()
     }, { timeout: 5_000 })
-    const loaded = await ctx.sessionPersistence.load(survivingChildId!)
+    const loaded = await ctx.sessionPersistence.load(TEST_OWNER, survivingChildId!)
     expect(loaded.events.some(event => event.type === 'subagent/descriptor')).toBe(true)
     expect(loaded.events.some(event => event.type === 'assistant/message')).toBe(true)
   })
@@ -1158,7 +1158,7 @@ describe('background preflight failure (no orphaned child, by construction)', ()
       ctx: scopeFiber.ctx,
       inject: () => {},
       options: {},
-      session: { id, header: { version: 0, id, createdAt: 0 } },
+      session: { id, header: { version: SESSION_FORMAT_VERSION, id, createdAt: 0 } },
     } as unknown as Agent
     ctx.agents.register(parent)
 

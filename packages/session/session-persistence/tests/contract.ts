@@ -9,8 +9,8 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { SESSION_FORMAT_VERSION, Session, SessionId, TOOL_NOT_STARTED, TOOL_OUTCOME_UNKNOWN } from '@gyaani/dsh-session'
-import type { SessionEvent, SessionHeader, SurfaceEventType, SurfaceIntent } from '@gyaani/dsh-session'
+import { OwnerClientId, OwnerOrgId, OwnerUserId, SESSION_FORMAT_VERSION, Session, SessionId, TOOL_NOT_STARTED, TOOL_OUTCOME_UNKNOWN } from '@gyaani/dsh-session'
+import type { SessionEvent, SessionHeader, SessionOwner, SurfaceEventType, SurfaceIntent } from '@gyaani/dsh-session'
 import { CallId, MessageId, createMessage, freezeMessage } from '@gyaani/dsh-llm'
 import type { SessionPersistence } from '../src/index.ts'
 
@@ -20,12 +20,46 @@ export interface ContractBackend {
   dispose: () => Promise<void>
 }
 
+/**
+ * The principal every contract case reads and writes as. Backends are scoped
+ * stores, so a suite that never names an owner would be testing an unreachable
+ * shape.
+ */
+export const CONTRACT_OWNER: SessionOwner = {
+  clientId: OwnerClientId('contract-client'),
+  organizationId: OwnerOrgId('contract-org'),
+  userId: OwnerUserId('contract-user'),
+}
+
+/**
+ * `CONTRACT_OWNER` in the shape `session-owner-fixed` takes as Config, so a
+ * suite can compose the resolver `SessionStore.prepare` needs and have sessions
+ * it creates through the store land in the same scope as `meta()`'s headers.
+ */
+export const CONTRACT_OWNER_CONFIG = {
+  clientId: CONTRACT_OWNER.clientId,
+  organizationId: CONTRACT_OWNER.organizationId,
+  userId: CONTRACT_OWNER.userId,
+}
+
+/**
+ * A second principal, differing from {@link CONTRACT_OWNER} in all three parts.
+ * Cases that assert refusal must use a genuinely different scope: reusing one
+ * constant would make the isolation assertions pass vacuously.
+ */
+export const OTHER_OWNER: SessionOwner = {
+  clientId: OwnerClientId('contract-other-client'),
+  organizationId: OwnerOrgId('contract-other-org'),
+  userId: OwnerUserId('contract-other-user'),
+}
+
 /** Build a minimal {@link SessionHeader} for a session id. */
-export function meta(id: string, cwd?: string): SessionHeader {
+export function meta(id: string, cwd?: string, owner: SessionOwner = CONTRACT_OWNER): SessionHeader {
   return {
     version: SESSION_FORMAT_VERSION,
     id: SessionId(id),
     createdAt: 1000,
+    owner,
     ...cwd !== undefined ? { cwd } : {},
   }
 }
@@ -91,7 +125,7 @@ export function runPersistenceContract(name: string, make: () => Promise<Contrac
         await persistence.create(m)
         await persistence.append(m.id, log)
 
-        const loaded = await persistence.load(m.id)
+        const loaded = await persistence.load(CONTRACT_OWNER, m.id)
         expect(loaded.meta).toMatchObject({ version: SESSION_FORMAT_VERSION, id: m.id, cwd: '/work' })
         expect(loaded.events).toEqual(log)
       } finally {
@@ -109,7 +143,7 @@ export function runPersistenceContract(name: string, make: () => Promise<Contrac
         const valid = meta('fractional-created-at')
         await persistence.create(valid)
         await persistence.append(valid.id, oneTurnLog())
-        expect((await persistence.load(valid.id)).meta.createdAt).toBe(valid.createdAt)
+        expect((await persistence.load(CONTRACT_OWNER, valid.id)).meta.createdAt).toBe(valid.createdAt)
       } finally {
         await dispose()
       }
@@ -127,11 +161,11 @@ export function runPersistenceContract(name: string, make: () => Promise<Contrac
           { type: 'turn/start', seq: 6, time: 7, data: { turn: 2 } },
           { type: 'step/start', seq: 7, time: 8, data: { turn: 2, step: 1 } },
         ])
-        const beforeRepair = (await persistence.listSnapshots())
+        const beforeRepair = (await persistence.listSnapshots(CONTRACT_OWNER))
           .find(snapshot => snapshot.header.id === m.id)?.revision
 
-        const inspected = await persistence.inspect(m.id)
-        const afterInspect = (await persistence.listSnapshots())
+        const inspected = await persistence.inspect(CONTRACT_OWNER, m.id)
+        const afterInspect = (await persistence.listSnapshots(CONTRACT_OWNER))
           .find(snapshot => snapshot.header.id === m.id)?.revision
         expect(afterInspect).toBe(beforeRepair)
         expect(inspected.events.map(e => e.type)).toEqual([
@@ -142,8 +176,8 @@ export function runPersistenceContract(name: string, make: () => Promise<Contrac
         // load PRESERVES the interrupted turn's events (a turn can be huge — they
         // must not be truncated) and closes the orphaned turn with synthetic
         // boundary events: step/end (the step was open) then turn/end {interrupted}.
-        const loaded = await persistence.load(m.id)
-        const afterRepair = (await persistence.listSnapshots())
+        const loaded = await persistence.load(CONTRACT_OWNER, m.id)
+        const afterRepair = (await persistence.listSnapshots(CONTRACT_OWNER))
           .find(snapshot => snapshot.header.id === m.id)?.revision
         expect(afterRepair).not.toBe(beforeRepair)
         expect(loaded.events.map(e => e.type)).toEqual([
@@ -160,7 +194,7 @@ export function runPersistenceContract(name: string, make: () => Promise<Contrac
           { type: 'turn/start', seq: 10, time: 9, data: { turn: 3 } },
           { type: 'turn/end', seq: 11, time: 10, data: { turn: 3, reason: { kind: 'completed' } } },
         ])
-        const reloaded = await persistence.load(m.id)
+        const reloaded = await persistence.load(CONTRACT_OWNER, m.id)
         expect(reloaded.events.map(e => e.seq)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
       } finally {
         await dispose()
@@ -194,7 +228,7 @@ export function runPersistenceContract(name: string, make: () => Promise<Contrac
           }, surfaceOp: 'append' },
         ])
 
-        const loaded = await persistence.load(m.id)
+        const loaded = await persistence.load(CONTRACT_OWNER, m.id)
         // The orphaned call is answered by a synthetic error tool/result BEFORE
         // step/end + turn/end {interrupted}, so the step (and turn) are balanced
         // and a resumed session derives a valid transcript (no dangling call).
@@ -245,7 +279,7 @@ export function runPersistenceContract(name: string, make: () => Promise<Contrac
           { type: 'tool/call', seq: 3, time: 4, data: { turn: 1, step: 1, callId: CallId('call-risk'), name: 'write', arguments: '{}' } },
         ])
 
-        const loaded = await persistence.load(m.id)
+        const loaded = await persistence.load(CONTRACT_OWNER, m.id)
         const synthetic = loaded.events.find(e => e.type === 'tool/result')
         expect(synthetic?.type === 'tool/result' && synthetic.data.error).toEqual({
           name: 'ToolOutcomeUnknownError', code: TOOL_OUTCOME_UNKNOWN,
@@ -269,8 +303,8 @@ export function runPersistenceContract(name: string, make: () => Promise<Contrac
       const { persistence, dispose } = await make()
       try {
         await persistence.create(meta('empty'))
-        expect((await persistence.list()).map(m => m.id)).not.toContain(SessionId('empty'))
-        expect((await persistence.listSnapshots()).map(snapshot => snapshot.header.id))
+        expect((await persistence.list(CONTRACT_OWNER)).map(m => m.id)).not.toContain(SessionId('empty'))
+        expect((await persistence.listSnapshots(CONTRACT_OWNER)).map(snapshot => snapshot.header.id))
           .not.toContain(SessionId('empty'))
       } finally {
         await dispose()
@@ -282,14 +316,14 @@ export function runPersistenceContract(name: string, make: () => Promise<Contrac
       try {
         const reason = new Error('persistence observation cancelled')
         const controller = new AbortController()
-        await expect(persistence.listSnapshots(controller.signal)).resolves.toEqual([])
+        await expect(persistence.listSnapshots(CONTRACT_OWNER, controller.signal)).resolves.toEqual([])
         controller.abort(reason)
 
-        await expect(persistence.list(controller.signal)).rejects.toBe(reason)
-        await expect(persistence.listSnapshots(controller.signal)).rejects.toBe(reason)
-        await expect(persistence.inspect(SessionId('cancelled-inspect'), controller.signal))
+        await expect(persistence.list(CONTRACT_OWNER, controller.signal)).rejects.toBe(reason)
+        await expect(persistence.listSnapshots(CONTRACT_OWNER, controller.signal)).rejects.toBe(reason)
+        await expect(persistence.inspect(CONTRACT_OWNER, SessionId('cancelled-inspect'), controller.signal))
           .rejects.toBe(reason)
-        await expect(persistence.readFrom(SessionId('cancelled-read-from'), 0, controller.signal))
+        await expect(persistence.readFrom(CONTRACT_OWNER, SessionId('cancelled-read-from'), 0, controller.signal))
           .rejects.toBe(reason)
       } finally {
         await dispose()
@@ -304,28 +338,28 @@ export function runPersistenceContract(name: string, make: () => Promise<Contrac
         await persistence.create(m)
         await persistence.append(m.id, log)
 
-        const whole = await persistence.readFrom(m.id, 0)
+        const whole = await persistence.readFrom(CONTRACT_OWNER, m.id, 0)
         expect(whole.meta).toMatchObject({ id: m.id, cwd: '/work' })
         expect(whole.events).toEqual(log)
 
-        const suffix = await persistence.readFrom(m.id, 3)
+        const suffix = await persistence.readFrom(CONTRACT_OWNER, m.id, 3)
         expect(suffix.events).toEqual(log.slice(3))
         expect(suffix.events[0]?.seq).toBe(3)
 
         // At/past the stored end: an empty tail, never an error.
-        await expect(persistence.readFrom(m.id, log.length)).resolves.toMatchObject({ events: [] })
-        await expect(persistence.readFrom(m.id, log.length + 100)).resolves.toMatchObject({ events: [] })
+        await expect(persistence.readFrom(CONTRACT_OWNER, m.id, log.length)).resolves.toMatchObject({ events: [] })
+        await expect(persistence.readFrom(CONTRACT_OWNER, m.id, log.length + 100)).resolves.toMatchObject({ events: [] })
 
         // Non-mutating: an interrupted-turn log is served as stored, no closers.
         await persistence.append(m.id, [
           { type: 'turn/start', seq: 6, time: 7, data: { turn: 2 } },
         ])
-        const tail = await persistence.readFrom(m.id, 6)
+        const tail = await persistence.readFrom(CONTRACT_OWNER, m.id, 6)
         expect(tail.events.map(event => event.type)).toEqual(['turn/start'])
 
-        await expect(persistence.readFrom(SessionId('absent-read-from'), 0)).rejects.toThrow('not found')
-        await expect(persistence.readFrom(m.id, -1)).rejects.toThrow('non-negative safe integer')
-        await expect(persistence.readFrom(m.id, 1.5)).rejects.toThrow('non-negative safe integer')
+        await expect(persistence.readFrom(CONTRACT_OWNER, SessionId('absent-read-from'), 0)).rejects.toThrow('not found')
+        await expect(persistence.readFrom(CONTRACT_OWNER, m.id, -1)).rejects.toThrow('non-negative safe integer')
+        await expect(persistence.readFrom(CONTRACT_OWNER, m.id, 1.5)).rejects.toThrow('non-negative safe integer')
       } finally {
         await dispose()
       }
@@ -337,9 +371,9 @@ export function runPersistenceContract(name: string, make: () => Promise<Contrac
         const m = meta('s2')
         await persistence.create(m)
         await persistence.append(m.id, oneTurnLog())
-        expect((await persistence.list()).map(x => x.id)).toContain(m.id)
-        const first = (await persistence.listSnapshots()).find(snapshot => snapshot.header.id === m.id)
-        const repeated = (await persistence.listSnapshots()).find(snapshot => snapshot.header.id === m.id)
+        expect((await persistence.list(CONTRACT_OWNER)).map(x => x.id)).toContain(m.id)
+        const first = (await persistence.listSnapshots(CONTRACT_OWNER)).find(snapshot => snapshot.header.id === m.id)
+        const repeated = (await persistence.listSnapshots(CONTRACT_OWNER)).find(snapshot => snapshot.header.id === m.id)
         expect(first).toBeDefined()
         expect(repeated?.revision).toBe(first?.revision)
 
@@ -349,7 +383,7 @@ export function runPersistenceContract(name: string, make: () => Promise<Contrac
           time: 7,
           data: { turn: 2 },
         }])
-        const changed = (await persistence.listSnapshots()).find(snapshot => snapshot.header.id === m.id)
+        const changed = (await persistence.listSnapshots(CONTRACT_OWNER)).find(snapshot => snapshot.header.id === m.id)
         expect(changed?.revision).not.toBe(first?.revision)
       } finally {
         await dispose()

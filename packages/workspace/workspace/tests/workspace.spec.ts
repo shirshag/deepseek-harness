@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { SESSION_FORMAT_VERSION } from '@gyaani/dsh-session'
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
@@ -7,7 +8,7 @@ import Storage from '@gyaani/dsh-storage'
 import type { StorageBackend } from '@gyaani/dsh-storage'
 import { DomainFacility } from '@gyaani/dsh-storage-domain'
 import type { DomainChanged } from '@gyaani/dsh-storage-domain'
-import SessionStore, { SessionId } from '@gyaani/dsh-session'
+import SessionStore, { OwnerClientId, OwnerOrgId, OwnerUserId, type SessionOwner, SessionId } from '@gyaani/dsh-session'
 import type { SessionHeader } from '@gyaani/dsh-session'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import WorkspaceRegistry, {
@@ -16,13 +17,23 @@ import WorkspaceRegistry, {
   WorkspaceOrderInvalidError,
 } from '../src/index.ts'
 import type { WorkspaceDomainState, WorkspaceRecord } from '../src/index.ts'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
+
+/** The principal this suite's sessions belong to. */
+const TEST_OWNER: SessionOwner = {
+  clientId: OwnerClientId('workspace-client'),
+  organizationId: OwnerOrgId('workspace-org'),
+  userId: OwnerUserId('workspace-user'),
+}
+
 
 const DOMAIN_VERSION = 2
 
 const header = (id: string, cwd?: string, createdAt = 0): SessionHeader => ({
-  version: 0,
+  version: SESSION_FORMAT_VERSION,
   id: SessionId(id),
   createdAt,
+  owner: TEST_OWNER,
   ...(cwd === undefined ? {} : { cwd }),
 })
 
@@ -50,8 +61,15 @@ async function harness(options: HarnessOptions = {}) {
   const inspect = vi.fn(() => { throw new Error('event bodies must not be inspected') })
   ctx.provide('sessionPersistence', { list, load, inspect } as never)
 
+  // The registry indexes sessions and so resolves a scope on every pass, with or
+  // without a real store behind it. Mounted unconditionally for that reason.
+  await ctx.plugin(FixedSessionOwner, {
+    clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId,
+  })
+
   if (options.sessionStore === true) {
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
   } else if (options.liveSessions !== undefined) {
     const live = new Map(options.liveSessions.map(meta => [meta.id, { header: meta }]))
     ctx.provide('sessions', {
@@ -87,6 +105,11 @@ async function storageContext(pool: MemoryMediaPool, backend: StorageBackend = n
   const facility = new DomainFacility(ctx, { backend: 'memory', routes: {} })
   ctx.storage.mount('domain', facility)
   ctx.provide('storageDomain', facility)
+  // The registry resolves a scope as soon as it indexes, which these cases do
+  // reach once a persistence double arrives.
+  await ctx.plugin(FixedSessionOwner, {
+    clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId,
+  })
   return ctx
 }
 

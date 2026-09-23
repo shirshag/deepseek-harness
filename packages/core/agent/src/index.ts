@@ -11,7 +11,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { isPromise } from 'node:util/types'
 import { scopeTarget } from '@gyaani/dsh-scope'
 import type { Scoped } from '@gyaani/dsh-scope'
-import type { SessionEvent, SessionId } from '@gyaani/dsh-session'
+import type { SessionOwner, SessionEvent, SessionId } from '@gyaani/dsh-session'
 import type { TypertContext, TypertLookup } from '@gyaani/dsh-typert-protocol'
 import type { Agent, AgentOptions } from './runtime-types.ts'
 
@@ -94,6 +94,14 @@ export interface CreateAgentOptions {
   readonly meta?: {
     readonly cwd?: string
     readonly parentSession?: SessionId
+    /**
+     * The durable scope the new session belongs to. Omitted by an ordinary
+     * caller, which lets the session store resolve the deployment's own owner;
+     * supplied only where the new session inherits an existing one's scope — a
+     * fork or a subagent child, which belong to whoever owns the ancestor
+     * rather than to whoever asked for them.
+     */
+    readonly owner?: SessionOwner
     readonly seedLength?: number
     readonly origin?: 'subagent'
     readonly delegationDepth?: number

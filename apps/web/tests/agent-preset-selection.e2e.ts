@@ -21,6 +21,7 @@ import {
 } from '@gyaani/dsh-session'
 import { snapshotSubagentDescriptor } from '@gyaani/dsh-subagent'
 import {
+  SCAFFOLD_OWNER,
   captureStableAria, compareOrRefreshGolden, launchWebScaffold, seedSession, watchConsole,
   webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
@@ -70,7 +71,7 @@ function seedLog(): string {
   const at = (index: number, event: Record<string, unknown>): string =>
     JSON.stringify({ ...event, seq: index, time: time + index })
   return [
-    JSON.stringify({ type: 'session', version: 0, id: '{{sessionId}}', createdAt: time, cwd: '{{cwd}}/workspace' }),
+    JSON.stringify({ type: 'session', version: SESSION_FORMAT_VERSION, id: '{{sessionId}}', createdAt: time, cwd: '{{cwd}}/workspace' }),
     at(0, { type: 'turn/start', data: { turn: 1, trigger: { kind: 'message', source: { kind: 'user', rpcId: 'seed' } } } }),
     at(1, {
       type: 'user/message',
@@ -93,6 +94,7 @@ async function seedSubagent(scaffold: WebScaffold, parentId: SessionId): Promise
   const createdAt = 1784974100100
   await scaffold.ctx.sessionPersistence.create({
     version: SESSION_FORMAT_VERSION,
+    owner: SCAFFOLD_OWNER,
     id: childId,
     createdAt,
     cwd: scaffold.workspaceCwd,
@@ -133,7 +135,7 @@ async function seedSubagent(scaffold: WebScaffold, parentId: SessionId): Promise
       data: { turn: 1, reason: { kind: 'completed' } },
     },
   ] as SessionEvent[])
-  await scaffold.ctx.sessionProjectionCache.coldSnapshot(childId)
+  await scaffold.ctx.sessionProjectionCache.coldSnapshot(SCAFFOLD_OWNER, childId)
 }
 
 /**

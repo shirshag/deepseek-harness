@@ -306,3 +306,39 @@ describe('WebSocket downlinks', () => {
     }
   })
 })
+
+describe('subprotocol negotiation', () => {
+  it('echoes this wire\'s framing token and never the credential offered beside it', async () => {
+    // Echoing an offered token back would repeat the caller's own bearer in a
+    // response header, where proxies and logs see it.
+    const downlinks = new WebSocketDownlinks(api(idle, idle))
+    const { origin, close } = await serve(downlinks)
+    running.push(close)
+    const bearerToken = `dsh.bearer.${Buffer.from('token-a').toString('base64url')}`
+    const socket = new WebSocket(`${origin}${MUX_EVENTS_PATH}`, ['dsh.v1', bearerToken])
+    await once(socket, 'open')
+    expect(socket.protocol).toBe('dsh.v1')
+    socket.close()
+  })
+
+  it('negotiates nothing for a client that offers nothing, as every pre-credential client does', async () => {
+    const downlinks = new WebSocketDownlinks(api(idle, idle))
+    const { origin, close } = await serve(downlinks)
+    running.push(close)
+    const socket = new WebSocket(`${origin}${MUX_EVENTS_PATH}`)
+    await once(socket, 'open')
+    expect(socket.protocol).toBe('')
+    socket.close()
+  })
+
+  it('refuses an offer naming only a framing this server does not speak', async () => {
+    // Accepting an unknown token would let a future client believe in framing
+    // this server never implemented, and read every frame wrongly.
+    const downlinks = new WebSocketDownlinks(api(idle, idle))
+    const { origin, close } = await serve(downlinks)
+    running.push(close)
+    const socket = new WebSocket(`${origin}${MUX_EVENTS_PATH}`, ['someone.elses.protocol'])
+    const [error] = await once(socket, 'error') as [Error]
+    expect(error).toBeDefined()
+  })
+})

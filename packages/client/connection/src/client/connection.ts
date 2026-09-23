@@ -66,10 +66,17 @@ export class ConnectionController {
   private lastState: ConnectionState | null = null
   private readonly config: Required<ConnectionConfig>
 
+  /**
+   * @param api - the wire client this controller drives.
+   * @param sinks - frame and state callbacks.
+   * @param config - reconnect and backoff tunables.
+   * @param ready - awaited before every generation; see the call in `loop`.
+   */
   constructor(
     private readonly api: IApiClient,
     private readonly sinks: ConnectionSinks = {},
     config: ConnectionConfig = {},
+    private readonly ready: () => Promise<void> = () => Promise.resolve(),
   ) {
     this.config = { ...CONNECTION_DEFAULTS, ...config }
   }
@@ -106,6 +113,15 @@ export class ConnectionController {
 
   private async loop(): Promise<void> {
     while (this.running) {
+      // Identity gate, re-taken every generation: a browser whose sign-in
+      // state is still unknown, or that has just lost it, would otherwise
+      // spend the whole backoff schedule opening connections the Host is
+      // bound to refuse — and the user would see a reconnect spinner where
+      // the login route belongs. This waits for the answer, not for a
+      // particular answer: a settled signed-out tab proceeds and is refused
+      // once, which is the signal the shell acts on.
+      await this.ready()
+      if (!this.isRunning()) return
       const gen = ++this.generation
       const ac = new AbortController()
       this.current = ac

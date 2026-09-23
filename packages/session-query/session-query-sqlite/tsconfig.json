@@ -21,6 +21,9 @@
       "path": "../../core/session"
     },
     {
+      "path": "../../session/session-owner"
+    },
+    {
       "path": "../../session/session-persistence"
     },
     {

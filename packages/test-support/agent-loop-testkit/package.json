@@ -36,6 +36,7 @@
     "@gyaani/dsh-invariants": "workspace:^",
     "@gyaani/dsh-llm": "workspace:^",
     "@gyaani/dsh-session": "workspace:^",
+    "@gyaani/dsh-session-owner-fixed": "workspace:^",
     "@gyaani/dsh-system-prompt": "workspace:^",
     "@gyaani/dsh-tools": "workspace:^",
     "@gyaani/cordis": "workspace:^"
@@ -46,6 +47,7 @@
     "@gyaani/dsh-invariants": "workspace:^",
     "@gyaani/dsh-llm": "workspace:^",
     "@gyaani/dsh-session": "workspace:^",
+    "@gyaani/dsh-session-owner-fixed": "workspace:^",
     "@gyaani/dsh-system-prompt": "workspace:^",
     "@gyaani/dsh-tools": "workspace:^",
     "@gyaani/cordis": "workspace:^"

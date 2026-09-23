@@ -8,6 +8,7 @@
   "files": [
     "src/api-path.ts",
     "src/client/api.ts",
+    "src/client/caller-credential.ts",
     "src/client/connection.ts",
     "src/client/electron-api-client.ts",
     "src/client/electron-bridge.ts",
@@ -17,7 +18,8 @@
     "src/client/rpc.ts",
     "src/client/web-api-client.ts",
     "src/loopback-hostname.ts",
-    "src/rpc.ts"
+    "src/rpc.ts",
+    "src/wire-credential.ts"
   ],
   "references": [
     {
@@ -46,6 +48,9 @@
     },
     {
       "path": "../../util/brand"
+    },
+    {
+      "path": "../access"
     }
   ]
 }

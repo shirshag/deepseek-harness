@@ -7,7 +7,7 @@
 
 import type { SessionId } from '@gyaani/dsh-session/types'
 import type { Branded } from '@gyaani/dsh-brand'
-import type { RpcRequest, RpcResponse } from './rpc.ts'
+import type { RpcCallContext, RpcRequest, RpcResponse } from './rpc.ts'
 
 /**
  * Wire-side workspace id brand. Deliberately re-declared here rather than
@@ -43,7 +43,7 @@ export interface WorkspaceApi {
    * `host/archived-sessions-changed`). Archived sessions stay in their
    * workspace's `sessionIds` account; grouping surfaces hide them.
    */
-  list(request: RpcRequest<{}>): Promise<RpcResponse<{ items: WorkspaceView[]; archivedSessionIds: SessionId[] }>>
+  list(request: RpcRequest<{}>, call?: RpcCallContext): Promise<RpcResponse<{ items: WorkspaceView[]; archivedSessionIds: SessionId[] }>>
 
   /**
    * Creates (or idempotently resolves) a workspace over an EXISTING directory
@@ -53,7 +53,7 @@ export interface WorkspaceApi {
    * distinct canonical paths whose basenames produce the same display title;
    * the registry's basename title default names the new workspace.
    */
-  create(request: RpcRequest<{ path: string }>):
+  create(request: RpcRequest<{ path: string }>, call?: RpcCallContext):
   Promise<RpcResponse<{ workspace: WorkspaceView; created: boolean }>>
 
   /**
@@ -62,7 +62,7 @@ export interface WorkspaceApi {
    * title equal to another workspace's fails with `workspace-name-conflict`.
    * Renaming to the current title is a no-op success (no durable write).
    */
-  rename(request: RpcRequest<{ workspaceId: WorkspaceId; title: string }>):
+  rename(request: RpcRequest<{ workspaceId: WorkspaceId; title: string }>, call?: RpcCallContext):
   Promise<RpcResponse<{ workspace: WorkspaceView }>>
 
   /**
@@ -70,7 +70,7 @@ export interface WorkspaceApi {
    * every session log remain untouched; those Sessions consequently become
    * ungrouped. An unknown id fails with `workspace-not-found`.
    */
-  delete(request: RpcRequest<{ workspaceId: WorkspaceId }>):
+  delete(request: RpcRequest<{ workspaceId: WorkspaceId }>, call?: RpcCallContext):
   Promise<RpcResponse<{ deleted: true }>>
 
   /**
@@ -80,7 +80,7 @@ export interface WorkspaceApi {
   insertBefore(request: RpcRequest<{
     workspaceId: WorkspaceId
     beforeWorkspaceId?: WorkspaceId
-  }>): Promise<RpcResponse<{ workspaceIds: WorkspaceId[] }>>
+  }>, call?: RpcCallContext): Promise<RpcResponse<{ workspaceIds: WorkspaceId[] }>>
 
   /**
    * Moves an accounted session within its workspace's manual order,
@@ -94,7 +94,7 @@ export interface WorkspaceApi {
     workspaceId: WorkspaceId
     sessionId: SessionId
     beforeSessionId?: SessionId
-  }>): Promise<RpcResponse<{ workspace: WorkspaceView }>>
+  }>, call?: RpcCallContext): Promise<RpcResponse<{ workspace: WorkspaceView }>>
 
   /**
    * Adds one session to the registry-global archive set: the session
@@ -104,6 +104,6 @@ export interface WorkspaceApi {
    * session persistence fails with `session-not-found`. Returns the full
    * updated set (same snapshot the changed frame carries).
    */
-  archiveSession(request: RpcRequest<{ sessionId: SessionId }>):
+  archiveSession(request: RpcRequest<{ sessionId: SessionId }>, call?: RpcCallContext):
   Promise<RpcResponse<{ archivedSessionIds: SessionId[] }>>
 }

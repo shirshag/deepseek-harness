@@ -110,6 +110,11 @@ export function childSessionMeta(
     ...parentHeader.cwd !== undefined ? { cwd: parentHeader.cwd } : {},
     ...agentPreset === undefined ? {} : { agentPreset },
     parentSession: parentHeader.id,
+    // A child belongs to whoever owns the parent, never to whoever asked for
+    // it: the delegation happens inside the parent's session, and a child
+    // stamped with any other scope would be invisible to the very parent that
+    // has to list, resume and dispose it.
+    owner: parentHeader.owner,
     // Navigation classification only; the descriptor remains the authority
     // for mode and continuation capability.
     origin: 'subagent',

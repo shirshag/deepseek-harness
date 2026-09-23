@@ -12,7 +12,7 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { SessionId as sessionId, type SessionId } from '@gyaani/dsh-session'
 import type {} from '@gyaani/dsh-agent'
-import { launchWebScaffold, webSnapshotMode, type WebScaffold } from './scaffold.ts'
+import { SCAFFOLD_OWNER, launchWebScaffold, webSnapshotMode, type WebScaffold } from './scaffold.ts'
 
 const MODE = webSnapshotMode()
 const INITIAL = 'Explain event sourcing in one sentence.'
@@ -160,7 +160,7 @@ describe.skipIf(MODE === 'record')('web e2e: subagent.interrupt over the real co
     expect(waking).toMatchObject({ ok: true })
     await expect.poll(() => scaffold.ctx.agents.get(childId), { timeout: 60_000 }).toBeUndefined()
 
-    const loaded = await scaffold.ctx.sessionPersistence.load(childId)
+    const loaded = await scaffold.ctx.sessionPersistence.load(SCAFFOLD_OWNER, childId)
     // Human-origin messages only: the real composition also injects
     // runtime-context snapshots as non-user-source messages.
     const userTexts = loaded.events.flatMap(event => event.type === 'user/message'

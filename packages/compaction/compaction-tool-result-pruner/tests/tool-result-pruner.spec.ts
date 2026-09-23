@@ -17,6 +17,7 @@ import ToolResultPruner, {
   resolveConfig,
 } from '@gyaani/dsh-compaction-tool-result-pruner'
 import type { ToolResultPruneConfig } from '@gyaani/dsh-compaction-tool-result-pruner'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 const MODEL = 'test-model'
 const SMALL: ToolResultPruneConfig = {
@@ -258,6 +259,7 @@ describe('ToolResultPruner session transaction', () => {
   it('runs under real invariants between closed steps but not outside a turn', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     await ctx.plugin(InvariantRegistry)
     await ctx.plugin(SessionInvariant)
     await ctx.plugin(TokenMeter)

@@ -4,10 +4,12 @@ import SessionStore, { SessionId } from '@gyaani/dsh-session'
 import InvariantRegistry from '@gyaani/dsh-invariants'
 import * as AgentLoopInvariant from '@gyaani/dsh-agent-loop/invariant'
 import { createUserMessage, markAgentLoopRequest, type GenerateOptions  } from '@gyaani/dsh-llm'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 async function setup(): Promise<Context> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   await ctx.plugin(InvariantRegistry)
   await ctx.plugin(AgentLoopInvariant)
   return ctx
@@ -122,6 +124,7 @@ describe('request-reconstruction invariant', () => {
   it('prepends ahead of a short-circuiting stream listener', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     ctx.on('llm/stream', () => (async function* () {})() as never)
     await ctx.plugin(InvariantRegistry)
     await ctx.plugin(AgentLoopInvariant)

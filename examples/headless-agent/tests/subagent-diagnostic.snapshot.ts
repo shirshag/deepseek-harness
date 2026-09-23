@@ -11,9 +11,18 @@ import { Context } from '@gyaani/cordis'
 import { normalizeSessionLog, scrubRequestHeaders, type NormalizeContext } from '@gyaani/dsh-acp-snapshot'
 import { LOADER_SMOKE_TEST_TIMEOUT_MS, runLoaderSmoke } from '@gyaani/dsh-loader-smoke'
 import { createUserMessage } from '@gyaani/dsh-llm'
-import SessionStore, { SESSION_FORMAT_VERSION, SessionId, type SessionEvent, type SessionHeader } from '@gyaani/dsh-session'
+import SessionStore, { OwnerClientId, OwnerOrgId, OwnerUserId, type SessionOwner, SESSION_FORMAT_VERSION, SessionId, type SessionEvent, type SessionHeader } from '@gyaani/dsh-session'
 import JsonlSessionPersistence from '@gyaani/dsh-session-persistence-jsonl'
 import { describe, expect, it } from 'vitest'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
+
+/** The principal this suite's sessions belong to. */
+const TEST_OWNER: SessionOwner = {
+  clientId: OwnerClientId('subagent-diagnostic-client'),
+  organizationId: OwnerOrgId('subagent-diagnostic-org'),
+  userId: OwnerUserId('subagent-diagnostic-user'),
+}
+
 
 const fixtureDir = fileURLToPath(new URL('./subagent-diagnostic-snapshots/descriptorless-child', import.meta.url))
 const replayOverride = join(fixtureDir, 'replay.override.json')
@@ -34,10 +43,12 @@ const task = 'Call list_agents once and report what it shows.'
 async function seedDescriptorlessChild(root: string, cwd: string): Promise<void> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
   await ctx.plugin(JsonlSessionPersistence, { root, compression: 'none' })
   const parentMeta: SessionHeader = {
     version: SESSION_FORMAT_VERSION,
     id: parentId,
+    owner: TEST_OWNER,
     createdAt: 1,
     cwd,
     delegationDepth: 0,
@@ -50,6 +61,7 @@ async function seedDescriptorlessChild(root: string, cwd: string): Promise<void>
   const childMeta: SessionHeader = {
     version: SESSION_FORMAT_VERSION,
     id: childId,
+    owner: TEST_OWNER,
     createdAt: 2,
     cwd,
     parentSession: parentId,

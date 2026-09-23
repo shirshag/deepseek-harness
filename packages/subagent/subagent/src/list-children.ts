@@ -17,7 +17,7 @@
  */
 
 import type { Context } from '@gyaani/cordis'
-import type { Session, SessionEvent, SessionHeader, SessionId } from '@gyaani/dsh-session'
+import type { Session, SessionEvent, SessionHeader, SessionId, SessionOwner } from '@gyaani/dsh-session'
 import type { SessionPersistence } from '@gyaani/dsh-session-persistence'
 import type { SessionProjectionRegistry } from '@gyaani/dsh-session-projection'
 import type { SessionProjectionCache } from '@gyaani/dsh-session-projection-cache'
@@ -125,6 +125,8 @@ interface PositionedCandidate {
  * @see SubagentRuntime.listChildren for the public cancellation and failure contract.
  * @param ctx - context carrying the session store, the projection registry,
  *   optional persistence, and the optional projection cache.
+ * @param owner - the scope the listing runs in; a child belongs to its
+ *   parent's owner, so this is the parent's.
  * @param parentSessionId - parent session whose direct children are listed.
  * @param signal - caller-owned cancellation observed around every persistence read.
  * @returns children and per-child diagnostics ordered by `createdAt`, then id.
@@ -133,10 +135,11 @@ interface PositionedCandidate {
  */
 export async function listChildren(
   ctx: Context,
+  owner: SessionOwner,
   parentSessionId: SessionId,
   signal?: AbortSignal,
 ): Promise<SubagentListEntry[]> {
-  const listing = await prepareListing(ctx, signal)
+  const listing = await prepareListing(ctx, owner, signal)
   const candidates = [...listing.corpus.values()]
     .filter(record => record.header.parentSession === parentSessionId
       && record.header.origin === 'subagent')
@@ -153,6 +156,8 @@ export async function listChildren(
  * resumed.
  * @see SubagentRuntime.listDescendants for the public cancellation and failure contract.
  * @param ctx - context carrying the session store, projection registry, and optional persistence/cache.
+ * @param owner - the scope the traversal runs in; descendants belong to the
+ *   root's owner, so this is the root's.
  * @param rootSessionId - session whose complete descendant tree is listed.
  * @param signal - caller-owned cancellation observed around every persistence read.
  * @returns interpreted subagents with durable direct-parent and root-relative depth.
@@ -160,10 +165,11 @@ export async function listChildren(
  */
 export async function listDescendants(
   ctx: Context,
+  owner: SessionOwner,
   rootSessionId: SessionId,
   signal?: AbortSignal,
 ): Promise<SubagentDescendantListEntry[]> {
-  const listing = await prepareListing(ctx, signal)
+  const listing = await prepareListing(ctx, owner, signal)
   const positioned = descendantCandidates(listing.corpus, rootSessionId)
   const rows = await resolveCandidateRows(
     positioned.map(candidate => candidate.record),
@@ -183,6 +189,7 @@ export async function listDescendants(
 /** Resolve listing services once and build one live-preferred session corpus. */
 async function prepareListing(
   ctx: Context,
+  owner: SessionOwner,
   signal: AbortSignal | undefined,
 ): Promise<ListingRuntime> {
   const projections = ctx.get('sessionProjections')
@@ -214,7 +221,7 @@ async function prepareListing(
   let persistedHeaders: readonly SessionHeader[] = []
   if (persistence !== undefined) {
     try {
-      persistedHeaders = await persistence.list(signal)
+      persistedHeaders = await persistence.list(owner, signal)
     } catch (error: unknown) {
       // The backend may reject with its own abort failure after observing the
       // forwarded signal; cancellation stays a stable subagent failure.
@@ -379,7 +386,9 @@ async function resolveColdIdentity(
   assertListingNotCancelled(signal)
   let inspected: { meta: SessionHeader; events: readonly SessionEvent[] }
   try {
-    inspected = await persistence.inspect(childId, signal)
+    // The child's own stored header IS the scope: a child belongs to its
+    // parent's owner, and the corpus above already filtered by it.
+    inspected = await persistence.inspect(header.owner, childId, signal)
   } catch {
     // Per-child isolation: the child vanished or its backend read failed —
     // one diagnostic row, and the listing itself still succeeds.

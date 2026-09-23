@@ -11,7 +11,7 @@ import type { SessionEvent, SessionId } from '@gyaani/dsh-session/types'
 // The pure-type outlet: api/ is browser-importable, and the package root's
 // cordis Context merge (via dsh-agent) must not enter client aggregates.
 import type { SessionProjectionMap } from '@gyaani/dsh-session-projection/types'
-import type { RpcId, RpcRequest, RpcResponse } from './rpc.ts'
+import type { RpcCallContext, RpcId, RpcRequest, RpcResponse } from './rpc.ts'
 import type { ToolEventView } from './events.ts'
 import type { WorkspaceId } from './workspace.ts'
 
@@ -231,8 +231,19 @@ export interface SessionSearchItem {
 
 /** Session-domain unary methods (the map keys session.* of RpcMethodMap). */
 export interface SessionsApi {
-  /** Lists persisted sessions (updatedAt descending). v1 returns everything; cursor is a reserved seat, unimplemented. */
-  list(request: RpcRequest<{ cursor?: string }>): Promise<RpcResponse<{ items: SessionSummary[] }>>
+  /**
+   * Lists persisted sessions (updatedAt descending). v1 returns everything;
+   * cursor is a reserved seat, unimplemented.
+   *
+   * The first method to take the call context, because it is the first whose
+   * answer will depend on who is asking: "everything" is the pre-ownership
+   * shape of this list, and the verified caller is what narrows it. Optional
+   * so a deployment mounting no identity provider — and every hand-built test
+   * proxy — still satisfies the contract.
+   * @param request - the call envelope.
+   * @param call - cancellation and the verified caller for this call.
+   */
+  list(request: RpcRequest<{ cursor?: string }>, call?: RpcCallContext): Promise<RpcResponse<{ items: SessionSummary[] }>>
 
   /**
    * Searches the current user/assistant/steering message surface across
@@ -241,7 +252,7 @@ export interface SessionsApi {
    */
   search(
     request: RpcRequest<{ query: string }>,
-    signal: AbortSignal,
+    call: RpcCallContext,
   ): Promise<RpcResponse<{ items: SessionSearchItem[]; hasMore: boolean }>>
 
   /**
@@ -259,7 +270,7 @@ export interface SessionsApi {
    * id fails with `agent-preset-not-found`, and a preset whose composition
    * cannot be mounted fails with `agent-preset-invalid`.
    */
-  create(request: RpcRequest<{ workspaceId?: WorkspaceId; cwd?: string; sessionId?: SessionId; agentPreset?: string }>):
+  create(request: RpcRequest<{ workspaceId?: WorkspaceId; cwd?: string; sessionId?: SessionId; agentPreset?: string }>, call?: RpcCallContext):
   Promise<RpcResponse<{ sessionId: SessionId; agentPreset?: string }>>
 
   /**
@@ -280,14 +291,14 @@ export interface SessionsApi {
    * Reading history uses an attached Session or persistence inspection and
    * never resumes or publishes an Agent.
    */
-  history(request: RpcRequest<{ sessionId: SessionId; beforeSeq?: number; maxMessages?: number }>):
+  history(request: RpcRequest<{ sessionId: SessionId; beforeSeq?: number; maxMessages?: number }>, call?: RpcCallContext):
   Promise<RpcResponse<{ events: HistoryEntry[]; hasMore: boolean; projections?: SessionProjectionsBlock }>>
 
   /**
    * Reads a fresh advisory model directory for an ordinary session. Provider
    * lookups run independently; subagents reject with `agent-busy`.
    */
-  models(request: RpcRequest<{ sessionId: SessionId }>): Promise<RpcResponse<SessionModels>>
+  models(request: RpcRequest<{ sessionId: SessionId }>, call?: RpcCallContext): Promise<RpcResponse<SessionModels>>
 
   /**
    * Selects the complete model selection for this session. Exact model metadata
@@ -299,7 +310,7 @@ export interface SessionsApi {
     provider: string
     model: string
     reasoningEffort?: string
-  }>):
+  }>, call?: RpcCallContext):
   Promise<RpcResponse<{ selected: ModelSelection }>>
 
   /**
@@ -310,7 +321,7 @@ export interface SessionsApi {
    * title that normalizes to empty fails with `title-invalid`.
    * Session-backed subagents reject with `agent-busy`.
    */
-  rename(request: RpcRequest<{ sessionId: SessionId; title: string }>):
+  rename(request: RpcRequest<{ sessionId: SessionId; title: string }>, call?: RpcCallContext):
   Promise<RpcResponse<{ title: string; seq: number }>>
 
   /**
@@ -335,7 +346,7 @@ export interface SessionsApi {
    * directly, or the nearest workspace-owning ancestor when the source is a
    * subagent.
    */
-  fork(request: RpcRequest<{ sessionId: SessionId; atSeq?: number }>):
+  fork(request: RpcRequest<{ sessionId: SessionId; atSeq?: number }>, call?: RpcCallContext):
   Promise<RpcResponse<{ sessionId: SessionId }>>
 
   /**
@@ -350,18 +361,18 @@ export interface SessionsApi {
     mode: 'queue' | 'steer'
     content: PromptContentPart[]
     clientTimeZone?: string
-  }>):
+  }>, call?: RpcCallContext):
   Promise<RpcResponse<{ accepted: true; command?: { kind: 'success'; text?: string } }>>
 
   /** Reads one durable image after proving that this session's log references its id. */
-  attachment(request: RpcRequest<{ sessionId: SessionId; attachmentId: AttachmentIdType }>):
+  attachment(request: RpcRequest<{ sessionId: SessionId; attachmentId: AttachmentIdType }>, call?: RpcCallContext):
   Promise<RpcResponse<{ attachment: ImageAttachmentRef; data: string }>>
 
   /**
    * Edits, removes, or strictly steers one pending queued occurrence on an ordinary session.
    * Session-backed subagents reject with `agent-busy`.
    */
-  updateQueue(request: RpcRequest<{ sessionId: SessionId; itemId: MessageId; action: QueueAction }>):
+  updateQueue(request: RpcRequest<{ sessionId: SessionId; itemId: MessageId; action: QueueAction }>, call?: RpcCallContext):
   Promise<RpcResponse<{ accepted: true }>>
 
   /**
@@ -369,6 +380,5 @@ export interface SessionsApi {
    * that resumes in FIFO order after cancellation settles. Session-backed
    * subagents reject with `agent-busy`.
    */
-  cancel(request: RpcRequest<{ sessionId: SessionId }>): Promise<RpcResponse<{ accepted: true }>>
-
+  cancel(request: RpcRequest<{ sessionId: SessionId }>, call?: RpcCallContext): Promise<RpcResponse<{ accepted: true }>>
 }

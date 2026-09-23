@@ -16,6 +16,7 @@ import {
   type SessionTelemetryCapture,
   type SessionTelemetryRecord,
 } from '../src/index.ts'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 declare module '@gyaani/dsh-session/types' {
   interface SessionEventMap {
@@ -65,6 +66,7 @@ async function setup(
 ) {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   let coordinator!: SessionTelemetryCoordinator
   const fiber = await ctx.plugin({
     name: 'fake-telemetry',
@@ -281,6 +283,7 @@ describe('SessionTelemetryCoordinator adoption', () => {
     const backend = new FakeBackend()
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     const parent = liveSession(ctx, 'seed-parent')
     appendTurn(parent)
     await ctx.plugin({
@@ -304,6 +307,7 @@ describe('SessionTelemetryCoordinator adoption', () => {
     const backend = new FakeBackend()
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     const donor = ctx.sessions.create(SessionId('donor'), { meta: {} })
     donor.append('turn/start', { turn: 1 })
     donor.append('assistant/chunk', { turn: 1, step: 1, chunk: { type: 'text-delta', index: 0, text: 'first' } })
@@ -332,6 +336,7 @@ describe('SessionTelemetryCoordinator adoption', () => {
     const backend = new FakeBackend()
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     const parent = liveSession(ctx, 'stitch-parent')
     appendTurn(parent)
     const child = ctx.sessions.create(SessionId('stitch-child'), {
@@ -353,6 +358,7 @@ describe('SessionTelemetryCoordinator adoption', () => {
     const backend = new FakeBackend()
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     // The enter/announce window: prepare+enter puts the session in the store
     // (visible to the constructor sweep) before `session/created` fires, so a
     // coordinator loaded inside that window sees the session twice — sweep
@@ -398,6 +404,7 @@ describe('SessionTelemetryCoordinator adoption', () => {
     const backend = new FakeBackend()
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
     const session = liveSession(ctx, 'partial')
     appendTurn(session)
@@ -420,6 +427,7 @@ describe('SessionTelemetryCoordinator adoption', () => {
     const backend = new FakeBackend()
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     const session = liveSession(ctx, 'fresh')
     appendTurn(session)
     await ctx.plugin({
@@ -456,6 +464,7 @@ describe('SessionTelemetryCoordinator lifecycle and containment', () => {
     const backend = new FakeBackend()
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     // A listener registered BEFORE the coordinator vetoes publication: the
     // store still emits the paired `session/disposed` for rollback, but the
     // coordinator never saw `session/created` — a marker for a session the

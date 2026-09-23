@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { Context } from '@gyaani/cordis'
 import { CallId } from '@gyaani/dsh-llm'
 import AgentLoop from '@gyaani/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@gyaani/dsh-agent-loop-testkit'
+import { mountAgentLoopTestDependencies, TESTKIT_SESSION_OWNER } from '@gyaani/dsh-agent-loop-testkit'
 import { SessionId } from '@gyaani/dsh-session'
 import JsonlSessionPersistence from '@gyaani/dsh-session-persistence-jsonl'
 import SessionProjectionRegistry from '@gyaani/dsh-session-projection'
@@ -197,7 +197,7 @@ describe('dsh-tool-subagent-control/list-agents', () => {
     const result = await callTool(ctx, 'list_agents', {}, parent, signal)
 
     expect(result.isError).toBe(false)
-    expect(listChildren).toHaveBeenCalledWith(parent.id, signal)
+    expect(listChildren).toHaveBeenCalledWith(TESTKIT_SESSION_OWNER, parent.id, signal)
   })
 
   it('lists a real settled continuable child and omits a real one-shot sibling', async () => {
@@ -352,6 +352,6 @@ describe('dsh-tool-subagent-control/list-agents', () => {
     const result = await callTool(ctx, 'list_agents', { scope: 'descendants' }, parent, signal)
 
     expect(result.isError).toBe(false)
-    expect(listDescendants).toHaveBeenCalledWith(parent.id, signal)
+    expect(listDescendants).toHaveBeenCalledWith(TESTKIT_SESSION_OWNER, parent.id, signal)
   })
 })

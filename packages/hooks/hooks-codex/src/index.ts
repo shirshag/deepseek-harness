@@ -294,7 +294,7 @@ function base(ctx: Context, agent: Agent | undefined, event: string, model: stri
     session_id: agent?.session.header.id ?? '',
     transcript_path: agent === undefined
       ? null
-      : ctx.get('sessionPersistence')?.locate(agent.session.header)?.path ?? null,
+      : ctx.get('sessionPersistence')?.locate(agent.session.header.owner, agent.session.header)?.path ?? null,
     cwd: agent?.session.header.cwd ?? process.cwd(),
     hook_event_name: event,
     model,

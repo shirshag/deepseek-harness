@@ -5,6 +5,7 @@ import type { SessionEvent } from '@gyaani/dsh-session'
 import SessionProjectionRegistry from '@gyaani/dsh-session-projection'
 import SubagentRuntime from '../src/index.ts'
 import { subagentTimingProjectionDefinition } from '../src/projection.ts'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 function event(type: SessionEvent['type'], seq: number, time: number): SessionEvent {
   return { type, seq, time, data: {} } as SessionEvent
@@ -20,6 +21,7 @@ describe('subagent timing projection', () => {
   it('registers with the optional session projection registry', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     await ctx.plugin(SessionProjectionRegistry)
     const serviceFiber = await ctx.plugin(SubagentRuntime)
 

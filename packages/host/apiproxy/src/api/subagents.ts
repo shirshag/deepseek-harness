@@ -7,7 +7,7 @@
 import type { MessageId } from '@gyaani/dsh-llm/brand'
 import type { ContentBlock } from '@gyaani/dsh-llm/types'
 import type { SessionId } from '@gyaani/dsh-session/types'
-import type { RpcRequest, RpcResponse } from './rpc.ts'
+import type { RpcCallContext, RpcRequest, RpcResponse } from './rpc.ts'
 import type { HistoryEntry, SessionProjectionsBlock } from './sessions.ts'
 
 /** Complete durable direct-child catalog row. */
@@ -71,7 +71,7 @@ export interface SubagentsApi {
    */
   list(
     request: RpcRequest<{ parentSessionId: SessionId }>,
-    signal?: AbortSignal,
+    call?: RpcCallContext,
   ): Promise<RpcResponse<SubagentCatalog>>
 
   /**
@@ -81,7 +81,7 @@ export interface SubagentsApi {
    */
   history(
     request: RpcRequest<SubagentAddress & { beforeSeq?: number; maxMessages?: number }>,
-    signal?: AbortSignal,
+    call?: RpcCallContext,
   ): Promise<RpcResponse<{
     events: HistoryEntry[]
     hasMore: boolean
@@ -102,7 +102,7 @@ export interface SubagentsApi {
         clientTimeZone?: string
       }
     >,
-    signal: AbortSignal,
+    call: RpcCallContext,
   ): Promise<RpcResponse<SubagentPromptReceipt>>
 
   /**
@@ -116,5 +116,6 @@ export interface SubagentsApi {
    */
   interrupt(
     request: RpcRequest<Extract<SubagentAddress, { mode: 'continuable' }>>,
+    call?: RpcCallContext,
   ): Promise<RpcResponse<SubagentInterruptReceipt>>
 }

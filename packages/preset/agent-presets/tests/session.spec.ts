@@ -8,15 +8,24 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { SessionId } from '@gyaani/dsh-session'
+import { SESSION_FORMAT_VERSION, OwnerClientId, OwnerOrgId, OwnerUserId, type SessionOwner, SessionId } from '@gyaani/dsh-session'
 import type { SessionEvent, SessionHeader } from '@gyaani/dsh-session'
 import { resolveSessionPreset } from '../src/session.ts'
+
+/** The principal this suite's sessions belong to. */
+const TEST_OWNER: SessionOwner = {
+  clientId: OwnerClientId('session-client'),
+  organizationId: OwnerOrgId('session-org'),
+  userId: OwnerUserId('session-user'),
+}
+
 
 /** A header carrying the creation-time preset, if any. */
 function header(agentPreset?: string): SessionHeader {
   return {
-    version: 0,
+    version: SESSION_FORMAT_VERSION,
     id: SessionId('s'),
+    owner: TEST_OWNER,
     createdAt: 1,
     delegationDepth: 0,
     ...agentPreset === undefined ? {} : { agentPreset },

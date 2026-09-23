@@ -15,7 +15,7 @@
 import { Context, Service } from '@gyaani/cordis'
 import z from '@gyaani/schemastery'
 import { snapshotJsonValue } from '@gyaani/dsh-session'
-import type { Session, SessionEvent, SessionHeader, SessionId } from '@gyaani/dsh-session'
+import type { Session, SessionEvent, SessionHeader, SessionId, SessionOwner } from '@gyaani/dsh-session'
 // Empty type import: applies the package's cordis Context merge
 // (`ctx.sessionPersistence`), which this service reads on the cold path.
 import type {} from '@gyaani/dsh-session-persistence'
@@ -159,11 +159,12 @@ export class SessionProjectionCache extends Service {
    * (crash-repair truncation) triggers one full re-read from seq 0 — the
    * ladder's slow rung, still no crash. Rejects when the session has no
    * persisted log (`not found` from the persistence seam).
+   * @param owner - the principal this call is authorized as; the scope it may read.
    * @param id - the persisted session to read.
    * @param signal - optional cancellation for the persistence reads.
    * @returns the snapshot cut at the stored log end.
    */
-  async coldSnapshot(id: SessionId, signal?: AbortSignal): Promise<ProjectionSnapshot> {
+  async coldSnapshot(owner: SessionOwner, id: SessionId, signal?: AbortSignal): Promise<ProjectionSnapshot> {
     const record = this.requireTable().get(id)
     const cached = record?.rows ?? {}
     const floor = this.ctx.sessionProjections.restoreFloor(cached)
@@ -172,11 +173,11 @@ export class SessionProjectionCache extends Service {
       // No unit registered: nothing to fold, but the not-found contract must
       // hold in this topology too — the probe read rejects for an absent log
       // and dates the empty cut for a present one.
-      const probe = await persistence.readFrom(id, 0, signal)
+      const probe = await persistence.readFrom(owner, id, 0, signal)
       return { asOfSeq: probe.events.at(-1)?.seq ?? -1, values: {} }
     }
     let restored: { snapshot: ProjectionSnapshot; checkpoint: ProjectionCheckpoint }
-    const tail = await persistence.readFrom(id, floor, signal)
+    const tail = await persistence.readFrom(owner, id, floor, signal)
     // The tail's stored header is the identity witness: a record bound to a
     // different lifecycle (recreated id, swapped store) is discarded whole
     // before any of its rows can seed a fold.
@@ -189,7 +190,7 @@ export class SessionProjectionCache extends Service {
       // overreaching the stored log end (or predating the floor). Both imply
       // floor > 0 (baseSeq-0 restores never throw and an unrelated record
       // still carried a usable watermark), so the full log is a fresh read.
-      const whole = await persistence.readFrom(id, 0, signal)
+      const whole = await persistence.readFrom(owner, id, 0, signal)
       restored = this.ctx.sessionProjections.restore({}, whole.events, 0)
     }
     await this.putSoft(id, identityOf(tail.meta), restored.checkpoint, 'cold-read write-back')

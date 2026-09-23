@@ -3,7 +3,7 @@ import { Context } from '@gyaani/cordis'
 import type { Agent } from '@gyaani/dsh-agent'
 import { CompactionId, compactCheckpointSource } from '@gyaani/dsh-compaction'
 import { createUserMessage, CallId , createMessage, createToolResultMessage } from '@gyaani/dsh-llm'
-import SessionStore, { Session, SessionId } from '@gyaani/dsh-session'
+import SessionStore, { OwnerClientId, OwnerOrgId, OwnerUserId, Session, SessionId } from '@gyaani/dsh-session'
 import SessionQueryEngine from '@gyaani/dsh-session-query'
 import SessionReferenceResolver, {
   decodeSessionReferenceUri,
@@ -14,6 +14,15 @@ import SessionReferenceResolver, {
   type SessionReferenceErrorCode,
 } from '@gyaani/dsh-session-reference'
 import { stringifyTagSafeJson } from '../src/serialization.ts'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
+
+/** The principal this suite creates, reads and resumes as. */
+const TEST_OWNER = {
+  clientId: OwnerClientId('session-reference-client'),
+  organizationId: OwnerOrgId('session-reference-org'),
+  userId: OwnerUserId('session-reference-user'),
+}
+
 
 class TestSessionQueryEngine extends SessionQueryEngine {
   override searchSessions(
@@ -25,7 +34,7 @@ class TestSessionQueryEngine extends SessionQueryEngine {
   override searchEvents(
     ...args: Parameters<SessionQueryEngine['searchEvents']>
   ): ReturnType<SessionQueryEngine['searchEvents']> {
-    return this.readSurface(args[0].sessionId).then(surface => ({
+    return this.readSurface(args[0], args[1].sessionId).then(surface => ({
       session: surface.session,
       items: [],
     }))
@@ -35,6 +44,7 @@ class TestSessionQueryEngine extends SessionQueryEngine {
 async function harness(config: Config = {}): Promise<Context> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
   await ctx.plugin(TestSessionQueryEngine)
   await ctx.plugin(SessionReferenceResolver, config)
   return ctx
@@ -300,7 +310,7 @@ describe('session reference discovery and preparation', () => {
 
     let releaseTitles: (() => void) | undefined
     let titleSignal: AbortSignal | undefined
-    readTitles.mockImplementationOnce(async (_ids, signal) => {
+    readTitles.mockImplementationOnce(async (_owner, _ids, signal) => {
       titleSignal = signal
       await new Promise<void>((resolve) => { releaseTitles = resolve })
       return []
@@ -475,7 +485,7 @@ describe('session reference discovery and preparation', () => {
     await expect(ctx.sessionReferenceResolver.prepare(agent, content, [{ sessionId: one.id }], duringRead.signal))
       .rejects.toThrow(expectCode('SESSION_REFERENCE_CANCELLED'))
 
-    const snapshot = await ctx.sessionQuery.readSurface(one.id)
+    const snapshot = await ctx.sessionQuery.readSurface(TEST_OWNER, one.id)
     let releaseRead: (() => void) | undefined
     readSurface.mockImplementationOnce(async () => {
       await new Promise<void>((resolve) => { releaseRead = resolve })
@@ -643,18 +653,21 @@ describe('session reference discovery and preparation', () => {
   it('rejects direct invalid configuration before service publication', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
     await ctx.plugin(TestSessionQueryEngine)
     expect(() => new SessionReferenceResolver(ctx, { maxReferences: 0 }))
       .toThrow(expectCode('SESSION_REFERENCE_INVALID_CONFIG'))
 
     const oversizedCtx = new Context()
     await oversizedCtx.plugin(SessionStore)
+    await oversizedCtx.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
     await oversizedCtx.plugin(TestSessionQueryEngine)
     expect(() => new SessionReferenceResolver(oversizedCtx, { maxReferences: 4 }))
       .toThrow(expectCode('SESSION_REFERENCE_INVALID_CONFIG'))
 
     const defaultCtx = new Context()
     await defaultCtx.plugin(SessionStore)
+    await defaultCtx.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
     await defaultCtx.plugin(TestSessionQueryEngine)
     expect(() => new SessionReferenceResolver(defaultCtx)).not.toThrow()
   })

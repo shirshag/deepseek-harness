@@ -10,6 +10,9 @@ type ZodIssue = zCore.core.$ZodIssue
 import type { Branded } from '@gyaani/dsh-brand'
 import type { MessageId } from '@gyaani/dsh-llm/brand'
 import type { SessionId } from '@gyaani/dsh-session/types'
+// The types subpath only: the identity Definition merges cordis `Context`, and
+// this contract layer is imported by the browser client too.
+import type { WorkbenchPrincipal } from '@gyaani/dsh-workbench-identity/types'
 
 /**
  * Message correlation id: the initiator mints it on a request; a response
@@ -118,6 +121,24 @@ export interface RpcErrorDetailsMap {
   'subagent-not-resumable': { childSessionId: SessionId }
   'subagent-unauthorized': { childSessionId: SessionId }
   'subagent-delivery-unavailable': { childSessionId: SessionId }
+  /**
+   * The caller did not establish an identity: no credential was presented, the
+   * identity server refused the one that was, it has since expired, or it
+   * carries no organization and therefore no scope. Signing in again is the
+   * remedy, so a client treats this as authentication loss.
+   *
+   * `rejected` covers both a refused credential and a declared organization
+   * the caller is not a member of; separating them would let a caller probe
+   * which organizations exist. The details never carry the credential.
+   */
+  'unauthenticated': { reason: 'missing' | 'expired' | 'rejected' | 'no-organization' }
+  /**
+   * Identity could not be established *right now* — the identity server was
+   * unreachable, answered 5xx, or timed out. Deliberately distinct from
+   * `unauthenticated`: a client retries this one and must not sign the user
+   * out, because collapsing the two turns one outage into a mass sign-out.
+   */
+  'identity-unavailable': {}
   'internal': {}
 }
 
@@ -163,6 +184,28 @@ export interface RpcRequest<P> {
 export interface RpcResponse<T> {
   rpcId: RpcId
   result: RpcResult<T>
+}
+
+/**
+ * Per-call values the carrier resolves once and hands to every route: the
+ * cancellation signal and the verified caller.
+ *
+ * Explicitly parameter-passed rather than ambient. An `AsyncLocalStorage`
+ * scope would let a stale asynchronous descendant keep reading a principal
+ * after the call that established it returned, which is exactly the class of
+ * value the cancellation ADR says must not appear to retain authority.
+ * Threading it costs one parameter per route row and the compiler enumerates
+ * every one.
+ */
+export interface RpcCallContext {
+  /** Cancellation for this call, from the carrier's Request. */
+  readonly signal: AbortSignal
+  /**
+   * The caller this carrier verified, absent only on a deployment that mounts
+   * no identity provider. Never read from the request: the carrier's
+   * authentication step produces it, and no payload field can supply one.
+   */
+  readonly principal?: WorkbenchPrincipal
 }
 
 // ---- Wire full forms: four named members of a discriminated union (discriminant = the four `type` literals) ----

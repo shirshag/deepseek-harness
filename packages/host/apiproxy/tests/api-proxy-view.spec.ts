@@ -22,6 +22,8 @@ import UserQuestionService from '@gyaani/dsh-user-questions'
 import type { MuxFrame, RpcRequest } from '@gyaani/dsh-host-apiproxy/api'
 import { RpcId } from '@gyaani/dsh-host-apiproxy/api/rpc'
 import { createApiProxy } from '@gyaani/dsh-host-apiproxy'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
+import { PROXY_OWNER_CONFIG } from './owner.ts'
 
 const reply = (text: string): Promise<ContentBlock[]> => Promise.resolve([{ type: 'text', text }])
 
@@ -66,6 +68,7 @@ function appendExtension(session: Session, type: string, data: unknown): Session
 
 async function harness(): Promise<{ ctx: Context }> {
   const ctx = new Context()
+  await ctx.plugin(FixedSessionOwner, PROXY_OWNER_CONFIG)
   await ctx.plugin(SessionStore)
   await ctx.plugin(SystemPrompt, { persona: '' })
   await ctx.plugin(ToolRuntime)

@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { Context } from '@gyaani/cordis'
 import { CallId } from '@gyaani/dsh-llm'
 import AgentLoop from '@gyaani/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@gyaani/dsh-agent-loop-testkit'
+import { TESTKIT_SESSION_OWNER as TEST_OWNER, mountAgentLoopTestDependencies } from '@gyaani/dsh-agent-loop-testkit'
 import { SessionId } from '@gyaani/dsh-session'
 import JsonlSessionPersistence from '@gyaani/dsh-session-persistence-jsonl'
 import SessionProjectionRegistry from '@gyaani/dsh-session-projection'
@@ -132,7 +132,7 @@ describe('dsh-tool-subagent-control', () => {
     expect(text(result)).toBe(`message queued as the next turn for subagent ${started.childId}`)
     await waitNoActivation(ctx, started.childId)
 
-    const loaded = await ctx.sessionPersistence.load(started.childId)
+    const loaded = await ctx.sessionPersistence.load(TEST_OWNER, started.childId)
     const followUp = loaded.events.findLast(event => event.type === 'user/message')
     // The durable message source records the calling agent without granting authority.
     expect(followUp?.type === 'user/message' && followUp.data.source).toEqual({
@@ -159,7 +159,7 @@ describe('dsh-tool-subagent-control', () => {
     expect(result.isError).toBe(false)
 
     await waitNoActivation(ctx, started.childId)
-    const loaded = await ctx.sessionPersistence.load(started.childId)
+    const loaded = await ctx.sessionPersistence.load(TEST_OWNER, started.childId)
     const prompts = loaded.events.flatMap(event => event.type === 'user/message' && event.data.source.kind !== 'plugin'
       ? event.data.content.flatMap(block => block.type === 'text' ? [block.text] : [])
       : [])
@@ -275,7 +275,7 @@ describe('dsh-tool-subagent-control interrupt_agent', () => {
     }, parent)
     expect(waking.isError).toBe(false)
     await waitNoActivation(ctx, started.childId)
-    const loaded = await ctx.sessionPersistence.load(started.childId)
+    const loaded = await ctx.sessionPersistence.load(TEST_OWNER, started.childId)
     const prompts = loaded.events.flatMap(event => event.type === 'user/message' && event.data.source.kind !== 'plugin'
       ? event.data.content.flatMap(block => block.type === 'text' ? [block.text] : [])
       : [])

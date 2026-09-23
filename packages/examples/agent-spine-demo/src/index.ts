@@ -36,6 +36,7 @@ import * as toolJobs from '@gyaani/dsh-tool-jobs'
 import AgentLoop, { type Config as AgentLoopConfig } from '@gyaani/dsh-agent-loop'
 import * as llmRetry from '@gyaani/dsh-llm-retry'
 import { resolveDshHome } from '@gyaani/dsh-home-paths'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 export const name = 'agent-spine-demo'
 
@@ -209,6 +210,19 @@ export function pickSpineConfig(config: Omit<Config, 'agents'>): Omit<Config, 'a
  * and core registries first, then extension plugins that wrap request/tool
  * seams, then the loop that drives them.
  */
+/**
+ * The owner every Session this example creates is stamped with.
+ *
+ * A real deployment derives the owner from the caller's verified credential;
+ * this example has no credential and no user, so it names one explicitly rather
+ * than leaving `sessionOwner` uncomposed, which would fail at the first create.
+ */
+const EXAMPLE_SESSION_OWNER = {
+  clientId: 'agent-spine-demo',
+  organizationId: 'agent-spine-demo',
+  userId: 'agent-spine-demo',
+}
+
 export function apply(ctx: Context, config: Config): void {
   const nestedDshHome = config.skills?.filesystem?.dshHome
   if (config.dshHome !== undefined && nestedDshHome !== undefined
@@ -220,6 +234,7 @@ export function apply(ctx: Context, config: Config): void {
   ctx.plugin(Timer)
   ctx.plugin(LlmRuntime)
   ctx.plugin(SessionStore)
+  ctx.plugin(FixedSessionOwner, EXAMPLE_SESSION_OWNER)
   ctx.plugin(SessionTitleService, config.sessionTitle ?? EXAMPLE_SESSION_TITLE_CONFIG)
   // Owner schemas resolve defaults; forward toolOrder only when explicitly set.
   ctx.plugin(SystemPrompt, {

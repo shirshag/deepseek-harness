@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import { Context } from '@gyaani/cordis'
 import { boot, healProfilesModuleFallback, loadOverlayPatches } from '@gyaani/dsh-app-boot'
 import { provideCmdline } from '@gyaani/dsh-cmdline'
-import { SessionId } from '@gyaani/dsh-session'
+import { SESSION_FORMAT_VERSION, OwnerClientId, OwnerOrgId, OwnerUserId, type SessionOwner, SessionId } from '@gyaani/dsh-session'
 import type { Agent } from '@gyaani/dsh-agent'
 import type { PatchOptions } from '@gyaani/cordis-plugin-include'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -20,6 +20,14 @@ import type {} from '@gyaani/dsh-tools'
 // Type-only: resolves `ctx.get('sessionProjections')` and `ctx.get('tokenMeter')`.
 import type {} from '@gyaani/dsh-session-projection'
 import type {} from '@gyaani/dsh-token-meter'
+
+/** The principal this suite's sessions belong to. */
+const TEST_OWNER: SessionOwner = {
+  clientId: OwnerClientId('web-agent-presets-client'),
+  organizationId: OwnerOrgId('web-agent-presets-org'),
+  userId: OwnerUserId('web-agent-presets-user'),
+}
+
 
 const CONFIG_DIR = fileURLToPath(new URL('../config/', import.meta.url))
 const REPO_ROOT = fileURLToPath(new URL('../../..', import.meta.url))
@@ -569,7 +577,7 @@ describe('a switch survives the session', () => {
     // The exact shape a resume reads back from disk: the header says standard,
     // the log records the switch the user made while the session was blank.
     const rebuilt = resolveSessionPreset({
-      header: { version: 0, id: SessionId('x'), createdAt: 0, agentPreset: 'standard' },
+      header: { version: SESSION_FORMAT_VERSION, id: SessionId('x'), createdAt: 0, owner: TEST_OWNER, agentPreset: 'standard' },
       events: [
         { type: 'agent-preset/selected', seq: 1, time: 0, data: { agentPreset: 'minimal' } },
         { type: 'turn/start', seq: 2, time: 0, data: { turn: 0, trigger: { kind: 'message', source: { kind: 'user' } } } },

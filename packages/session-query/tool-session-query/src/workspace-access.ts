@@ -80,7 +80,7 @@ async function authorizeTarget(
   const cwd = caller.header.cwd
   if (cwd === undefined) throw serviceBoundary.unauthorizedTarget()
   const records = await serviceBoundary.call(ctx, signal, 'target authorization', () =>
-    ctx.sessionQuery.filterSessions([
+    ctx.sessionQuery.filterSessions(caller.header.owner, [
       { kind: 'id', values: [target] },
       { kind: 'cwd', values: [cwd] },
     ], signal))
@@ -119,7 +119,7 @@ async function authorizeSessionIds(
   const other = unique.filter(id => id !== caller.id)
   if (cwd === undefined || other.length === 0) return authorized
   const records = await serviceBoundary.call(ctx, signal, 'session-id authorization', () =>
-    ctx.sessionQuery.filterSessions([
+    ctx.sessionQuery.filterSessions(caller.header.owner, [
       { kind: 'id', values: other },
       { kind: 'cwd', values: [cwd] },
     ], signal))
@@ -140,7 +140,7 @@ async function readTitles(
 ): Promise<CompleteTitleMap> {
   const result = new Map<SessionIdValue, TitleView>()
   const observations = await serviceBoundary.call(ctx, signal, 'title observation', () =>
-    ctx.sessionQuery.readTitleSnapshots(ids, signal))
+    ctx.sessionQuery.readTitleSnapshots(caller.header.owner, ids, signal))
   for (const observation of observations) {
     if (observation.status === 'rejected') {
       result.set(observation.sessionId, unavailableTitle(ctx, observation.reason))

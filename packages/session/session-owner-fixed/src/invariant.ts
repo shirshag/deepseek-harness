@@ -1,0 +1,30 @@
+/**
+ * Package-owned invariant companion for `@gyaani/dsh-session-owner-fixed`.
+ * @module @gyaani/dsh-session-owner-fixed/invariant
+ */
+
+/* jscpd:ignore-start */
+import type { Context } from '@gyaani/cordis'
+import type { InvariantInstaller } from '@gyaani/dsh-invariants'
+
+const PACKAGE_NAME = '@gyaani/dsh-session-owner-fixed'
+
+/** Cordis companion plugin name. */
+export const name = 'session-owner-fixed-invariant'
+/** Service required before the companion can reserve package ownership. */
+export const inject = ['invariants']
+
+/**
+ * No runtime invariant: the resolver returns one configured constant; there is
+ * no in-process relation to observe beyond the load-time Config validation.
+ */
+const install: InvariantInstaller = () => {}
+
+/**
+ * Register this package's invariant companion.
+ * @param ctx - Cordis context carrying the invariant service.
+ * @returns the installed registration's disposer after setup succeeds.
+ */
+export const apply = (ctx: Context): Promise<() => void> =>
+  Promise.resolve(ctx.invariants.register(PACKAGE_NAME, install))
+/* jscpd:ignore-end */

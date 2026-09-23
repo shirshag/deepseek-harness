@@ -20,10 +20,12 @@ import CommandRuntime from '@gyaani/dsh-commands'
 import PermissionPresetService from '@gyaani/dsh-permission-presets'
 import type { Config } from '@gyaani/dsh-permission-presets'
 import ApprovalService from '@gyaani/dsh-user-approval'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 async function harness(options: { withPermission?: boolean; config?: Config } = {}): Promise<{ ctx: Context; session: Session }> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(CommandRuntime)
   ctx.provide('shell', {

@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
+import { SESSION_FORMAT_VERSION } from '@gyaani/dsh-session'
 import { Context } from '@gyaani/cordis'
 import type { SessionEvent, SessionHeader, SessionId } from '@gyaani/dsh-session'
 import { SubagentError } from '@gyaani/dsh-subagent'
 import { RpcId } from '../src/api/rpc.ts'
 import type { RpcRequest } from '../src/api/rpc.ts'
 import { createApiProxy } from '../src/api-proxy.ts'
+import { PROXY_OWNER } from './owner.ts'
 
 const sid = (value: string): SessionId => value as SessionId
 const PARENT = sid('parent')
@@ -64,7 +66,8 @@ function bench(options: {
     if (options.interruptError !== undefined) throw options.interruptError
   })
   const childHeader = {
-    version: 0, id: CHILD, createdAt: 1, cwd: '/proj', parentSession: options.historyParent ?? PARENT,
+    version: SESSION_FORMAT_VERSION, id: CHILD, createdAt: 1, cwd: '/proj', owner: PROXY_OWNER,
+    parentSession: options.historyParent ?? PARENT,
   } satisfies SessionHeader
   const childEvents = [
     { type: 'user/message', seq: 0, time: 1, data: { content: [{ type: 'text', text: 'work' }], source: { kind: 'user' } } },
@@ -81,6 +84,9 @@ function bench(options: {
     return { snapshot: coldBlock }
   })
   const ctx = new Context()
+  // Provided rather than plugged: `bench` is synchronous, and every other
+  // dependency here is a provided double too.
+  ctx.provide('sessionOwner', { current: () => PROXY_OWNER } as never)
   ctx.provide('agents', { get: getAgent })
   ctx.provide('subagents', { listChildren, followup, interrupt })
   ctx.provide('sessions', {
@@ -134,7 +140,7 @@ describe('subagent gateway', () => {
         ],
       },
     })
-    expect(listChildren).toHaveBeenCalledWith(PARENT, undefined)
+    expect(listChildren).toHaveBeenCalledWith(PROXY_OWNER, PARENT, undefined)
   })
 
   it('derives catalog activity from the live child Agent rather than Session residency', async () => {
@@ -159,7 +165,7 @@ describe('subagent gateway', () => {
       ok: true,
       value: { hasMore: false, events: [{ event: { type: 'user/message', seq: 0 } }] },
     })
-    expect(inspect).toHaveBeenCalledWith(CHILD)
+    expect(inspect).toHaveBeenCalledWith(PROXY_OWNER, CHILD)
     expect(restore).toHaveBeenCalledTimes(1)
     expect(getAgent).not.toHaveBeenCalled()
   })
@@ -256,7 +262,7 @@ describe('subagent gateway', () => {
     const prompt = bench({ listError: listError() })
     expect((await prompt.api.subagents.prompt(request({
       parentSessionId: PARENT, childSessionId: CHILD, mode: 'continuable', content: [],
-    }), new AbortController().signal)).result).toMatchObject({ ok: false, error: expected })
+    }), { signal: new AbortController().signal })).result).toMatchObject({ ok: false, error: expected })
     expect(prompt.followup).not.toHaveBeenCalled()
   })
 
@@ -266,7 +272,7 @@ describe('subagent gateway', () => {
     const signal = new AbortController().signal
     const response = await api.subagents.prompt(request({
       parentSessionId: PARENT, childSessionId: CHILD, mode: 'continuable', content,
-    }), signal)
+    }), { signal })
     expect(response.result).toMatchObject({
       ok: true, value: { messageId: 'message-1' },
     })
@@ -291,7 +297,7 @@ describe('subagent gateway', () => {
       mode: 'continuable',
       content,
       clientTimeZone: alias,
-    }), signal)).resolves.toMatchObject({ result: { ok: true } })
+    }), { signal })).resolves.toMatchObject({ result: { ok: true } })
     expect(followup).toHaveBeenCalledWith(parent, CHILD, content, {
       source: { kind: 'user', rpcId: RpcId('subagent-rpc'), clientTimeZone: canonical },
       signal,
@@ -303,7 +309,7 @@ describe('subagent gateway', () => {
       mode: 'continuable',
       content,
       clientTimeZone: 'Not/A_Real_Zone',
-    }), signal)
+    }), { signal })
     expect(invalid.result).toEqual({
       ok: false,
       error: {
@@ -319,7 +325,7 @@ describe('subagent gateway', () => {
     const absent = bench({ parentLive: false })
     expect((await absent.api.subagents.prompt(request({
       parentSessionId: PARENT, childSessionId: CHILD, mode: 'continuable', content: [],
-    }), new AbortController().signal)).result).toMatchObject({
+    }), { signal: new AbortController().signal })).result).toMatchObject({
       ok: false, error: { code: 'subagent-parent-unavailable' },
     })
     expect(absent.listChildren).not.toHaveBeenCalled()
@@ -327,7 +333,7 @@ describe('subagent gateway', () => {
     const failed = bench({ followupError: new SubagentError('draining', 'DRAINING') })
     expect((await failed.api.subagents.prompt(request({
       parentSessionId: PARENT, childSessionId: CHILD, mode: 'continuable', content: [],
-    }), new AbortController().signal)).result).toMatchObject({
+    }), { signal: new AbortController().signal })).result).toMatchObject({
       ok: false, error: { code: 'subagent-delivery-unavailable' },
     })
   })
@@ -356,7 +362,7 @@ describe('subagent gateway', () => {
     const prompt = bench({ followupError: new Error('secret provider') })
     expect((await prompt.api.subagents.prompt(request({
       parentSessionId: PARENT, childSessionId: CHILD, mode: 'continuable', content: [],
-    }), new AbortController().signal)).result).toMatchObject({
+    }), { signal: new AbortController().signal })).result).toMatchObject({
       ok: false,
       error: { code: 'internal', message: 'subagent prompt failed' },
     })

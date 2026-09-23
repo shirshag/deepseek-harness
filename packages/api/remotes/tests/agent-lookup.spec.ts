@@ -3,21 +3,32 @@ import { Context } from '@gyaani/cordis'
 import AgentRegistry from '@gyaani/dsh-agent'
 import type { Agent } from '@gyaani/dsh-agent'
 import SessionStore from '@gyaani/dsh-session'
+import { SESSION_FORMAT_VERSION, OwnerClientId, OwnerOrgId, OwnerUserId } from '@gyaani/dsh-session'
 import type { Session, SessionEvent, SessionHeader, SessionId } from '@gyaani/dsh-session'
 import { createApiRemoteAgentResolver } from '@gyaani/dsh-api-remotes'
 import { TypertLookupFailure } from '@gyaani/dsh-typert-protocol'
 import TypertRegistry from '@gyaani/dsh-typert-registry'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
+
+/** The principal this suite creates, reads and resumes as. */
+const TEST_OWNER = {
+  clientId: OwnerClientId('agent-lookup-client'),
+  organizationId: OwnerOrgId('agent-lookup-org'),
+  userId: OwnerUserId('agent-lookup-user'),
+}
+
 
 const sid = (value: string): SessionId => value as SessionId
 
 function header(id: SessionId): SessionHeader {
-  return { version: 0, id, createdAt: 1, cwd: '/proj' }
+  return { version: SESSION_FORMAT_VERSION, id, createdAt: 1, cwd: '/proj', owner: TEST_OWNER }
 }
 
 async function createContext(): Promise<Context> {
   const ctx = new Context()
   await ctx.plugin(TypertRegistry)
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
   await ctx.plugin(AgentRegistry)
   return ctx
 }
@@ -48,7 +59,7 @@ describe('API Remote Agent resolver races', () => {
       events: [],
     }))
 
-    const result = await createApiRemoteAgentResolver(ctx, {})(sessionId)
+    const result = await createApiRemoteAgentResolver(ctx, {})(TEST_OWNER, sessionId)
 
     expect(result).toMatchObject({ error: { code: 'session-not-found', details: { sessionId } } })
     await ctx.fiber.dispose()
@@ -68,7 +79,7 @@ describe('API Remote Agent resolver races', () => {
       return { agent: stubAgent(ctx, published), dispose: () => Promise.resolve() }
     })
 
-    const result = await createApiRemoteAgentResolver(ctx, {})(sessionId)
+    const result = await createApiRemoteAgentResolver(ctx, {})(TEST_OWNER, sessionId)
 
     expect(result).toMatchObject({ agent: { id: sessionId } })
     expect(resume).toHaveBeenCalledWith({ resumeSessionId: sessionId })
@@ -85,7 +96,7 @@ describe('API Remote Agent resolver races', () => {
     })
     const resume = vi.spyOn(ctx.agents, 'resume')
 
-    const result = await createApiRemoteAgentResolver(ctx, {})(sessionId)
+    const result = await createApiRemoteAgentResolver(ctx, {})(TEST_OWNER, sessionId)
 
     expect(result).toMatchObject({ error: { code: 'agent-busy' } })
     expect(resume).not.toHaveBeenCalled()
@@ -104,7 +115,7 @@ describe('API Remote Agent resolver races', () => {
         throw new Error('session id already published')
       })
 
-      const result = await createApiRemoteAgentResolver(ctx, {})(sessionId)
+      const result = await createApiRemoteAgentResolver(ctx, {})(TEST_OWNER, sessionId)
 
       expect(result).toMatchObject({ error: { code: 'agent-busy' } })
       await ctx.fiber.dispose()

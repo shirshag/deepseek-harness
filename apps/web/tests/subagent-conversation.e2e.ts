@@ -10,7 +10,7 @@ import {
 } from '@gyaani/dsh-session'
 import type {} from '@gyaani/dsh-agent'
 import { snapshotSubagentDescriptor } from '@gyaani/dsh-subagent'
-import {
+import { SCAFFOLD_OWNER,
   acknowledgeReloadConnectionLoss, captureStableAria, compareOrRefreshGolden,
   launchWebScaffold, watchConsole,
   webSnapshotMode, type WebScaffold,
@@ -117,6 +117,7 @@ describe('web e2e: persisted subagent conversation and human continuation', () =
       version: SESSION_FORMAT_VERSION,
       id: oneShotId,
       createdAt: oneShotAt,
+      owner: SCAFFOLD_OWNER,
       cwd: scaffold.workspaceCwd,
       parentSession: parent.id,
       origin: 'subagent',
@@ -154,13 +155,14 @@ describe('web e2e: persisted subagent conversation and human continuation', () =
         data: { turn: 1, reason: { kind: 'completed' } },
       },
     ] as SessionEvent[])
-    await scaffold.ctx.sessionProjectionCache.coldSnapshot(oneShotId)
+    await scaffold.ctx.sessionProjectionCache.coldSnapshot(SCAFFOLD_OWNER, oneShotId)
     grandchildId = sessionId('recorded-grandchild')
     const authoredAt = Date.now()
     await scaffold.ctx.sessionPersistence.create({
       version: SESSION_FORMAT_VERSION,
       id: grandchildId,
       createdAt: authoredAt,
+      owner: SCAFFOLD_OWNER,
       cwd: scaffold.workspaceCwd,
       parentSession: childId,
       origin: 'subagent',
@@ -198,11 +200,11 @@ describe('web e2e: persisted subagent conversation and human continuation', () =
         data: { turn: 1, reason: { kind: 'completed' } },
       },
     ] as SessionEvent[])
-    await scaffold.ctx.sessionProjectionCache.coldSnapshot(grandchildId)
+    await scaffold.ctx.sessionProjectionCache.coldSnapshot(SCAFFOLD_OWNER, grandchildId)
     expect(scaffold.ctx.agents.get(childId)).toBeUndefined()
     expect(scaffold.ctx.agents.get(oneShotId)).toBeUndefined()
     expect(scaffold.ctx.agents.get(grandchildId)).toBeUndefined()
-    await expect(scaffold.ctx.subagents.listChildren(parent.id)).resolves.toMatchObject([
+    await expect(scaffold.ctx.subagents.listChildren(SCAFFOLD_OWNER, parent.id)).resolves.toMatchObject([
       {
         kind: 'child', id: oneShotId, mode: 'one-shot',
         label: ONE_SHOT_LABEL, activity: 'inactive', hasChildren: false,
@@ -212,7 +214,7 @@ describe('web e2e: persisted subagent conversation and human continuation', () =
         activity: 'inactive', hasChildren: true,
       },
     ])
-    await expect(scaffold.ctx.subagents.listChildren(childId)).resolves.toMatchObject([
+    await expect(scaffold.ctx.subagents.listChildren(SCAFFOLD_OWNER, childId)).resolves.toMatchObject([
       {
         kind: 'child', id: grandchildId, mode: 'continuable',
         label: NESTED_LABEL, activity: 'inactive', hasChildren: false,
@@ -498,7 +500,7 @@ describe('web e2e: persisted subagent conversation and human continuation', () =
       throw new Error(`post-fork follow-up rejected: ${JSON.stringify(promptReceipt.result.error)}`)
     }
     await expect.poll(async () => {
-      const loaded = await scaffold.ctx.sessionPersistence.load(childId)
+      const loaded = await scaffold.ctx.sessionPersistence.load(SCAFFOLD_OWNER, childId)
       const messageIndex = loaded.events.findIndex(event => event.type === 'user/message'
         && event.data.content.some(block => block.type === 'text' && block.text === POST_FORK_FOLLOWUP))
       return messageIndex >= 0 && loaded.events.slice(messageIndex + 1).some(event => event.type === 'turn/end')

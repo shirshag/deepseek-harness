@@ -4,31 +4,33 @@ import Loader from '@gyaani/cordis-plugin-loader'
 import { agentEvents, type Agent } from '@gyaani/dsh-agent'
 import LlmRuntime, { CallId, type GenerateOptions, LlmAdapter, type StreamChunk } from '@gyaani/dsh-llm'
 import SessionStore, { SessionId } from '@gyaani/dsh-session'
-import type { SessionEvent, SessionHeader } from '@gyaani/dsh-session'
+import type { SessionEvent, SessionHeader, SessionOwner } from '@gyaani/dsh-session'
 import SessionPersistence from '@gyaani/dsh-session-persistence'
 import SystemPrompt from '@gyaani/dsh-system-prompt'
 import ToolRuntime, { TOOL_ABORTED_BEFORE_DISPATCH } from '@gyaani/dsh-tools'
 import * as checkpointPolicy from '../src/index.ts'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
+
 
 const contexts: Context[] = []
 
 class TestPersistence extends SessionPersistence {
   override readonly supportsRawArtifacts = false
 
-  locate(_meta: SessionHeader): undefined { return undefined }
+  locate(_owner: SessionOwner, _meta: SessionHeader): undefined { return undefined }
   create(_meta: SessionHeader): Promise<void> { return Promise.resolve() }
   append(_id: SessionId, _events: readonly SessionEvent[]): Promise<void> { return Promise.resolve() }
-  load(_id: SessionId): Promise<{ meta: SessionHeader; events: SessionEvent[] }> {
+  load(_owner: SessionOwner, _id: SessionId): Promise<{ meta: SessionHeader; events: SessionEvent[] }> {
     return Promise.reject(new Error('not used'))
   }
-  inspect(_id: SessionId): Promise<{ meta: SessionHeader; events: SessionEvent[] }> {
+  inspect(_owner: SessionOwner, _id: SessionId): Promise<{ meta: SessionHeader; events: SessionEvent[] }> {
     return Promise.reject(new Error('not used'))
   }
-  readFrom(_id: SessionId, _fromSeq: number): Promise<{ meta: SessionHeader; events: SessionEvent[] }> {
+  readFrom(_owner: SessionOwner, _id: SessionId, _fromSeq: number): Promise<{ meta: SessionHeader; events: SessionEvent[] }> {
     return Promise.reject(new Error('not used'))
   }
-  list(): Promise<SessionHeader[]> { return Promise.resolve([]) }
-  listSnapshots(): Promise<never[]> { return Promise.resolve([]) }
+  list(_owner: SessionOwner): Promise<SessionHeader[]> { return Promise.resolve([]) }
+  listSnapshots(_owner: SessionOwner): Promise<never[]> { return Promise.resolve([]) }
 }
 
 class RecordingAdapter extends LlmAdapter {
@@ -43,6 +45,7 @@ async function setup(): Promise<Context> {
   const ctx = new Context()
   contexts.push(ctx)
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   await ctx.plugin(LlmRuntime)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
@@ -242,6 +245,7 @@ describe('session-checkpoint-policy lifecycle', () => {
     const ctx = new Context()
     contexts.push(ctx)
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     await ctx.plugin(LlmRuntime)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)

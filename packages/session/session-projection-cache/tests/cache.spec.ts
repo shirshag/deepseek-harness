@@ -7,16 +7,18 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { SESSION_FORMAT_VERSION } from '@gyaani/dsh-session'
 import { Context } from '@gyaani/cordis'
 import { z } from 'zod'
 import Storage from '@gyaani/dsh-storage'
 import { DomainFacility } from '@gyaani/dsh-storage-domain'
-import SessionStore, { SessionId } from '@gyaani/dsh-session'
-import type { Session, SessionEvent } from '@gyaani/dsh-session'
+import SessionStore, { OwnerClientId, OwnerOrgId, OwnerUserId, SessionId } from '@gyaani/dsh-session'
+import type { Session, SessionEvent, SessionOwner } from '@gyaani/dsh-session'
 import SessionProjectionRegistry from '@gyaani/dsh-session-projection'
 import type { ProjectionDefinition } from '@gyaani/dsh-session-projection'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import SessionProjectionCache from '../src/index.ts'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 declare module '@gyaani/dsh-session-projection/types' {
   interface SessionProjectionMap {
@@ -44,13 +46,24 @@ const marksUnit = (stateVersion = 1): ProjectionDefinition<'cache-test/marks', M
   stateVersion,
 })
 
+/**
+ * The principal this suite reads as. The double below stands in for a backend,
+ * which sits below the coordinator's authorization point, so it takes the owner
+ * and ignores it.
+ */
+const TEST_OWNER: SessionOwner = {
+  clientId: OwnerClientId('cache-client'),
+  organizationId: OwnerOrgId('cache-org'),
+  userId: OwnerUserId('cache-user'),
+}
+
 /** A persistence double serving readFrom over a fixed per-id stored log (headers stamp createdAt 0). */
 function fakePersistence(logs: Map<string, SessionEvent[]>) {
-  const readFrom = vi.fn(async (id: SessionId, fromSeq: number) => {
+  const readFrom = vi.fn(async (_owner: SessionOwner, id: SessionId, fromSeq: number) => {
     const events = logs.get(String(id))
     if (events === undefined) throw new Error(`session "${id}" not found`)
     return {
-      meta: { version: 0, id, createdAt: 0 },
+      meta: { version: SESSION_FORMAT_VERSION, id, createdAt: 0, owner: TEST_OWNER },
       events: events.filter(event => event.seq >= fromSeq),
     }
   })
@@ -59,7 +72,7 @@ function fakePersistence(logs: Map<string, SessionEvent[]>) {
 
 /** Header shape for cachedSnapshot calls (fake logs stamp createdAt 0, no cwd). */
 const headerOf = (id: SessionId, createdAt = 0, cwd?: string) =>
-  ({ version: 0, id, createdAt, ...cwd === undefined ? {} : { cwd } })
+  ({ version: SESSION_FORMAT_VERSION, id, createdAt, owner: TEST_OWNER, ...cwd === undefined ? {} : { cwd } })
 
 interface HarnessOptions {
   pool?: MemoryMediaPool
@@ -81,6 +94,7 @@ async function harness(options: HarnessOptions = {}) {
   ctx.storage.mount('domain', facility)
   ctx.provide('storageDomain', facility)
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
   await ctx.plugin(SessionProjectionRegistry)
   ctx.sessionProjections.register(marksUnit(options.stateVersion))
   const persistence = fakePersistence(logs)
@@ -251,11 +265,11 @@ describe('SessionProjectionCache cold read', () => {
     seedRow(pool, 'cold', { ver: 1, seq: 1, val: { marks: ['a'] } })
     const { cache, persistence, pool: samePool } = await harness({ pool, logs })
     const id = SessionId('cold')
-    const snapshot = await cache.coldSnapshot(id)
+    const snapshot = await cache.coldSnapshot(TEST_OWNER, id)
     expect(snapshot.values['cache-test/marks']).toEqual({ marks: ['a', 'b'] })
     expect(snapshot.asOfSeq).toBe(3)
     // The tail read was bounded by the anchored floor (watermark 1 -> floor 1), not 0.
-    expect(persistence.readFrom).toHaveBeenCalledWith(id, 1, undefined)
+    expect(persistence.readFrom).toHaveBeenCalledWith(TEST_OWNER, id, 1, undefined)
     // Write-back: the stored row advanced to the served cut.
     expect(storedRows(samePool, id)?.['cache-test/marks'])
       .toEqual({ ver: 1, seq: 3, val: { marks: ['a', 'b'] } })
@@ -266,11 +280,11 @@ describe('SessionProjectionCache cold read', () => {
     const logs = new Map([['bumped', storedLog([['a']])]])
     seedRow(pool, 'bumped', { ver: 1, seq: 2, val: { marks: ['stale'] } })
     const { cache, persistence } = await harness({ pool, logs, stateVersion: 2 })
-    const snapshot = await cache.coldSnapshot(SessionId('bumped'))
+    const snapshot = await cache.coldSnapshot(TEST_OWNER, SessionId('bumped'))
     expect(snapshot.values['cache-test/marks']).toEqual({ marks: ['a'] })
     // Mismatch pulls the floor to 0: one full read, no second pass needed.
     expect(persistence.readFrom).toHaveBeenCalledTimes(1)
-    expect(persistence.readFrom).toHaveBeenCalledWith(SessionId('bumped'), 0, undefined)
+    expect(persistence.readFrom).toHaveBeenCalledWith(TEST_OWNER, SessionId('bumped'), 0, undefined)
   })
 
   it('detects a log shrunk below the row watermark and degrades to one full re-read', async () => {
@@ -278,12 +292,12 @@ describe('SessionProjectionCache cold read', () => {
     const logs = new Map([['shrunk', storedLog([['a']])]]) // seqs 0..2
     seedRow(pool, 'shrunk', { ver: 1, seq: 9, val: { marks: ['ghost'] } })
     const { cache, persistence } = await harness({ pool, logs })
-    const snapshot = await cache.coldSnapshot(SessionId('shrunk'))
+    const snapshot = await cache.coldSnapshot(TEST_OWNER, SessionId('shrunk'))
     expect(snapshot.values['cache-test/marks']).toEqual({ marks: ['a'] })
     expect(snapshot.asOfSeq).toBe(2)
     // Anchored tail read (floor 9) came back empty -> full re-read from 0.
-    expect(persistence.readFrom).toHaveBeenNthCalledWith(1, SessionId('shrunk'), 9, undefined)
-    expect(persistence.readFrom).toHaveBeenNthCalledWith(2, SessionId('shrunk'), 0, undefined)
+    expect(persistence.readFrom).toHaveBeenNthCalledWith(1, TEST_OWNER, SessionId('shrunk'), 9, undefined)
+    expect(persistence.readFrom).toHaveBeenNthCalledWith(2, TEST_OWNER, SessionId('shrunk'), 0, undefined)
   })
 
   it('write-back failure is contained: the snapshot is still served', async () => {
@@ -292,14 +306,14 @@ describe('SessionProjectionCache cold read', () => {
     const { ctx, cache } = await harness({ pool, logs })
     const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
     pool.failNextWrites = 1
-    const snapshot = await cache.coldSnapshot(SessionId('soft'))
+    const snapshot = await cache.coldSnapshot(TEST_OWNER, SessionId('soft'))
     expect(snapshot.values['cache-test/marks']).toEqual({ marks: ['a'] })
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('cold-read write-back for "soft" failed'))
   })
 
   it('rejects for a session with no persisted log', async () => {
     const { cache } = await harness()
-    await expect(cache.coldSnapshot(SessionId('absent'))).rejects.toThrow('not found')
+    await expect(cache.coldSnapshot(TEST_OWNER, SessionId('absent'))).rejects.toThrow('not found')
   })
 
   it('discards a record bound to a different log lifecycle and refolds from the actual log', async () => {
@@ -309,7 +323,7 @@ describe('SessionProjectionCache cold read', () => {
     // its rows pass every watermark check, but the identity does not match.
     seedRow(pool, 'reborn', { ver: 1, seq: 2, val: { marks: ['phantom'] } }, { createdAt: 999 })
     const { cache, pool: samePool } = await harness({ pool, logs })
-    const snapshot = await cache.coldSnapshot(SessionId('reborn'))
+    const snapshot = await cache.coldSnapshot(TEST_OWNER, SessionId('reborn'))
     expect(snapshot.values['cache-test/marks']).toEqual({ marks: ['real'] })
     // The write-back rebinds the record to the actual log's identity.
     expect(storedRecord(samePool, SessionId('reborn'))?.identity).toEqual({ createdAt: 0 })
@@ -343,10 +357,11 @@ describe('SessionProjectionCache cold read', () => {
     ctx.storage.mount('domain', facility)
     ctx.provide('storageDomain', facility)
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
     await ctx.plugin(SessionProjectionRegistry)
     ctx.provide('sessionPersistence', fakePersistence(logs) as never)
     await ctx.plugin(SessionProjectionCache, { writeEveryEvents: 100, writeIntervalMs: 60_000 })
-    await expect(ctx.sessionProjectionCache.coldSnapshot(SessionId('empty')))
+    await expect(ctx.sessionProjectionCache.coldSnapshot(TEST_OWNER, SessionId('empty')))
       .resolves.toEqual({ asOfSeq: -1, values: {} })
   })
 
@@ -377,11 +392,12 @@ describe('SessionProjectionCache cold read', () => {
     ctx.storage.mount('domain', facility)
     ctx.provide('storageDomain', facility)
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
     await ctx.plugin(SessionProjectionRegistry)
     ctx.provide('sessionPersistence', fakePersistence(logs) as never)
     await ctx.plugin(SessionProjectionCache, { writeEveryEvents: 100, writeIntervalMs: 60_000 })
-    await expect(ctx.sessionProjectionCache.coldSnapshot(SessionId('absent'))).rejects.toThrow('not found')
-    await expect(ctx.sessionProjectionCache.coldSnapshot(SessionId('bare')))
+    await expect(ctx.sessionProjectionCache.coldSnapshot(TEST_OWNER, SessionId('absent'))).rejects.toThrow('not found')
+    await expect(ctx.sessionProjectionCache.coldSnapshot(TEST_OWNER, SessionId('bare')))
       .resolves.toEqual({ asOfSeq: 2, values: {} })
   })
 })

@@ -19,6 +19,7 @@ import {
   estimateSystemTokens,
   estimateToolsTokens,
 } from '../src/estimate.ts'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 const CONFIG = { provider: 'test', model: 'test-model' }
 
@@ -31,6 +32,7 @@ const TOOLS: ToolSchema[] = [{
 async function harness(): Promise<{ ctx: Context; session: Session }> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(TokenMeter)
   return { ctx, session: ctx.sessions.create() }
@@ -259,6 +261,7 @@ describe('contextBreakdown session projection', () => {
   it('restores from a JSON checkpoint and unregisters with the token-meter fiber', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     await ctx.plugin(SessionProjectionRegistry)
     const meterFiber = await ctx.plugin(TokenMeter)
     const session = ctx.sessions.create()

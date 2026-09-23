@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@gyaani/cordis'
 import { FsVersion } from '@gyaani/dsh-fs'
 import { CallId } from '@gyaani/dsh-llm'
-import { Session, SessionId } from '@gyaani/dsh-session'
+import { SESSION_FORMAT_VERSION, OwnerClientId, OwnerOrgId, OwnerUserId, type SessionOwner, Session, SessionId } from '@gyaani/dsh-session'
 import AgentRegistry, { Inbox } from '@gyaani/dsh-agent'
 import type { Agent } from '@gyaani/dsh-agent'
 import LocalFileSystem from '@gyaani/dsh-fs-local'
@@ -15,6 +15,14 @@ import SandboxPolicy from '@gyaani/dsh-sandbox-policy'
 import SystemPrompt from '@gyaani/dsh-system-prompt'
 import ToolRuntime from '@gyaani/dsh-tools'
 import * as ToolStrReplaceEditor from '@gyaani/dsh-tool-str-replace-editor'
+
+/** The principal this suite's sessions belong to. */
+const TEST_OWNER: SessionOwner = {
+  clientId: OwnerClientId('tools-client'),
+  organizationId: OwnerOrgId('tools-org'),
+  userId: OwnerUserId('tools-user'),
+}
+
 
 const contexts: Context[] = []
 const roots: string[] = []
@@ -28,7 +36,7 @@ afterEach(async () => {
 function agent(ctx: Context, cwd: string): Agent {
   const id = SessionId(`str-replace-editor-owner-${callNumber}`)
   const scope = ctx.plugin(() => {})
-  const session = Session.create(id, [], { version: 0, id, createdAt: 0, cwd })
+  const session = Session.create(id, [], { version: SESSION_FORMAT_VERSION, id, createdAt: 0, owner: TEST_OWNER, cwd })
   const value: Agent = {
     id,
     options: {},

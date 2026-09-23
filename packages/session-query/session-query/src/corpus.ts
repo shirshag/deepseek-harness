@@ -1,7 +1,8 @@
 /** Live/persisted logical-corpus resolution for session-query. */
 
 import type { Context, Fiber } from '@gyaani/cordis'
-import type { Session, SessionEvent, SessionHeader, SessionId } from '@gyaani/dsh-session'
+import { sameOwner } from '@gyaani/dsh-session'
+import type { Session, SessionEvent, SessionHeader, SessionId, SessionOwner } from '@gyaani/dsh-session'
 import SessionPersistence, { SessionPersistenceCorruptionError } from '@gyaani/dsh-session-persistence'
 import type { SessionRecord } from './types.ts'
 import { SessionQueryError } from './config.ts'
@@ -51,20 +52,26 @@ export class SessionCorpus {
   }
 
   /**
-   * List the complete logical corpus with live precedence and cloned headers.
+   * List this owner's logical corpus with live precedence and cloned headers.
+   * @param owner - the scope to list within; both the stored and the LIVE
+   *   sides are filtered by it, because the live store is process-global.
    * @param signal - optional cancellation for persistence listing.
    * @returns records in deterministic newest-first order.
    */
-  async listSessions(signal?: AbortSignal): Promise<SessionRecord[]> {
+  async listSessions(owner: SessionOwner, signal?: AbortSignal): Promise<SessionRecord[]> {
     signal?.throwIfAborted()
     const persistence = this._persistence
-    const persisted = persistence === undefined ? [] : await listPersisted(persistence, signal)
+    const persisted = persistence === undefined ? [] : await listPersisted(persistence, owner, signal)
     signal?.throwIfAborted()
     const records = new Map<SessionId, SessionRecord>()
     for (const header of persisted) {
       records.set(header.id, { header: structuredClone(header), live: false, persisted: true })
     }
     for (const session of this._ctx.sessions.list()) {
+      // The live store is a process-local registry of EVERY session, so it is
+      // a second, unscoped source of headers; filtering it here is what stops
+      // an attached session from appearing in another owner's corpus.
+      if (!sameOwner(owner, session.header.owner)) continue
       const durable = records.get(session.id)
       if (durable !== undefined) assertSessionHeadersCompatible(session.header, durable.header)
       records.set(session.id, {
@@ -85,23 +92,25 @@ export class SessionCorpus {
    * @param signal - optional cancellation for persisted source resolution.
    * @returns detached live-preferred header and events.
    */
-  async load(sessionId: SessionId, signal?: AbortSignal): Promise<LogicalSession> {
+  async load(owner: SessionOwner, sessionId: SessionId, signal?: AbortSignal): Promise<LogicalSession> {
     signal?.throwIfAborted()
     const live = this._ctx.sessions.get(sessionId)
     if (live !== undefined) {
+      if (!sameOwner(owner, live.header.owner)) throw notFound(sessionId)
       const snapshot = snapshotLive(live)
       signal?.throwIfAborted()
       return snapshot
     }
     const persistence = this._persistence
     if (persistence === undefined) throw notFound(sessionId)
-    const listed = (await listPersisted(persistence, signal)).find(header => header.id === sessionId)
+    const listed = (await listPersisted(persistence, owner, signal)).find(header => header.id === sessionId)
     signal?.throwIfAborted()
     if (listed === undefined) throw notFound(sessionId)
-    const loaded = await inspectPersisted(persistence, sessionId, signal)
+    const loaded = await inspectPersisted(persistence, owner, sessionId, signal)
     signal?.throwIfAborted()
     const attached = this._ctx.sessions.get(sessionId)
     if (attached !== undefined) {
+      if (!sameOwner(owner, attached.header.owner)) throw notFound(sessionId)
       const snapshot = snapshotLive(attached)
       signal?.throwIfAborted()
       return snapshot
@@ -126,6 +135,7 @@ export class SessionCorpus {
    * @returns one fulfilled or rejected projected result per unique requested id.
    */
   async projectMany<Value>(
+    owner: SessionOwner,
     sessionIds: readonly SessionId[],
     project: (source: LogicalSessionSource) => Value,
     signal?: AbortSignal,
@@ -136,6 +146,12 @@ export class SessionCorpus {
     const unresolved: SessionId[] = []
     for (const id of ids) {
       const session = this._ctx.sessions.get(id)
+      if (session !== undefined && !sameOwner(owner, session.header.owner)) {
+        // Treated exactly as absent: a live session another owner holds must
+        // not be distinguishable from one that does not exist.
+        resolved.set(id, { sessionId: id, status: 'rejected', reason: notFound(id) })
+        continue
+      }
       if (session === undefined) {
         unresolved.push(id)
       } else {
@@ -154,7 +170,7 @@ export class SessionCorpus {
 
     let persisted: SessionHeader[]
     try {
-      persisted = await listPersisted(persistence, signal)
+      persisted = await listPersisted(persistence, owner, signal)
       signal?.throwIfAborted()
     } catch (error: unknown) {
       if (signal?.aborted) signal.throwIfAborted()
@@ -175,10 +191,12 @@ export class SessionCorpus {
       }
       try {
         signal?.throwIfAborted()
-        const loaded = await inspectPersisted(persistence, sessionId, signal)
+        const loaded = await inspectPersisted(persistence, owner, sessionId, signal)
         signal?.throwIfAborted()
         const attached = this._ctx.sessions.get(sessionId)
-        if (attached !== undefined) {
+        if (attached !== undefined && !sameOwner(owner, attached.header.owner)) {
+          resolved.set(sessionId, { sessionId, status: 'rejected', reason: notFound(sessionId) })
+        } else if (attached !== undefined) {
           resolved.set(sessionId, projectSource(sessionId, sourceLive(attached), project, signal))
           return
         }
@@ -251,10 +269,11 @@ function orderedResults<Value>(
 
 async function listPersisted(
   persistence: SessionPersistence,
+  owner: SessionOwner,
   signal?: AbortSignal,
 ): Promise<SessionHeader[]> {
   try {
-    return await persistence.list(signal)
+    return await persistence.list(owner, signal)
   } catch (error: unknown) {
     if (signal?.aborted) signal.throwIfAborted()
     throw new SessionQueryError(
@@ -267,11 +286,12 @@ async function listPersisted(
 
 async function inspectPersisted(
   persistence: SessionPersistence,
+  owner: SessionOwner,
   sessionId: SessionId,
   signal?: AbortSignal,
 ): Promise<Awaited<ReturnType<SessionPersistence['inspect']>>> {
   try {
-    return await persistence.inspect(sessionId, signal)
+    return await persistence.inspect(owner, sessionId, signal)
   } catch (error: unknown) {
     if (signal?.aborted) signal.throwIfAborted()
     if (error instanceof SessionPersistenceCorruptionError) {

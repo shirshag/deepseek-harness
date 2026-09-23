@@ -275,6 +275,23 @@ export abstract class AbstractApiClient implements IApiClient {
   protected abstract doFetch(input: URL, init?: RequestInit): Promise<Response>
 
   /**
+   * Identity aspect: headers naming the caller, resolved per call.
+   *
+   * One overridable hook rather than a constructor-stashed header map,
+   * because a bearer expires: a subclass that carries one refreshes it here,
+   * on the call that needs it. The base returns none — an in-process,
+   * fixture, or IPC carrier has no remote caller to name.
+   *
+   * Protocol headers are applied after these, so an override can never
+   * displace `content-type` and turn a JSON POST into one the host's
+   * cross-site media-type fence would have to judge again.
+   * @returns headers merged ahead of the protocol headers on every request.
+   */
+  protected callerHeaders(): Promise<Record<string, string>> {
+    return Promise.resolve({})
+  }
+
+  /**
    * Subscribe to batched envelope observation (diagnostics/logging consumers).
    * Batches follow microtask boundaries; a listener throw is isolated (observation
    * must never break the carrier).
@@ -338,7 +355,7 @@ export abstract class AbstractApiClient implements IApiClient {
       : signal
     const response = await this.doFetch(new URL(path, this.resolveBase()), {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { ...await this.callerHeaders(), 'content-type': 'application/json' },
       body: JSON.stringify(body),
       ...requestSignal === undefined ? {} : { signal: requestSignal },
     })
@@ -393,7 +410,10 @@ export abstract class AbstractApiClient implements IApiClient {
     frameSchema: z.ZodType<F>,
     onOpen?: () => void,
   ): AsyncGenerator<RpcRequest<F>> {
-    const response = await this.doFetch(new URL(path, this.resolveBase()), { signal })
+    const response = await this.doFetch(new URL(path, this.resolveBase()), {
+      signal,
+      headers: await this.callerHeaders(),
+    })
     if (!response.ok || response.body === null) throw new Error(`transport failure for ${path}: HTTP ${response.status}`)
     onOpen?.()
     const reader = response.body.getReader()

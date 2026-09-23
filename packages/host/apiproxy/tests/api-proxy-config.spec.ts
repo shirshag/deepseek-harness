@@ -24,6 +24,8 @@ import type { RpcRequest, RpcResponse } from '../src/api/rpc.ts'
 import { RpcId } from '../src/api/rpc.ts'
 import { AGENT_DEFAULT_MODEL_SETTINGS_NAMESPACE } from '@gyaani/dsh-agent-default-model'
 import { createApiProxy } from '../src/api-proxy.ts'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
+import { PROXY_OWNER_CONFIG } from './owner.ts'
 
 const DEFAULTS = { defaultModelSelection: () => ({ provider: 'p', model: 'm' }), cwd: '/tmp' }
 
@@ -175,6 +177,7 @@ async function harness(options?: {
   configurableProviders?: false
 }): Promise<Context> {
   const ctx = new Context()
+  await ctx.plugin(FixedSessionOwner, PROXY_OWNER_CONFIG)
   await ctx.plugin(SessionStore)
   await ctx.plugin(SystemPrompt, { persona: '' })
   await ctx.plugin(ToolRuntime)

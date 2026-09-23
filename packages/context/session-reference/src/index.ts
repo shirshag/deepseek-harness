@@ -120,7 +120,7 @@ export class SessionReferenceResolver extends Service {
     const needle = query.toLocaleLowerCase()
     const targetCwd = agent.session.header.cwd
     assertNotCancelled(signal)
-    const records = (await settleWithCancellation(this.ctx.sessionQuery.listSessions(signal), signal))
+    const records = (await settleWithCancellation(this.ctx.sessionQuery.listSessions(agent.session.header.owner, signal), signal))
       .filter(record => record.header.id !== agent.id)
       .map((record, index) => ({ record, index }))
     const inspected = needle === ''
@@ -130,7 +130,7 @@ export class SessionReferenceResolver extends Service {
         .slice(0, limit)
       : records
     const observations = await settleWithCancellation(
-      this.ctx.sessionQuery.readTitleSnapshots(inspected.map(({ record }) => record.header.id), signal),
+      this.ctx.sessionQuery.readTitleSnapshots(agent.session.header.owner, inspected.map(({ record }) => record.header.id), signal),
       signal,
     )
     return inspected.map(({ record, index }, observationIndex) => {
@@ -181,7 +181,7 @@ export class SessionReferenceResolver extends Service {
       prepared = await settleWithCancellation(
         Promise.all(inputs.map(async input => ({
           input,
-          snapshot: await this.ctx.sessionQuery.readSurface(input.sessionId),
+          snapshot: await this.ctx.sessionQuery.readSurface(agent.session.header.owner, input.sessionId),
         }))),
         signal,
       )

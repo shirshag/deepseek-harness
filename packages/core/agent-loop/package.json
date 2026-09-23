@@ -40,7 +40,8 @@
     "@gyaani/dsh-system-prompt": "workspace:^",
     "@gyaani/dsh-tools": "workspace:^",
     "@gyaani/cordis": "workspace:^",
-    "@gyaani/dsh-settings": "workspace:^"
+    "@gyaani/dsh-settings": "workspace:^",
+    "@gyaani/dsh-session-owner": "workspace:^"
   },
   "dependencies": {
     "@gyaani/dsh-scope": "workspace:^",
@@ -57,6 +58,7 @@
     "@gyaani/dsh-system-prompt": "workspace:^",
     "@gyaani/dsh-tools": "workspace:^",
     "@gyaani/cordis": "workspace:^",
-    "@gyaani/dsh-settings": "workspace:^"
+    "@gyaani/dsh-settings": "workspace:^",
+    "@gyaani/dsh-session-owner": "workspace:^"
   }
 }

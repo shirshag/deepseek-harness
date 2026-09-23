@@ -1,6 +1,7 @@
 /** Session-fork boundaries, lineage, and inherited model routing. */
 
 import { describe, expect, it, vi } from 'vitest'
+import { SESSION_FORMAT_VERSION } from '@gyaani/dsh-session'
 import { Context } from '@gyaani/cordis'
 import AgentRegistry, { agentEvents } from '@gyaani/dsh-agent'
 import type { Agent, AgentHandle, CreateAgentOptions } from '@gyaani/dsh-agent'
@@ -14,6 +15,8 @@ import type { Workspace } from '@gyaani/dsh-workspace'
 import type { RpcRequest } from '@gyaani/dsh-host-apiproxy/api/rpc'
 import { RpcId } from '@gyaani/dsh-host-apiproxy/api/rpc'
 import { createApiProxy } from '@gyaani/dsh-host-apiproxy'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
+import { PROXY_OWNER, PROXY_OWNER_CONFIG } from './owner.ts'
 
 const sid = (id: string): SessionId => id as SessionId
 
@@ -24,6 +27,7 @@ function request<P>(payload: P): RpcRequest<P> {
 
 async function composed(workspaces: readonly Workspace[] = []): Promise<Context> {
   const ctx = new Context()
+  await ctx.plugin(FixedSessionOwner, PROXY_OWNER_CONFIG)
   await ctx.plugin(SessionStore)
   await ctx.plugin(SystemPrompt, { persona: '' })
   await ctx.plugin(AgentRegistry)
@@ -152,9 +156,10 @@ describe('sessions.fork', () => {
     const sourceId = sid('session-cold-subagent')
     const parentId = sid('session-cold-parent')
     const header: SessionHeader = {
-      version: 0,
+      version: SESSION_FORMAT_VERSION,
       id: sourceId,
       createdAt: 1,
+      owner: PROXY_OWNER,
       cwd: '/proj',
       parentSession: parentId,
       origin: 'subagent',

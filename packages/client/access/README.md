@@ -12,6 +12,8 @@ Tokens are read only from same-origin `localStorage`: `access_token`, `refresh_t
 
 On `/login` this plugin starts no browser session and installs a denying service instead: `unauthorized`, refusing every policy and every protected request, so entries that inject `workbenchAccess` still activate while the form itself receives no authorization and no redirect. A completed password login writes `access_token`, `refresh_token`, and `token_expires_at` to same-origin `localStorage`; on return to the application root, this plugin hydrates the real session through the paths described above. Query-string fixtures remain test support only and are never created by the login route.
 
+The harness wire reads this service too, through three members it does not share with `requestProtected`. `callerBearer()` refreshes a stale token and returns it, but reports a lost session by returning `undefined` instead of navigating: it runs on every unary call and stream open, and one of those redirecting would throw the page away mid-prompt. `activeOrgId()` reports the selected membership as a declaration the Host resolves against real memberships. `whenSettled()` resolves once this tab knows whether it has a session, in either direction, so a signed-out browser shows the login route rather than reconnect-looping behind it.
+
 ## Model Experience
 
 None. This package reads browser session state and calls Workbench HTTP endpoints; it does not assemble or send a model request.

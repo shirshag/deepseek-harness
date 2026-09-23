@@ -172,13 +172,13 @@ export function apply(ctx: Context): void {
       // call's signal rather than finish a slow catalog after cancellation.
       switch (request.scope) {
         case 'children': {
-          const entries = await ctx.subagents.listChildren(parent.id, exec.signal)
+          const entries = await ctx.subagents.listChildren(parent.session.header.owner, parent.id, exec.signal)
           return entries
             .map(entry => project(ctx.agents, entry))
             .filter(entry => entry !== undefined)
         }
         case 'descendants': {
-          const entries = await ctx.subagents.listDescendants(parent.id, exec.signal)
+          const entries = await ctx.subagents.listDescendants(parent.session.header.owner, parent.id, exec.signal)
           return entries
             .map(entry => project(ctx.agents, entry, entry))
             .filter(entry => entry !== undefined)

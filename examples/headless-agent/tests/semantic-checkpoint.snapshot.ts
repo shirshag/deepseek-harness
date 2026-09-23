@@ -5,9 +5,18 @@ import { Context } from '@gyaani/cordis'
 import { normalizeSessionLog, scrubRequestHeaders, type NormalizeContext } from '@gyaani/dsh-acp-snapshot'
 import { LOADER_SMOKE_TEST_TIMEOUT_MS, runLoaderSmoke } from '@gyaani/dsh-loader-smoke'
 import { createUserMessage, CallId , createMessage } from '@gyaani/dsh-llm'
-import SessionStore, { SESSION_FORMAT_VERSION, SessionId, type SessionEvent, type SessionHeader } from '@gyaani/dsh-session'
+import SessionStore, { OwnerClientId, OwnerOrgId, OwnerUserId, type SessionOwner, SESSION_FORMAT_VERSION, SessionId, type SessionEvent, type SessionHeader } from '@gyaani/dsh-session'
 import JsonlSessionPersistence from '@gyaani/dsh-session-persistence-jsonl'
 import { describe, expect, it } from 'vitest'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
+
+/** The principal this suite's sessions belong to. */
+const TEST_OWNER: SessionOwner = {
+  clientId: OwnerClientId('semantic-checkpoint-client'),
+  organizationId: OwnerOrgId('semantic-checkpoint-org'),
+  userId: OwnerUserId('semantic-checkpoint-user'),
+}
+
 
 const fixtureDir = join(dirname(fileURLToPath(import.meta.url)), 'semantic-checkpoint-snapshots/tool-outcome-unknown')
 const replayFixture = join(fixtureDir, 'replay.jsonl')
@@ -23,10 +32,12 @@ const task = 'Continue safely from the interrupted operation.'
 async function seedInterruptedSession(root: string, cwd: string): Promise<string> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
   await ctx.plugin(JsonlSessionPersistence, { root, compression: 'none' })
   const meta: SessionHeader = {
     version: SESSION_FORMAT_VERSION,
     id: sessionId,
+    owner: TEST_OWNER,
     createdAt: 1,
     cwd,
     delegationDepth: 0,
@@ -71,7 +82,7 @@ async function seedInterruptedSession(root: string, cwd: string): Promise<string
   try {
     await ctx.sessionPersistence.create(meta)
     await ctx.sessionPersistence.append(sessionId, events)
-    const location = ctx.sessionPersistence.locate(meta)
+    const location = ctx.sessionPersistence.locate(TEST_OWNER, meta)
     if (location === undefined) throw new Error('JSONL backend did not locate the seeded session')
     return location.path
   } finally {

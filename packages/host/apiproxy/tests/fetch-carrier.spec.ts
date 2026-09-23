@@ -21,11 +21,11 @@ function fakeApi(overrides: Partial<{ muxFrames: MuxFrame[]; hostFrames: HostFra
         if (overrides.crashOn === 'session.list') throw new Error('impl crashed')
         return { rpcId: request.rpcId, result: { ok: true, value: { items: [] } } }
       },
-      async search(request, signal) {
+      async search(request, call) {
         if (request.payload.query === 'hang') {
-          if (!signal.aborted) {
+          if (!call.signal.aborted) {
             await new Promise<void>((resolve) => {
-              signal.addEventListener('abort', () => { resolve() }, { once: true })
+              call.signal.addEventListener('abort', () => { resolve() }, { once: true })
             })
           }
           return {
@@ -116,11 +116,11 @@ function fakeApi(overrides: Partial<{ muxFrames: MuxFrame[]; hostFrames: HostFra
       async history(request) {
         return { rpcId: request.rpcId, result: { ok: true, value: { events: [], hasMore: false } } }
       },
-      async prompt(request, signal) {
+      async prompt(request, call) {
         if (request.payload.content.some(block => block.type === 'text' && block.text === 'hang')) {
-          if (!signal.aborted) {
+          if (!call.signal.aborted) {
             await new Promise<void>((resolve) => {
-              signal.addEventListener('abort', () => { resolve() }, { once: true })
+              call.signal.addEventListener('abort', () => { resolve() }, { once: true })
             })
           }
           return {

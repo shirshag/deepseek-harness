@@ -7,10 +7,12 @@ import InvariantRegistry from '@gyaani/dsh-invariants'
 import * as RetryInvariant from '@gyaani/dsh-llm-retry/invariant'
 import { RetryId } from '@gyaani/dsh-llm-retry'
 import { providerForOpenStep } from '../src/history.ts'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 async function setup(): Promise<Context> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   await ctx.plugin(InvariantRegistry)
   await ctx.plugin(RetryInvariant)
   return ctx
@@ -278,6 +280,7 @@ describe('llm-retry invariants', () => {
   it('starts a fresh retry chain after incomplete predecessor boundaries', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
 
     const missingEnd = ctx.sessions.create(SessionId('retry-invariant-missing-end'))
     missingEnd.append('user/message', createUserMessage({
@@ -314,6 +317,7 @@ describe('llm-retry invariants', () => {
   it('validates existing histories on late registration', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     const session = ctx.sessions.create(SessionId('retry-invariant-late'))
     session.append('step/start', { turn: 1, step: 1 })
     session.append('llm/retry', { turn: 1, step: 1, ...normal })
@@ -324,6 +328,7 @@ describe('llm-retry invariants', () => {
   it('accepts a scheduled and started attempt on late registration', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     const session = openStep(ctx, 'retry-invariant-late-started')
     session.append('llm/retry', { turn: 1, step: 1, ...normal })
     session.append('llm/retry-started', {

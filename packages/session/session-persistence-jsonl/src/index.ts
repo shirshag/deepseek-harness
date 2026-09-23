@@ -17,11 +17,13 @@ import { randomBytes } from 'node:crypto'
 import {
   DEFAULT_PREPARED_SESSION_CACHE_SIZE, DEFAULT_WRITE_BATCH_MAX_DELAY_MS, MAX_WRITE_BATCH_DELAY_MS,
   SessionPersistence, SessionPersistenceRevision, PersistenceCoordinator, SessionFormatUnsupportedError,
+  SessionOwnerMismatchError,
   type PersistenceBackend, type SessionLocation, type SessionPersistenceSnapshot,
   type SessionInspection, type SessionPersistenceRevision as PersistenceRevision, type SessionRawArtifact,
   type StoredPrefix,
 } from '@gyaani/dsh-session-persistence'
-import type { SessionEvent, SessionId, SessionHeader, SessionPreparation } from '@gyaani/dsh-session'
+import { sameOwner } from '@gyaani/dsh-session'
+import type { SessionEvent, SessionId, SessionHeader, SessionOwner, SessionPreparation } from '@gyaani/dsh-session'
 import {
   encodeSegment, eventLines, logPath, logSuffix, parseHeaderMeta, projectDir, scanLog, sessionDir,
   SessionLogScanner, toHeaderLine,
@@ -168,8 +170,18 @@ export class JsonlSessionPersistence extends SessionPersistence implements Persi
   /* jscpd:ignore-start */
   // --- SessionPersistence service API (delegated to the coordinator) ---
 
-  /** Resolve the absolute target path without touching the filesystem. */
-  locate(meta: SessionHeader): SessionLocation {
+  /**
+   * Resolve the absolute target path without touching the filesystem. The path
+   * is derived from the header the caller already holds, so the owner check is
+   * on that header rather than on a stored read.
+   */
+  locate(owner: SessionOwner, meta: SessionHeader): SessionLocation {
+    if (!sameOwner(owner, meta.owner)) throw new SessionOwnerMismatchError(meta.id)
+    return this.locateStored(meta)
+  }
+
+  /** The same path, for a refusal diagnostic below the authorization point. */
+  locateStored(meta: SessionHeader): SessionLocation {
     return { kind: 'jsonl', path: logPath(this.root, meta.cwd, meta.id, this.compression) }
   }
 
@@ -181,26 +193,33 @@ export class JsonlSessionPersistence extends SessionPersistence implements Persi
     return this.coordinator.append(id, events)
   }
 
-  override prepare(id: SessionId, signal?: AbortSignal): Promise<SessionPreparation> {
-    return this.coordinator.prepare(id, signal)
+  override prepare(owner: SessionOwner, id: SessionId, signal?: AbortSignal): Promise<SessionPreparation> {
+    return this.coordinator.prepare(owner, id, signal)
   }
 
-  load(id: SessionId): Promise<SessionInspection> {
-    return this.coordinator.load(id)
+  load(owner: SessionOwner, id: SessionId): Promise<SessionInspection> {
+    return this.coordinator.load(owner, id)
   }
 
-  inspect(id: SessionId, signal?: AbortSignal): Promise<SessionInspection> {
-    return this.coordinator.inspect(id, signal)
+  inspect(owner: SessionOwner, id: SessionId, signal?: AbortSignal): Promise<SessionInspection> {
+    return this.coordinator.inspect(owner, id, signal)
   }
 
   // JSONL is sequential media: no loadStoredFrom hook, so the coordinator
   // parses the stored prefix (both encodings) and skips forward to fromSeq.
-  readFrom(id: SessionId, fromSeq: number, signal?: AbortSignal): Promise<{ meta: SessionHeader; events: SessionEvent[] }> {
-    return this.coordinator.readFrom(id, fromSeq, signal)
+  readFrom(owner: SessionOwner, id: SessionId, fromSeq: number, signal?: AbortSignal): Promise<{ meta: SessionHeader; events: SessionEvent[] }> {
+    return this.coordinator.readFrom(owner, id, fromSeq, signal)
   }
 
-  // One method serves both public `list` and the backend hook; delegating it to
-  // the coordinator would call this hook recursively.
+  /** List this owner's materialized sessions (the coordinator applies the scope). */
+  list(owner: SessionOwner, signal?: AbortSignal): Promise<SessionHeader[]> {
+    return this.coordinator.list(owner, signal)
+  }
+
+  /** List this owner's materialized sessions with their change tokens. */
+  listSnapshots(owner: SessionOwner, signal?: AbortSignal): Promise<SessionPersistenceSnapshot[]> {
+    return this.coordinator.listSnapshots(owner, signal)
+  }
 
   /* jscpd:ignore-end */
   // --- PersistenceBackend hooks (the file-bytes storage primitives) ---
@@ -249,7 +268,7 @@ export class JsonlSessionPersistence extends SessionPersistence implements Persi
    * @returns the raw artifact text plus the header parsed from its own first
    * line, or `undefined` when the session has no stored artifact.
    */
-  override async readRaw(id: SessionId, signal?: AbortSignal): Promise<SessionRawArtifact | undefined> {
+  override async readRaw(owner: SessionOwner, id: SessionId, signal?: AbortSignal): Promise<SessionRawArtifact | undefined> {
     signal?.throwIfAborted()
     await this.ensureRootEncoding()
     signal?.throwIfAborted()
@@ -276,6 +295,9 @@ export class JsonlSessionPersistence extends SessionPersistence implements Persi
     if (meta === undefined || meta.id !== id) {
       throw new Error(`corrupt session log: invalid header line in "${path}"`)
     }
+    // The artifact is the verbatim log, so the check happens against the header
+    // the file itself carries — these bytes leave the backend otherwise.
+    if (!sameOwner(owner, meta.owner)) throw new SessionOwnerMismatchError(id)
     // The logical artifact name is `session.jsonl` regardless of the physical
     // encoding suffix (`.jsonl.zstd` marks compression only).
     return { meta, filename: 'session.jsonl', content }
@@ -443,13 +465,13 @@ export class JsonlSessionPersistence extends SessionPersistence implements Persi
     if (repairedEvents.length > 0) await this.appendLines(meta, repairedEvents)
   }
 
-  /** List valid unique stored sessions' metadata (header line only — no full-log parse). */
-  async list(signal?: AbortSignal): Promise<SessionHeader[]> {
+  /** Every stored session's metadata, unscoped (header line only — no full-log parse). */
+  async listStored(signal?: AbortSignal): Promise<SessionHeader[]> {
     return (await this.listArtifacts(signal)).map(artifact => artifact.header)
   }
 
-  /** List metadata plus a stat-derived identity for each append-only log. */
-  async listSnapshots(signal?: AbortSignal): Promise<SessionPersistenceSnapshot[]> {
+  /** Every stored session's metadata plus a stat-derived identity, unscoped. */
+  async listStoredSnapshots(signal?: AbortSignal): Promise<SessionPersistenceSnapshot[]> {
     const snapshots: SessionPersistenceSnapshot[] = []
     for (const artifact of await this.listArtifacts(signal)) {
       signal?.throwIfAborted()

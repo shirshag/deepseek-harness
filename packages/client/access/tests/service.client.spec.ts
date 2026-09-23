@@ -360,3 +360,111 @@ describe('cross-tab synchronization', () => {
     expect(b.channel.close).toHaveBeenCalledOnce()
   })
 })
+
+describe('the wire caller identity', () => {
+  it('serves the stored bearer without a round trip while it is fresh', async () => {
+    const fetcher = vi.fn(async () => json(effective()))
+    const b = harness(fetcher)
+    seed(b.storage, { access: 'access-old', expiry: String(NOW + 60_000) })
+    await b.service.retryEffectiveAccess()
+    fetcher.mockClear()
+    expect(await b.service.callerBearer()).toBe('access-old')
+    expect(fetcher).not.toHaveBeenCalled()
+  })
+
+  it('refreshes an expiring bearer before handing it to the wire', async () => {
+    const b = harness(async (request) => {
+      if (new URL(request.url).pathname.endsWith('/v1/auth/refresh')) {
+        return json({ success: true, data: { access_token: 'access-new', token_expires_at: NOW + 90_000 } })
+      }
+      return json(effective())
+    })
+    seed(b.storage, { access: 'access-old', refresh: 'refresh-old', expiry: String(NOW - 1) })
+    await b.service.retryEffectiveAccess()
+    expect(await b.service.callerBearer()).toBe('access-new')
+  })
+
+  it.each([
+    ['no session at all', {}],
+    ['an expired bearer with nothing to refresh it', { access: 'access-old', expiry: String(NOW - 1) }],
+  ])('reports %s by returning undefined, and does not navigate the page', async (_case, tokens) => {
+    // The redirect is the point. `requestProtected` may navigate away because
+    // a user is waiting on that call; the wire may not, because it runs on
+    // every unary call and stream open — one of them redirecting would throw
+    // the page away mid-prompt.
+    const b = harness(async () => json(effective()))
+    seed(b.storage, tokens)
+    await b.service.retryEffectiveAccess()
+    b.redirects.length = 0
+    expect(await b.service.callerBearer()).toBeUndefined()
+    expect(b.redirects).toEqual([])
+  })
+
+  it('still navigates on a protected call, which is the caller a user is waiting on', async () => {
+    const b = harness(async () => json({}, 401))
+    seed(b.storage, { access: 'access-old', refresh: 'refresh-old', expiry: String(NOW + 60_000) })
+    await expect(b.service.requestProtected('/v1/protected')).rejects.toThrow()
+    expect(b.redirects).toEqual(['/workbench/login'])
+  })
+
+  it('returns undefined when the refresh itself is refused, still without navigating', async () => {
+    const b = harness(async (request) => {
+      if (new URL(request.url).pathname.endsWith('/v1/auth/refresh')) return json({}, 401)
+      return json(effective())
+    })
+    seed(b.storage, { access: 'access-old', refresh: 'refresh-old', expiry: String(NOW - 1) })
+    await b.service.retryEffectiveAccess()
+    b.redirects.length = 0
+    expect(await b.service.callerBearer()).toBeUndefined()
+    expect(b.redirects).toEqual([])
+  })
+
+  it('returns undefined rather than rejecting when a reload aborts the refresh underneath it', async () => {
+    const b = harness(async (request) => {
+      if (new URL(request.url).pathname.endsWith('/v1/auth/refresh')) {
+        throw new DOMException('aborted', 'AbortError')
+      }
+      return json(effective())
+    })
+    seed(b.storage, { refresh: 'refresh-old' })
+    await b.service.retryEffectiveAccess()
+    await expect(b.service.callerBearer()).resolves.toBeUndefined()
+  })
+
+  it('declares the selected organization, and nothing before access is ready', async () => {
+    const b = harness(async () => json(effective({ orgs: [{ org_id: 'org-1', membership_type: 'primary' }] })))
+    seed(b.storage, { access: 'access-old', expiry: String(NOW + 60_000) })
+    expect(b.service.activeOrgId()).toBeUndefined()
+    await b.service.retryEffectiveAccess()
+    expect(b.service.activeOrgId()).toBe('org-1')
+  })
+
+  it('declares nothing for a ready session holding no membership', async () => {
+    const b = harness(async () => json(effective()))
+    seed(b.storage, { access: 'access-old', expiry: String(NOW + 60_000) })
+    await b.service.retryEffectiveAccess()
+    expect(b.service.activeOrgId()).toBeUndefined()
+  })
+
+  it.each([
+    ['a session it can load', { access: 'access-old', expiry: String(NOW + 60_000) }, 'ready'],
+    ['no session at all', {}, 'unauthorized'],
+  ])('settles for %s, in either direction', async (_case, tokens, expected) => {
+    // The gate waits for an answer, not for a particular answer: a settled
+    // signed-out tab must proceed and be refused once rather than wait forever.
+    const b = harness(async () => json(effective()))
+    seed(b.storage, tokens)
+    const settled = b.service.whenSettled()
+    const reload = b.service.retryEffectiveAccess()
+    await settled
+    expect(b.service.getSnapshot().status).toBe(expected)
+    await reload
+  })
+
+  it('settles immediately when the answer is already known', async () => {
+    const b = harness(async () => json(effective()))
+    seed(b.storage, { access: 'access-old', expiry: String(NOW + 60_000) })
+    await b.service.retryEffectiveAccess()
+    await expect(b.service.whenSettled()).resolves.toBeUndefined()
+  })
+})

@@ -320,3 +320,50 @@ describe('connection lifecycle', () => {
     }
   })
 })
+
+describe('the identity gate on the connect loop', () => {
+  it('opens nothing until the browser knows whether it has a session', async () => {
+    // Without this, a page whose sign-in state is still unknown spends its
+    // whole backoff schedule opening connections the Host is bound to refuse,
+    // and the user sees a reconnect spinner where the login route belongs.
+    const api = new FakeApiClient()
+    const gate = deferred<undefined>()
+    const controller = new ConnectionController(api, {}, FAST, async () => { await gate.promise })
+    controller.start()
+    try {
+      await new Promise(resolve => setTimeout(resolve, 20))
+      expect(api.callsOf('host.describe')).toHaveLength(0)
+      gate.resolve(undefined)
+      await vi.waitFor(() => { expect(api.callsOf('host.describe')).toHaveLength(1) })
+    } finally {
+      controller.stop()
+    }
+  })
+
+  it('re-takes the gate on every generation, not only the first', async () => {
+    const api = new FakeApiClient()
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    let taken = 0
+    const controller = new ConnectionController(api, {}, FAST, async () => { taken += 1 })
+    controller.start()
+    try {
+      await vi.waitFor(() => { expect(taken).toBe(1) })
+      api.failStreams(new Error('downlink lost'))
+      await vi.waitFor(() => { expect(taken).toBeGreaterThanOrEqual(2) })
+    } finally {
+      controller.stop()
+      warnSpy.mockRestore()
+    }
+  })
+
+  it('does not start a generation for a controller stopped while the gate was open', async () => {
+    const api = new FakeApiClient()
+    const gate = deferred<undefined>()
+    const controller = new ConnectionController(api, {}, FAST, async () => { await gate.promise })
+    controller.start()
+    controller.stop()
+    gate.resolve(undefined)
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(api.callsOf('host.describe')).toHaveLength(0)
+  })
+})

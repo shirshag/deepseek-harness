@@ -6,9 +6,12 @@ import UserQuestionService from '@gyaani/dsh-user-questions'
 import type { ApiProxy, MuxFrame, RpcRequest } from '@gyaani/dsh-host-apiproxy/api'
 import { RpcId } from '@gyaani/dsh-host-apiproxy/api/rpc'
 import { createApiProxy } from '../src/api-proxy.ts'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
+import { PROXY_OWNER_CONFIG } from './owner.ts'
 
 async function harness(): Promise<{ ctx: Context; api: ApiProxy }> {
   const ctx = new Context()
+  await ctx.plugin(FixedSessionOwner, PROXY_OWNER_CONFIG)
   await ctx.plugin(SessionStore)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(UserQuestionService)

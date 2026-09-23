@@ -4,10 +4,19 @@ import { Context } from '@gyaani/cordis'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import SessionStore, { SessionId } from '@gyaani/dsh-session'
+import SessionStore, { OwnerClientId, OwnerOrgId, OwnerUserId, type SessionOwner, SessionId } from '@gyaani/dsh-session'
 import JsonlSessionPersistence from '@gyaani/dsh-session-persistence-jsonl'
 import SqliteSessionPersistence from '@gyaani/dsh-session-persistence-sqlite'
 import SessionTitleService, { foldSessionTitle } from '@gyaani/dsh-session-title'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
+
+/** The principal this suite's sessions belong to. */
+const TEST_OWNER: SessionOwner = {
+  clientId: OwnerClientId('persistence-client'),
+  organizationId: OwnerOrgId('persistence-org'),
+  userId: OwnerUserId('persistence-user'),
+}
+
 
 const CONFIG = {
   fallbackMaxWords: 5,
@@ -35,7 +44,7 @@ async function appendPersistedTitle(ctx: Context, id: ReturnType<typeof SessionI
 }
 
 async function expectPersistedTitle(ctx: Context, id: ReturnType<typeof SessionId>): Promise<void> {
-  const loaded = await ctx.sessionPersistence.load(id)
+  const loaded = await ctx.sessionPersistence.load(TEST_OWNER, id)
   expect(foldSessionTitle(loaded.events)).toMatchObject({
     title: 'Persist this session title',
     messageSeqs: [1],
@@ -57,6 +66,7 @@ describe('session title persistence round trips', () => {
     const id = SessionId('title-jsonl')
     const writer = new Context()
     await writer.plugin(SessionStore)
+    await writer.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
     await writer.plugin(JsonlSessionPersistence, { root, compression: 'none' })
     await writer.plugin(SessionTitleService, CONFIG)
     await appendPersistedTitle(writer, id)
@@ -64,6 +74,7 @@ describe('session title persistence round trips', () => {
 
     const reader = new Context()
     await reader.plugin(SessionStore)
+    await reader.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
     await reader.plugin(JsonlSessionPersistence, { root, compression: 'none' })
     await expectPersistedTitle(reader, id)
     await reader.fiber.dispose()
@@ -76,6 +87,7 @@ describe('session title persistence round trips', () => {
     const id = SessionId('title-sqlite')
     const writer = new Context()
     await writer.plugin(SessionStore)
+    await writer.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
     await writer.plugin(SqliteSessionPersistence, { path })
     await writer.plugin(SessionTitleService, CONFIG)
     await appendPersistedTitle(writer, id)
@@ -83,6 +95,7 @@ describe('session title persistence round trips', () => {
 
     const reader = new Context()
     await reader.plugin(SessionStore)
+    await reader.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
     await reader.plugin(SqliteSessionPersistence, { path })
     await expectPersistedTitle(reader, id)
     await reader.fiber.dispose()

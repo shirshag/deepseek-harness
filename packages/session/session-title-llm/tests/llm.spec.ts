@@ -12,6 +12,7 @@ import {
   SESSION_TITLE_TIMEOUT_CODE,
 } from '@gyaani/dsh-session-title-llm'
 import type { SessionTitleLlmConfig } from '@gyaani/dsh-session-title-llm'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 class RecordingAdapter extends LlmAdapter {
   readonly requests: GenerateOptions[] = []
@@ -112,6 +113,7 @@ async function withScript(script: readonly StreamChunk[]): Promise<{
 }> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   await ctx.plugin(LlmRuntime)
   const adapter = new RecordingAdapter(script)
   ctx.llm.registerAdapter(['current-route'], adapter)
@@ -122,6 +124,7 @@ describe('generateSessionTitleWithLlm', () => {
   it('uses the exact logged route, language targets, full framed input, and output token cap', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     await ctx.plugin(LlmRuntime)
     const providerRequest = request(ctx)
     let requestWasLoggedAtDispatch = false
@@ -176,6 +179,7 @@ describe('generateSessionTitleWithLlm', () => {
   it('uses paired explicit overrides and bounds the final framed input before model dispatch', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     await ctx.plugin(LlmRuntime)
     const adapter = new RecordingAdapter(SCRIPT)
     ctx.llm.registerAdapter(['explicit-route'], adapter)
@@ -316,6 +320,7 @@ describe('generateSessionTitleWithLlm', () => {
     try {
       const ctx = new Context()
       await ctx.plugin(SessionStore)
+      await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
       await ctx.plugin(LlmRuntime)
       ctx.llm.registerAdapter(['current-route'], new CooperativeAdapter())
       const providerRequest = request(ctx)
@@ -342,6 +347,7 @@ describe('generateSessionTitleWithLlm', () => {
     try {
       const ctx = new Context()
       await ctx.plugin(SessionStore)
+      await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
       await ctx.plugin(LlmRuntime)
       ctx.llm.registerAdapter(['current-route'], new DelayedSuccessAdapter(20))
       const providerRequest = request(ctx)

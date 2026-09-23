@@ -6,7 +6,7 @@ import ToolRuntime from '@gyaani/dsh-tools'
 import AgentRegistry, { emitAgentEvent } from '@gyaani/dsh-agent'
 import type { Agent } from '@gyaani/dsh-agent'
 import { createUserMessage } from '@gyaani/dsh-llm'
-import { SessionId } from '@gyaani/dsh-session'
+import { SESSION_FORMAT_VERSION, SessionId } from '@gyaani/dsh-session'
 import { bindScopeParent, createScope, scopeOf } from '@gyaani/dsh-scope'
 import { JobId } from '@gyaani/dsh-jobs'
 import LocalJobRegistry from '@gyaani/dsh-jobs-local'
@@ -50,7 +50,7 @@ function fakeAgent(ctx: Context, sessionId: string, delivery: FakeDelivery = {})
     inject: delivery.inject ?? (() => {}),
     followup: delivery.followup ?? (() => {}),
     status: delivery.status ?? 'running',
-    session: { id, header: { version: 0, id, createdAt: 0 } },
+    session: { id, header: { version: SESSION_FORMAT_VERSION, id, createdAt: 0 } },
   } as unknown as Agent
   agentRegistryDisposers.set(agent, ctx.agents.register(agent))
   agentScopeFibers.set(agent, scopeFiber)
@@ -534,7 +534,7 @@ describe('completion notices across scoped mounts', () => {
       id: SessionId('sess-scoped'),
       ctx: agentScope.ctx,
       inject,
-      session: { id: SessionId('sess-scoped'), header: { version: 0, id: SessionId('sess-scoped'), createdAt: 0 } },
+      session: { id: SessionId('sess-scoped'), header: { version: SESSION_FORMAT_VERSION, id: SessionId('sess-scoped'), createdAt: 0 } },
     } as unknown as Agent
     const dispose = ctx.agents.register(owner)
 

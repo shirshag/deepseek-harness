@@ -1,13 +1,17 @@
 /** Public types for Workbench configuration, effective access, and policies. */
 
-import type { Branded } from '@gyaani/dsh-brand'
+import type { EffectiveAccessSnapshot } from '@gyaani/dsh-access-envelope/types'
 
-/** Workbench user identifier returned by effective access. */
-export type WorkbenchUserId = Branded<'WorkbenchUserId'>
-/** Workbench client identifier returned by effective access. */
-export type WorkbenchClientId = Branded<'WorkbenchClientId'>
-/** Organization identifier returned by an effective-access membership. */
-export type WorkbenchOrgId = Branded<'WorkbenchOrgId'>
+/**
+ * Identity brands and the effective-access response shape are defined once in
+ * `@gyaani/dsh-access-envelope`, which the Host identity provider reads too.
+ * They are re-exported here so this plugin's public surface is unchanged: a
+ * second nominal `WorkbenchUserId` is exactly what branding exists to prevent.
+ */
+export type {
+  EffectiveAccessSnapshot, EffectiveModule, OrganizationMembership,
+  WorkbenchClientId, WorkbenchOrgId, WorkbenchUserId,
+} from '@gyaani/dsh-access-envelope/types'
 
 /** Build-validated deployment values supplied by the Web shell. */
 export interface WorkbenchConfig {
@@ -27,46 +31,6 @@ export interface TokenSnapshot {
   refreshToken?: string
   /** Access-token expiry as epoch milliseconds. */
   expiresAt?: number
-}
-
-/** Organization membership retained from effective access. */
-export interface OrganizationMembership {
-  /** Stable organization identity. */
-  org_id: WorkbenchOrgId
-  /** Membership classification; `primary` wins the fallback selection. */
-  membership_type: string
-  /** Additional server fields retained for consumers without granting authority. */
-  readonly [key: string]: unknown
-}
-
-/** Workbench module retained from effective access. */
-export interface EffectiveModule {
-  /** Stable module policy key. */
-  module_code: string
-  /** Additional server fields retained for presentation consumers. */
-  readonly [key: string]: unknown
-}
-
-/** Authenticated access data normalized from `/v1/access/effective`. */
-export interface EffectiveAccessSnapshot {
-  /** Authenticated user. */
-  userId: WorkbenchUserId
-  /** Client tenant/account identity. */
-  clientId: WorkbenchClientId
-  /** Returned organization memberships in server order. */
-  organizations: readonly OrganizationMembership[]
-  /** Persisted valid membership, otherwise primary, otherwise first. */
-  activeOrganization?: OrganizationMembership
-  /** Returned role codes; policies never interpret them as grants. */
-  roles: readonly string[]
-  /** Returned modules in server order. */
-  modules: readonly EffectiveModule[]
-  /** Modules indexed by `module_code`. */
-  modulesByCode: Readonly<Record<string, EffectiveModule>>
-  /** Returned permissions in server order. */
-  permissions: readonly string[]
-  /** Membership-optimized permission view over the same returned values. */
-  permissionSet: ReadonlySet<string>
 }
 
 /** One module-plus-permission authorization rule. */
@@ -133,6 +97,36 @@ export interface WorkbenchAccessService extends WorkbenchAccessSource {
    * is the same one an expiry produces.
    */
   signOut(): void
+  /**
+   * The bearer the Host should verify for one call, refreshed when it is
+   * inside the expiry window.
+   *
+   * Deliberately non-redirecting, unlike `requestProtected`: this runs on the
+   * harness wire, where every unary call and stream open would otherwise be
+   * able to navigate the page away mid-prompt. Losing the session is reported
+   * by returning `undefined`, and the Host's own refusal is what drives the
+   * user back to the login route.
+   * @returns the access token, or undefined when no usable session remains.
+   */
+  callerBearer(): Promise<string | undefined>
+  /**
+   * The organization this tab is acting in, as the Host should be told.
+   *
+   * A *declaration*, never a grant: the Host resolves it against the
+   * memberships the identity server returns and refuses one the caller does
+   * not hold, so a tampered value cannot widen a scope.
+   * @returns the active organization id, or undefined before access is ready.
+   */
+  activeOrgId(): string | undefined
+  /**
+   * Settlement of the current bootstrap: resolves once this tab knows whether
+   * it has a session, in either direction.
+   *
+   * The wire waits on this before connecting, so a signed-out browser shows
+   * the login route instead of reconnect-looping against refusals.
+   * @returns a promise resolving when the access state leaves `loading`.
+   */
+  whenSettled(): Promise<void>
 }
 
 /**

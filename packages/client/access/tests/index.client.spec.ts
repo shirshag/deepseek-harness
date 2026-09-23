@@ -32,6 +32,11 @@ describe('access client plugin', () => {
     // there is no session to end and nowhere to send the browser.
     ctx.workbenchAccess.signOut()
     expect(ctx.workbenchAccess.getSnapshot().status).toBe('ready')
+    // No server issued this session, so there is no bearer any Host could
+    // verify — and the fixture wire never reaches one to present it to.
+    expect(await ctx.workbenchAccess.callerBearer()).toBeUndefined()
+    expect(ctx.workbenchAccess.activeOrgId()).toBeUndefined()
+    await expect(ctx.workbenchAccess.whenSettled()).resolves.toBeUndefined()
   })
 
   it('installs a denying service at the login route so injecting entries still activate', async () => {
@@ -55,6 +60,11 @@ describe('access client plugin', () => {
     // rather than a second redirect to where the browser already is.
     ctx.workbenchAccess.signOut()
     expect(ctx.workbenchAccess.getSnapshot().status).toBe('unauthorized')
+    // Settled, and settled as having no session: the wire gate reads this and
+    // leaves the login form alone instead of reconnect-looping behind it.
+    await expect(ctx.workbenchAccess.whenSettled()).resolves.toBeUndefined()
+    expect(await ctx.workbenchAccess.callerBearer()).toBeUndefined()
+    expect(ctx.workbenchAccess.activeOrgId()).toBeUndefined()
     expect(globalThis.fetch).not.toHaveBeenCalled()
   })
 

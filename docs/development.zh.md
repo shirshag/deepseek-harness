@@ -98,6 +98,24 @@ DEEPSEEK_BASE_URL=https://... # optional
 
 `DEEPSEEK_BASE_URL` 可选，默认为公开 API。请勿提交真实凭证。未设置 `DEEPSEEK_API_KEY` 时，真实 API 的 e2e 套件会自动跳过。
 
+PostgreSQL 会话持久化后端从环境变量读取其连接 URL，而那是该 URL 唯一的存放处 —— 绝不在组合文件、日志行或错误消息中：
+
+```sh
+DSH_SESSION_DB_URL=postgresql://aiwb_app:p%40ssw0rd@127.0.0.1:5432/aiwb_db
+```
+
+密码中的 `/`、`?`、`#` 与 `%` 必须百分号编码（上面的 `%40` 是字面量 `@`，写不写都无妨 —— URL 以 WHATWG 语义解析，它本身就能吸收 `@` 与 `:`）。优先使用 `127.0.0.1` 而非 `localhost`：在 Windows 与双栈 Linux 上 `localhost` 会先解析到 `::1`，而默认服务端只监听 `127.0.0.1`。
+
+该后端会自行创建表，但无法为自己授予这么做的权限。从 PostgreSQL 15 起 `public` schema 不向任何人授予 `CREATE`，而 `CREATE SCHEMA` 需要数据库级的 `CREATE`，因此需要对目标数据库执行一次 DBA 步骤：
+
+```sql
+CREATE SCHEMA IF NOT EXISTS dsh AUTHORIZATION aiwb_app;
+-- or, when the schema is pre-created by someone else:
+GRANT CREATE, USAGE ON SCHEMA dsh TO aiwb_app;
+```
+
+该后端的行为测试集针对真实服务端运行，并在未设置 `DSH_TEST_POSTGRES_URL` 时自我跳过，方式与真实 API 的 e2e 套件在没有 key 时跳过相同。`DSH_TEST_POSTGRES_SCHEMA`（默认 `dsh_test`）指明它所拥有并在各 fixture 之间清空的 schema，因此可以指向共享实例；`DSH_TEST_POSTGRES_TLS` 选择 `verify-full`（默认）、`require` 或 `disable`。设置 `DSH_TEST_POSTGRES_URL` 后，单文件覆盖率闸门还会对该后端依赖服务端的源文件生效。
+
 ### Git 集成
 
 当两种语言的文件都使用 Git 默认文本策略且能干净合并时，配对合并驱动会根据已确认的祖先、当前和另一侧的配对文档 blob，推导出发生冲突的 `.i18n.yaml` 记录。配对文档发生冲突、存在非文本合并配置或记录无效时，它会拒绝处理并保留冲突；如果合并已经因冲突而停止，请运行 `pnpm run resolve-translation-pairing-conflicts`，该命令会暂存每份可安全生成的配对记录；如果其他配对冲突仍需手工处理，则以非零状态退出。[双语文档约定](i18n/README.md#the-pairing-contract)列出该驱动接受的确切文件和状态。

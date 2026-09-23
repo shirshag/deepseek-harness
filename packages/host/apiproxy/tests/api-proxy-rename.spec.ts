@@ -19,6 +19,8 @@ import type { Session, SessionId } from '@gyaani/dsh-session'
 import type { RpcRequest } from '@gyaani/dsh-host-apiproxy/api/rpc'
 import { RpcId } from '@gyaani/dsh-host-apiproxy/api/rpc'
 import { createApiProxy } from '@gyaani/dsh-host-apiproxy'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
+import { PROXY_OWNER_CONFIG } from './owner.ts'
 
 const sid = (id: string): SessionId => id as SessionId
 
@@ -29,6 +31,7 @@ function request<P>(payload: P): RpcRequest<P> {
 
 async function composed(withTitles = true): Promise<Context> {
   const ctx = new Context()
+  await ctx.plugin(FixedSessionOwner, PROXY_OWNER_CONFIG)
   await ctx.plugin(SessionStore)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(UserQuestionService)

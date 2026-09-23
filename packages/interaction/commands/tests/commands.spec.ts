@@ -5,6 +5,7 @@ import type { Scope } from '@gyaani/dsh-scope'
 import type { Agent } from '@gyaani/dsh-agent'
 import SessionStore, { SessionId } from '@gyaani/dsh-session'
 import CommandRuntime, { parseCommand, type CommandDefinition } from '@gyaani/dsh-commands'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 function command(name: string, text = `ran:${name}`): CommandDefinition {
   return {
@@ -17,6 +18,7 @@ function command(name: string, text = `ran:${name}`): CommandDefinition {
 async function mount(): Promise<Context> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   await ctx.plugin(CommandRuntime)
   return ctx
 }

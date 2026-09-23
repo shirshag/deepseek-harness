@@ -8,11 +8,13 @@ import SessionStore, { SessionId } from '@gyaani/dsh-session'
 import SystemPrompt from '@gyaani/dsh-system-prompt'
 import ToolRuntime from '@gyaani/dsh-tools'
 import { MockAdapter, textResponse } from './mock-adapter.ts'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 async function harness(adapter: MockAdapter): Promise<Context> {
   const ctx = new Context()
   await ctx.plugin(LlmRuntime)
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
   await ctx.plugin(AgentRegistry)

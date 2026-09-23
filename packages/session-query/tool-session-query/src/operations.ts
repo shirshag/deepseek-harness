@@ -91,7 +91,7 @@ async function executeSessionSearch(
     maxResults,
     exec.signal,
     cursor => serviceBoundary.call(ctx, exec.signal, 'session search', () =>
-      ctx.sessionQuery.searchSessions({
+      ctx.sessionQuery.searchSessions(caller.header.owner, {
         query,
         sessionFilters,
         eventFilters,
@@ -151,7 +151,7 @@ async function executeEventSearch(
     exec.signal,
     async (cursor): Promise<SessionEventSearchPage> => {
       const page = await serviceBoundary.call(ctx, exec.signal, 'event search', () =>
-        ctx.sessionQuery.searchEvents({
+        ctx.sessionQuery.searchEvents(caller.header.owner, {
           sessionId,
           query,
           filters,
@@ -174,7 +174,7 @@ async function executeSessionTrace(
   const sessionId = workspaceAccess.targetId(args, caller)
   await workspaceAccess.authorizeTarget(ctx, caller, sessionId, exec.signal)
   const trace = await serviceBoundary.call(ctx, exec.signal, 'session lineage trace', () =>
-    ctx.sessionQuery.traceSession(sessionId, exec.signal))
+    ctx.sessionQuery.traceSession(caller.header.owner, sessionId, exec.signal))
   workspaceAccess.assertObservedTargetAuthorized(caller, sessionId, trace.target.header)
 
   const ancestors: SessionRecord[] = []
@@ -207,7 +207,7 @@ async function executeEventTrace(
   const sessionId = workspaceAccess.targetId(args, caller)
   await workspaceAccess.authorizeTarget(ctx, caller, sessionId, exec.signal)
   const trace = await serviceBoundary.call(ctx, exec.signal, 'event trace', () =>
-    ctx.sessionQuery.traceEvent({ sessionId, seq: args.seq }, exec.signal))
+    ctx.sessionQuery.traceEvent(caller.header.owner, { sessionId, seq: args.seq }, exec.signal))
   workspaceAccess.assertObservedTargetAuthorized(caller, sessionId, trace.session)
   const title = await workspaceAccess.readTitle(ctx, caller, sessionId, exec.signal)
   return presentation.formatEventTrace(sessionId, title, trace)
@@ -225,7 +225,7 @@ async function executeEventRead(
   const sessionId = workspaceAccess.targetId(args, caller)
   await workspaceAccess.authorizeTarget(ctx, caller, sessionId, exec.signal)
   const window = await serviceBoundary.call(ctx, exec.signal, 'event read', () =>
-    ctx.sessionQuery.readEvent({
+    ctx.sessionQuery.readEvent(caller.header.owner, {
       sessionId,
       seq: args.seq,
       ...args.before === undefined ? {} : { before: args.before },

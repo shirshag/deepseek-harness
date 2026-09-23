@@ -11,6 +11,7 @@ import AgentRegistry from '@gyaani/dsh-agent'
 import { SettingsProvider } from '@gyaani/dsh-settings'
 import type { SettingsNamespace } from '@gyaani/dsh-settings'
 import AgentLoop, { AGENT_LOOP_SETTINGS_NAMESPACE } from '@gyaani/dsh-agent-loop'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 /** The smallest real provider: one in-memory document, always writable. */
 class MemorySettings extends SettingsProvider {
@@ -34,6 +35,7 @@ async function boot(): Promise<{ ctx: Context; settingsFiber: Fiber; loopFiber: 
   const ctx = new Context()
   await ctx.plugin(LlmRuntime)
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
   await ctx.plugin(AgentRegistry)

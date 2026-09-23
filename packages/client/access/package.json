@@ -42,11 +42,13 @@
   },
   "license": "MIT",
   "peerDependencies": {
+    "@gyaani/dsh-access-envelope": "workspace:^",
     "@gyaani/dsh-brand": "workspace:^",
     "@gyaani/dsh-invariants": "workspace:^",
     "@gyaani/cordis": "workspace:^"
   },
   "devDependencies": {
+    "@gyaani/dsh-access-envelope": "workspace:^",
     "@gyaani/dsh-brand": "workspace:^",
     "@gyaani/dsh-invariants": "workspace:^",
     "@gyaani/cordis": "workspace:^"

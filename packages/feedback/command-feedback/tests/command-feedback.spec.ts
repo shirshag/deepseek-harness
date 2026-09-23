@@ -7,6 +7,7 @@ import CommandRuntime from '@gyaani/dsh-commands'
 import SessionStore, { foldSurface, Session, SessionId } from '@gyaani/dsh-session'
 import { SessionTelemetryBackend, type SessionTelemetrySharingStatus } from '@gyaani/dsh-session-telemetry'
 import * as commandFeedback from '@gyaani/dsh-command-feedback'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 const { USER_ID, getOrCreateAnonymousUserId } = vi.hoisted(() => {
   const USER_ID = '01234567-89ab-4cde-8f01-23456789abcd'
@@ -73,6 +74,7 @@ async function harness(sharing?: SessionTelemetrySharingStatus): Promise<Harness
   await ctx.plugin(CommandRuntime)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   if (sharing !== undefined) await ctx.plugin(FakeTelemetry, { sharing })
   const plugin = await ctx.plugin(commandFeedback)
   const { agent, session } = stubAgent(ctx, `command-feedback-${Math.random()}`)

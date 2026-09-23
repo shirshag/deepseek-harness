@@ -17,6 +17,7 @@ import AgentRegistry, {
 
 import AgentLoop from '@gyaani/dsh-agent-loop'
 import { MockAdapter, textResponse, toolCallResponse } from './mock-adapter.ts'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 /**
  * The interception points introduced by the hooks taxonomy: `agent/pre-step`,
@@ -31,6 +32,7 @@ async function harness(adapter: MockAdapter) {
   const ctx = new Context()
   await ctx.plugin(LlmRuntime)
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
   await ctx.plugin(AgentRegistry)

@@ -3,10 +3,12 @@ import { Context } from '@gyaani/cordis'
 import SessionStore, { Session, SessionId, type SessionEvent } from '@gyaani/dsh-session'
 import * as PlanModeInvariant from '@gyaani/dsh-plan-mode/invariant'
 import InvariantRegistry from '@gyaani/dsh-invariants'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 async function setup(): Promise<Context> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   await ctx.plugin(InvariantRegistry, { enabled: true })
   await ctx.plugin(PlanModeInvariant)
   return ctx
@@ -63,6 +65,7 @@ describe('plan-mode stream invariants', () => {
   it('rejects invalid existing state on late registration', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     const session = ctx.sessions.create()
     session.append('turn/start', { turn: 1 })
     session.append('plan/mode', { active: 'plan' as unknown as boolean })
@@ -75,6 +78,7 @@ describe('plan-mode stream invariants', () => {
   it('replays enclosed existing plan state through its closing boundary', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     const session = ctx.sessions.create()
     session.append('turn/start', { turn: 1 })
     session.append('plan/mode', { active: true })
@@ -87,6 +91,7 @@ describe('plan-mode stream invariants', () => {
   it('accepts standalone existing plan state on late registration', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     ctx.sessions.create().append('plan/mode', { active: true })
     await ctx.plugin(InvariantRegistry, { enabled: true })
 

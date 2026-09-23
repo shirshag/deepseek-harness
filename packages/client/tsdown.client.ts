@@ -30,7 +30,7 @@ const CSS_VIRTUAL_SUFFIX = '.mjs'
  * Everything else under @gyaani/* is either a module-table entry
  * (external) or a leak the purity gate rejects.
  */
-export const INLINE_SAFE = /^@gyaani\/dsh-(host-apiproxy|session|llm|tools|brand)(\/|$)/
+export const INLINE_SAFE = /^@gyaani\/dsh-(host-apiproxy|session|llm|tools|brand|access-envelope)(\/|$)/
 
 /**
  * Vendored framework libraries: rescoped into @gyaani, so the gate below

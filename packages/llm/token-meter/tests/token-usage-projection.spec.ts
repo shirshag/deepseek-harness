@@ -8,6 +8,7 @@ import SessionProjectionRegistry from '@gyaani/dsh-session-projection'
 import TokenMeter from '@gyaani/dsh-token-meter'
 import type { ContextPressureProjection, TokenUsageProjection } from '@gyaani/dsh-token-meter/client'
 import { CompactionId } from '@gyaani/dsh-compaction'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 const ZERO: TokenUsageProjection = {
   uncachedInputTokens: 0,
@@ -23,6 +24,7 @@ async function harness(): Promise<{
 }> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   await ctx.plugin(SessionProjectionRegistry)
   const meterFiber = await ctx.plugin(TokenMeter)
   return { ctx, session: ctx.sessions.create(), meterFiber }

@@ -5,14 +5,27 @@ import { AbstractApiClient } from './api.ts'
 import { hostFrameSchema, muxFrameSchema } from '@gyaani/dsh-host-apiproxy/api/events.schema'
 import { serverRequestSchema } from '@gyaani/dsh-host-apiproxy/api/rpc.schema'
 import { HOST_EVENTS_PATH, MUX_EVENTS_PATH } from '../api-path.ts'
+import { SOCKET_PROTOCOL, type CallerCredential } from './caller-credential.ts'
 
 type SocketItem<F> = { kind: 'frame'; envelope: RpcRequest<F> } | { kind: 'end' }
 type Parser<F> = { parse(value: unknown): F }
 
 /** Browser platform subclass: unary/respond use fetch; mux/host use downlink-only WebSockets. */
 export class WebApiClient extends AbstractApiClient {
+  /**
+   * @param credential - caller identity presented to the Host; omitted on a graph that mounts no access service.
+   * @param timeoutMs - bounded-unary deadline, as the base class defines it.
+   */
+  constructor(private readonly credential?: CallerCredential, timeoutMs?: number) {
+    super(timeoutMs)
+  }
+
   protected doFetch(input: URL, init?: RequestInit): Promise<Response> {
     return globalThis.fetch(input, init)
+  }
+
+  protected override callerHeaders(): Promise<Record<string, string>> {
+    return this.credential?.headers() ?? Promise.resolve({})
   }
 
   protected override openMux(
@@ -39,7 +52,14 @@ export class WebApiClient extends AbstractApiClient {
   ): AsyncGenerator<RpcRequest<F>> {
     const url = new URL(path, this.resolveBase())
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
-    const socket = new WebSocket(url)
+    // A browser cannot set headers on a WebSocket open, so the credential
+    // rides the one field the handshake does expose. The framing token comes
+    // first and is the only value the Host echoes; a graph with no credential
+    // offers nothing, and the Host negotiates no subprotocol at all.
+    const offered = await this.credential?.socketProtocols() ?? []
+    const socket = offered.length === 0
+      ? new WebSocket(url)
+      : new WebSocket(url, [SOCKET_PROTOCOL, ...offered])
     const inbox: SocketItem<F>[] = []
     let wake: (() => void) | undefined
     const enqueue = (item: SocketItem<F>): void => {

@@ -73,6 +73,11 @@ function fixtureService(): WorkbenchAccessService {
     // The fixture stands in for a signed-in session that no server backs, so
     // there is nothing to discard and nowhere to send the browser.
     signOut: () => {},
+    // No server issued this session, so there is no bearer any Host could
+    // verify; the fixture wire never reaches one either.
+    callerBearer: () => Promise.resolve(undefined),
+    activeOrgId: () => undefined,
+    whenSettled: () => Promise.resolve(),
   }
 }
 
@@ -96,6 +101,11 @@ function signedOutService(): WorkbenchAccessService {
     retryEffectiveAccess: () => Promise.resolve(),
     // Already signed out, and the login form is already the current route.
     signOut: () => {},
+    // Settled, and settled as having no session: the wire gate reads this and
+    // leaves the login form alone instead of reconnect-looping behind it.
+    callerBearer: () => Promise.resolve(undefined),
+    activeOrgId: () => undefined,
+    whenSettled: () => Promise.resolve(),
   }
 }
 

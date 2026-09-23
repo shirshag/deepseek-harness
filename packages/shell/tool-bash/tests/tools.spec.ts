@@ -1,4 +1,5 @@
 import { mkdtempSync } from 'node:fs'
+import { SESSION_FORMAT_VERSION } from '@gyaani/dsh-session'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -10,7 +11,7 @@ import SystemPrompt from '@gyaani/dsh-system-prompt'
 import ToolRuntime, { TOOL_ABORTED, TOOL_ABORTED_BEFORE_DISPATCH } from '@gyaani/dsh-tools'
 import AgentRegistry from '@gyaani/dsh-agent'
 import type { Agent } from '@gyaani/dsh-agent'
-import SessionStore, { SessionId } from '@gyaani/dsh-session'
+import SessionStore, { OwnerClientId, OwnerOrgId, OwnerUserId, type SessionOwner, SessionId } from '@gyaani/dsh-session'
 import JsonlSessionPersistence from '@gyaani/dsh-session-persistence-jsonl'
 import LocalJobRegistry from '@gyaani/dsh-jobs-local'
 import * as ToolTasks from '@gyaani/dsh-tool-jobs'
@@ -23,6 +24,15 @@ import * as ToolBash from '@gyaani/dsh-tool-bash'
 import * as BashEnvPlugin from '@gyaani/dsh-shell-env'
 import { processOutcome } from '../src/background.ts'
 import { renderProcessRead, renderResult } from '../src/render.ts'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
+
+/** The principal this suite's sessions belong to. */
+const TEST_OWNER: SessionOwner = {
+  clientId: OwnerClientId('tools-client'),
+  organizationId: OwnerOrgId('tools-org'),
+  userId: OwnerUserId('tools-user'),
+}
+
 
 const testToolSignal = new AbortController().signal
 
@@ -69,7 +79,7 @@ function registerFakeAgent(ctx: Context, sessionId: string, inject: (...args: un
     id,
     ctx: scopeFiber.ctx,
     inject,
-    session: { id, header: { version: 0, id, createdAt: 0 } },
+    session: { id, header: { version: SESSION_FORMAT_VERSION, id, createdAt: 0 } },
   } as unknown as Agent
   ctx.agents.register(agent)
   return agent
@@ -209,7 +219,7 @@ function sandboxAgent(
     ...ctx === undefined ? {} : { ctx: ctx.plugin(() => {}).ctx },
     session: {
       id,
-      header: { version: 0, id, createdAt: 0 },
+      header: { version: SESSION_FORMAT_VERSION, id, createdAt: 0 },
       events,
       append: (type: string, data: Record<string, unknown>) => {
         const event = { type, data }
@@ -806,7 +816,7 @@ describe('processOutcome', () => {
 describe('session-cwd routing (per-session workdir)', () => {
   // An agent whose session header carries a cwd (what session/new records).
   const agentInCwd = (cwd: string) =>
-    ({ inject: () => undefined, session: { header: { version: 0, id: 'c', createdAt: 0, cwd } } }) as unknown as Agent
+    ({ inject: () => undefined, session: { header: { version: SESSION_FORMAT_VERSION, id: 'c', createdAt: 0, owner: TEST_OWNER, cwd } } }) as unknown as Agent
 
   it('defaults bash to the agent\'s session cwd (not the server launch dir)', async () => {
     const ctx = await setup()
@@ -1112,6 +1122,7 @@ describe('the model-facing bash tool builds its request from named args only (no
     await ctx.plugin(AgentRegistry)
     if (withJsonl) {
       await ctx.plugin(SessionStore)
+      await ctx.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
       await ctx.plugin(JsonlSessionPersistence, { root: join(spillDir, 'jsonl') })
     }
     await ctx.plugin(LocalJobRegistry)
@@ -1132,7 +1143,7 @@ describe('the model-facing bash tool builds its request from named args only (no
   it('injects the session id and JSONL target path into a foreground request', async () => {
     const { ctx, bash } = await setupRecording(true)
     const agent = registerFakeAgent(ctx, 'request-fg', () => undefined)
-    const path = ctx.sessionPersistence.locate(agent.session.header)?.path
+    const path = ctx.sessionPersistence.locate(TEST_OWNER, agent.session.header)?.path
 
     await ctx.tools.execute({
       signal: testToolSignal,
@@ -1153,7 +1164,7 @@ describe('the model-facing bash tool builds its request from named args only (no
   it('injects the same trusted variables into a background request without forwarding model env', async () => {
     const { ctx, bash } = await setupRecording(true)
     const agent = registerFakeAgent(ctx, 'request-bg', () => undefined)
-    const path = ctx.sessionPersistence.locate(agent.session.header)?.path
+    const path = ctx.sessionPersistence.locate(TEST_OWNER, agent.session.header)?.path
 
     await ctx.tools.execute({
       signal: testToolSignal,
@@ -1217,13 +1228,13 @@ describe('the model-facing bash tool builds its request from named args only (no
       {
         DSH_HOME: recordingDshHome,
         DSH_SESSION_ID: 'request-parent',
-        DSH_SESSION_JSONL: ctx.sessionPersistence.locate(parent.session.header)?.path,
+        DSH_SESSION_JSONL: ctx.sessionPersistence.locate(TEST_OWNER, parent.session.header)?.path,
         DSH_SHELL: '1',
       },
       {
         DSH_HOME: recordingDshHome,
         DSH_SESSION_ID: 'request-child',
-        DSH_SESSION_JSONL: ctx.sessionPersistence.locate(child.session.header)?.path,
+        DSH_SESSION_JSONL: ctx.sessionPersistence.locate(TEST_OWNER, child.session.header)?.path,
         DSH_SHELL: '1',
       },
     ])

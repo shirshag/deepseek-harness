@@ -11,6 +11,7 @@ import * as LlmDeepSeek from '@gyaani/dsh-llm-deepseek'
 import SubagentRuntime from '@gyaani/dsh-subagent'
 import * as Spawn from '@gyaani/dsh-subagent-spawn-in-process'
 import WorkerThreadWorkflowEngine from '../src/index.ts'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 /**
  * With-key e2e: a REAL script in a REAL worker thread
@@ -32,6 +33,7 @@ async function harness(): Promise<Context> {
   const built = new Context()
   await built.plugin(LlmRuntime)
   await built.plugin(SessionStore)
+  await built.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   await built.plugin(SystemPrompt)
   await built.plugin(ToolRuntime)
   await built.plugin(AgentRegistry)

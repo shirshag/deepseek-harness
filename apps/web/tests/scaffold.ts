@@ -48,19 +48,39 @@ import type {
 import type { ReplayHandle } from '@gyaani/dsh-llm-replay'
 import { installLlmReplay, parseSessionLog } from '@gyaani/dsh-llm-replay'
 import SessionStore, {
+  OwnerClientId,
+  OwnerOrgId,
+  OwnerUserId,
   packChunkRuns,
   SESSION_FORMAT_VERSION,
   SessionId,
   type Session,
   type SessionEvent,
   type SessionHeader,
+  type SessionOwner,
 } from '@gyaani/dsh-session'
+
+/**
+ * The principal every scaffolded browser session belongs to.
+ *
+ * The web bundle stamps sessions with the owner its composed `sessionOwner`
+ * provider serves, and a seeded cold session is only visible to a caller
+ * resolving the same scope — so the fixtures and the harness must name one
+ * owner, not two.
+ */
+export const SCAFFOLD_OWNER: SessionOwner = {
+  clientId: OwnerClientId('scaffold-client'),
+  organizationId: OwnerOrgId('scaffold-org'),
+  userId: OwnerUserId('scaffold-user'),
+}
+
 import JsonlSessionPersistence from '@gyaani/dsh-session-persistence-jsonl'
 // Empty type imports carry the webServer/agents/sessionPersistence Context merges.
 import type {} from '@gyaani/dsh-host-webserver'
 import type {} from '@gyaani/dsh-agent'
 import { provideCmdline } from '@gyaani/dsh-cmdline'
 import { REPO_ROOT, requireDist } from './support.ts'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 /** Snapshot mode for the lane, from $DSH_SNAPSHOT (same vocabulary as the other snapshot suites). */
 export type WebSnapshotMode = 'replay' | 'record' | 'refresh'
@@ -674,6 +694,7 @@ export async function seedSession(
     version: SESSION_FORMAT_VERSION,
     id: SessionId(id),
     createdAt: Date.now() - 60_000,
+    owner: SCAFFOLD_OWNER,
     cwd: scaffold.workspaceCwd,
     delegationDepth: 0,
     ...agentPreset === undefined ? {} : { agentPreset },
@@ -692,6 +713,7 @@ export async function seedBlankSession(
     version: SESSION_FORMAT_VERSION,
     id: SessionId(id),
     createdAt: Date.now() - 60_000,
+    owner: SCAFFOLD_OWNER,
     cwd,
     delegationDepth: 0,
   }
@@ -713,6 +735,7 @@ async function persistSeedSession(
   const seeder = new Context()
   try {
     await seeder.plugin(SessionStore)
+    await seeder.plugin(FixedSessionOwner, { clientId: SCAFFOLD_OWNER.clientId, organizationId: SCAFFOLD_OWNER.organizationId, userId: SCAFFOLD_OWNER.userId })
     // Same root as the booted tree with the plugin's own default compression,
     // so the host's directory-scan list() sees one consistent encoding.
     await seeder.plugin(JsonlSessionPersistence, { root: scaffold.persistenceRoot })

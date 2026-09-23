@@ -3,11 +3,20 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@gyaani/cordis'
-import SessionStore, { SessionId } from '@gyaani/dsh-session'
+import SessionStore, { OwnerClientId, OwnerOrgId, OwnerUserId, type SessionOwner, SessionId } from '@gyaani/dsh-session'
 import JsonlSessionPersistence from '@gyaani/dsh-session-persistence-jsonl'
 import SqliteSessionPersistence from '@gyaani/dsh-session-persistence-sqlite'
 import { RetryId } from '@gyaani/dsh-llm-retry'
 import type {} from '../src/index.ts'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
+
+/** The principal this suite's sessions belong to. */
+const TEST_OWNER: SessionOwner = {
+  clientId: OwnerClientId('persistence-client'),
+  organizationId: OwnerOrgId('persistence-org'),
+  userId: OwnerUserId('persistence-user'),
+}
+
 
 const dirs: string[] = []
 
@@ -18,6 +27,7 @@ afterEach(async () => {
 async function backend(kind: 'jsonl' | 'sqlite'): Promise<Context> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
   if (kind === 'jsonl') {
     const root = await mkdtemp(join(tmpdir(), 'dsh-llm-retry-jsonl-'))
     dirs.push(root)
@@ -57,7 +67,7 @@ describe.each(['jsonl', 'sqlite'] as const)('%s retry-event persistence', (kind)
 
       expect(session.deriveMessages()).toEqual([])
       await ctx.sessions.flush(session)
-      const loaded = await ctx.sessionPersistence.load(session.id)
+      const loaded = await ctx.sessionPersistence.load(TEST_OWNER, session.id)
 
       expect(loaded.events.find(item => item.type === 'llm/retry')).toEqual(event)
     } finally {

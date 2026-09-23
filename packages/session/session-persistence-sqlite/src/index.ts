@@ -20,7 +20,7 @@ import {
   type SessionInspection, type SessionPersistenceRevision as PersistenceRevision,
   type StoredPrefix, type StoredSuffix,
 } from '@gyaani/dsh-session-persistence'
-import type { SessionEvent, SurfaceEventType, SessionId, SessionHeader, SessionPreparation } from '@gyaani/dsh-session'
+import type { SessionEvent, SurfaceEventType, SessionId, SessionHeader, SessionOwner, SessionPreparation } from '@gyaani/dsh-session'
 import {
   type JournalMode, openDatabase, rowToMeta, scanRows, type EventRow, type SessionRow,
 } from './schema.ts'
@@ -170,7 +170,12 @@ export class SqliteSessionPersistence extends SessionPersistence implements Pers
   // --- SessionPersistence service API (delegated to the coordinator) ---
 
   /** SQLite has one database, not an independent local artifact per session. */
-  locate(_meta: SessionHeader): SessionLocation | undefined {
+  locate(_owner: SessionOwner, _meta: SessionHeader): SessionLocation | undefined {
+    return undefined
+  }
+
+  /** No per-session artifact to point a refusal diagnostic at. */
+  locateStored(_meta: SessionHeader): SessionLocation | undefined {
     return undefined
   }
 
@@ -182,24 +187,32 @@ export class SqliteSessionPersistence extends SessionPersistence implements Pers
     return this.coordinator.append(id, events)
   }
 
-  override prepare(id: SessionId, signal?: AbortSignal): Promise<SessionPreparation> {
-    return this.coordinator.prepare(id, signal)
+  override prepare(owner: SessionOwner, id: SessionId, signal?: AbortSignal): Promise<SessionPreparation> {
+    return this.coordinator.prepare(owner, id, signal)
   }
 
-  load(id: SessionId): Promise<SessionInspection> {
-    return this.coordinator.load(id)
+  load(owner: SessionOwner, id: SessionId): Promise<SessionInspection> {
+    return this.coordinator.load(owner, id)
   }
 
-  inspect(id: SessionId, signal?: AbortSignal): Promise<SessionInspection> {
-    return this.coordinator.inspect(id, signal)
+  inspect(owner: SessionOwner, id: SessionId, signal?: AbortSignal): Promise<SessionInspection> {
+    return this.coordinator.inspect(owner, id, signal)
   }
 
-  readFrom(id: SessionId, fromSeq: number, signal?: AbortSignal): Promise<{ meta: SessionHeader; events: SessionEvent[] }> {
-    return this.coordinator.readFrom(id, fromSeq, signal)
+  readFrom(owner: SessionOwner, id: SessionId, fromSeq: number, signal?: AbortSignal): Promise<{ meta: SessionHeader; events: SessionEvent[] }> {
+    return this.coordinator.readFrom(owner, id, fromSeq, signal)
   }
 
-  // One method serves both public `list` and the backend hook; delegating it to
-  // the coordinator would call this hook recursively.
+  /** List this owner's materialized sessions (the coordinator applies the scope). */
+  list(owner: SessionOwner, signal?: AbortSignal): Promise<SessionHeader[]> {
+    return this.coordinator.list(owner, signal)
+  }
+
+  /** List this owner's materialized sessions with their change tokens. */
+  listSnapshots(owner: SessionOwner, signal?: AbortSignal): Promise<SessionPersistenceSnapshot[]> {
+    return this.coordinator.listSnapshots(owner, signal)
+  }
+
 
   // --- PersistenceBackend hooks (the SQLite storage primitives) ---
 
@@ -337,8 +350,8 @@ export class SqliteSessionPersistence extends SessionPersistence implements Pers
     }
   }
 
-  /** List all materialized sessions' metadata (every row is a materialized session). */
-  async list(signal?: AbortSignal): Promise<SessionHeader[]> {
+  /** Every stored session's metadata, unscoped: the physical read the coordinator narrows. */
+  async listStored(signal?: AbortSignal): Promise<SessionHeader[]> {
     signal?.throwIfAborted()
     await this.ready
     signal?.throwIfAborted()
@@ -349,8 +362,8 @@ export class SqliteSessionPersistence extends SessionPersistence implements Pers
     return rows.map(rowToMeta)
   }
 
-  /** List metadata with a source-qualified monotonic revision per session. */
-  async listSnapshots(signal?: AbortSignal): Promise<SessionPersistenceSnapshot[]> {
+  /** Every stored session's metadata with a source-qualified revision, unscoped. */
+  async listStoredSnapshots(signal?: AbortSignal): Promise<SessionPersistenceSnapshot[]> {
     signal?.throwIfAborted()
     await this.ready
     signal?.throwIfAborted()
@@ -385,8 +398,9 @@ export class SqliteSessionPersistence extends SessionPersistence implements Pers
   private writeRow(meta: SessionHeader): void {
     this.db.prepare(`
       INSERT INTO sessions
-        (id, version, created_at, cwd, parent_session, seed_length, origin, delegation_depth, agent_preset, incarnation, revision)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+        (id, version, created_at, owner_client_id, owner_org_id, owner_user_id,
+         cwd, parent_session, seed_length, origin, delegation_depth, agent_preset, incarnation, revision)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
       ON CONFLICT(id) DO UPDATE SET
         version = excluded.version,
         created_at = excluded.created_at,
@@ -400,6 +414,9 @@ export class SqliteSessionPersistence extends SessionPersistence implements Pers
       meta.id,
       meta.version,
       meta.createdAt,
+      meta.owner.clientId,
+      meta.owner.organizationId,
+      meta.owner.userId,
       meta.cwd ?? null,
       meta.parentSession ?? null,
       meta.seedLength ?? null,

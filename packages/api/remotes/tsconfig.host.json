@@ -35,6 +35,9 @@
       "path": "../../preset/agent-presets"
     },
     {
+      "path": "../../session/session-owner"
+    },
+    {
       "path": "../../session/session-persistence"
     },
     {

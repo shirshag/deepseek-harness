@@ -15,6 +15,7 @@ import LocalSubprocessRuntime from '@gyaani/dsh-subprocess-local'
 import * as HooksCodex from '@gyaani/dsh-hooks-codex'
 import { MockAdapter, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 
+
 const testToolSignal = new AbortController().signal
 
 const dirs: string[] = []
@@ -72,7 +73,7 @@ export function defineCoverageCases(groups: CoverageGroup | readonly CoverageGro
         await waitForIdle(ctx, agent)
         return {
           payload: JSON.parse(readFileSync(cap, 'utf8')) as { transcript_path: string | null },
-          expected: ctx.get('sessionPersistence')?.locate(agent.session.header)?.path,
+          expected: ctx.get('sessionPersistence')?.locate(agent.session.header.owner, agent.session.header)?.path,
         }
       }
 

@@ -4,10 +4,15 @@
  * controller with its sinks.
  */
 import type { Context } from '@gyaani/cordis'
+// Activates the `workbenchAccess` Context merge read below. Type-only and
+// deliberately not an `inject`: the service is optional at runtime, and this
+// import contributes no value to the browser bundle.
+import type {} from '@gyaani/dsh-client-access/client'
 import type { HostDescription, IApiClient } from './api.ts'
 import { ConnectionController, type ConnectionConfig, type ConnectionSinks, type ConnectionState } from './connection.ts'
 import { FixtureApiClient } from './fixture.ts'
 import { WebApiClient } from './web-api-client.ts'
+import { createCallerCredential } from './caller-credential.ts'
 import { ElectronApiClient } from './electron-api-client.ts'
 import { getElectronDesktopBridge } from './electron-bridge.ts'
 import { createWebConnectionRpc } from './rpc.ts'
@@ -92,7 +97,12 @@ export function apply(ctx: Context): void {
   const fixture = pageLocation !== undefined && new URLSearchParams(pageLocation.search).has('fixture')
   const fixtureClient = fixture ? new FixtureApiClient() : undefined
   const electron = getElectronDesktopBridge() !== undefined
-  const api: IApiClient = fixtureClient ?? (electron ? new ElectronApiClient() : new WebApiClient())
+  // Read per call, and deliberately NOT declared in `inject`: the Electron,
+  // loopback and `?fixture` graphs mount no access service, and injecting it
+  // would keep the wire — the thing those graphs exist to exercise — from
+  // activating at all.
+  const credential = createCallerCredential(() => ctx.get('workbenchAccess'))
+  const api: IApiClient = fixtureClient ?? (electron ? new ElectronApiClient() : new WebApiClient(credential))
   const rpc = fixtureClient?.rpc ?? createWebConnectionRpc()
   let started = false
   let description: HostDescription | undefined
@@ -137,7 +147,7 @@ export function apply(ctx: Context): void {
           if (state === 'reconnecting') publishDescription(undefined)
           sinks.onStateChange?.(state)
         },
-      }, config ?? {})
+      }, config ?? {}, () => credential.ready())
       controller.start()
       return {
         stop: () => {

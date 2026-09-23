@@ -11,6 +11,7 @@ import {
   foldScheduleEvents,
 } from '../src/domain.ts'
 import { MAX_TIMER_DELAY_MS, ScheduleRuntime } from '../src/runtime.ts'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 const contexts: Context[] = []
 const runtimes: ScheduleRuntime[] = []
@@ -40,6 +41,7 @@ async function harness(): Promise<RuntimeHarness> {
   const ctx = new Context()
   contexts.push(ctx)
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   await ctx.plugin(AgentRegistry)
   const session = ctx.sessions.create(SessionId(`schedule-runtime-${Math.random()}`))
   const followed: UserMessage[] = []

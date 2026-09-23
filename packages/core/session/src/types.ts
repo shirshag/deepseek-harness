@@ -34,7 +34,7 @@ export function SessionId(id: string): SessionId {
  * The on-disk session format version, stamped into every newly-written {@link SessionHeader}
  * and enforced by every persistence backend on load. The single source of truth for the
  * version — write sites and the load-time check all read it.
- * While the harness is unreleased it is pinned at `0`: no compatibility is
+ * While the harness is unreleased it is bumped freely: no compatibility is
  * implied, incompatible logs are rejected, and no migration is provided.
  *
  * The version is a single monotonic integer with no major/minor split. Whether
@@ -53,7 +53,98 @@ export function SessionId(id: string): SessionId {
  * recorded in the session-log-version-mechanism Agent Note
  * (`.agents/notes/implemented/architecture/2026-08-10-session-log-version-mechanism.md`).
  */
-export const SESSION_FORMAT_VERSION = 0
+export const SESSION_FORMAT_VERSION = 1
+
+/** The client the owning principal authenticated through. */
+export type OwnerClientId = Branded<'OwnerClientId'>
+/** The organization the owning principal acted in. */
+export type OwnerOrgId = Branded<'OwnerOrgId'>
+/** The user the session belongs to. */
+export type OwnerUserId = Branded<'OwnerUserId'>
+
+/**
+ * Brand a raw string as an {@link OwnerClientId}.
+ * @param id - the raw client id.
+ * @returns the same string, branded.
+ */
+export function OwnerClientId(id: string): OwnerClientId {
+  return id as OwnerClientId
+}
+
+/**
+ * Brand a raw string as an {@link OwnerOrgId}.
+ * @param id - the raw organization id.
+ * @returns the same string, branded.
+ */
+export function OwnerOrgId(id: string): OwnerOrgId {
+  return id as OwnerOrgId
+}
+
+/**
+ * Brand a raw string as an {@link OwnerUserId}.
+ * @param id - the raw user id.
+ * @returns the same string, branded.
+ */
+export function OwnerUserId(id: string): OwnerUserId {
+  return id as OwnerUserId
+}
+
+/**
+ * Who a stored session belongs to. All three parts are required and compared
+ * together: a user id alone is not a scope, because the same subject can appear
+ * under different clients and organizations, and matching on a subset would let
+ * one scope read another's sessions.
+ */
+export interface SessionOwner {
+  readonly clientId: OwnerClientId
+  readonly organizationId: OwnerOrgId
+  readonly userId: OwnerUserId
+}
+
+/**
+ * The owner a DETACHED session carries when nobody has named one.
+ *
+ * `Session.create(id)` with no header stages events outside any store — the
+ * subagent descriptor seed does exactly this — and at that point there is no
+ * context, no resolver and therefore no real principal to ask. The header still
+ * has to validate, so this names the absence instead of leaving it undefined.
+ *
+ * It is NOT an anonymous partition. It never reaches storage: the persistence
+ * coordinator refuses to materialize a session stamped with it, so a staging
+ * header that escaped into a durable write fails loudly at that boundary rather
+ * than creating a scope every unowned session would share. Sessions that ARE
+ * stored get their owner from `SessionStore.prepare`, which resolves a real one
+ * or throws.
+ */
+export const DETACHED_SESSION_OWNER: SessionOwner = Object.freeze({
+  clientId: OwnerClientId('detached'),
+  organizationId: OwnerOrgId('detached'),
+  userId: OwnerUserId('detached'),
+})
+
+/**
+ * Whether the owner is the staging placeholder {@link DETACHED_SESSION_OWNER}
+ * rather than a real principal.
+ * @param owner - the owner to classify.
+ * @returns true when no principal was ever named.
+ */
+export function isDetachedOwner(owner: SessionOwner): boolean {
+  return sameOwner(owner, DETACHED_SESSION_OWNER)
+}
+
+/**
+ * Whether two owners name the same scope. Byte equality on all three parts —
+ * there is no partial match, and no normalization: an id the server issued is
+ * compared exactly as issued.
+ * @param a - one owner.
+ * @param b - the other owner.
+ * @returns true only when all three parts are identical.
+ */
+export function sameOwner(a: SessionOwner, b: SessionOwner): boolean {
+  return a.clientId === b.clientId
+    && a.organizationId === b.organizationId
+    && a.userId === b.userId
+}
 
 /**
  * Immutable validated storage metadata, kept outside the conversation event log.
@@ -69,6 +160,15 @@ export interface SessionHeader {
   readonly id: SessionId
   /** Non-negative safe-integer Unix epoch milliseconds when the session was created. */
   readonly createdAt: number
+  /**
+   * Who this session belongs to. Required, and stamped once at creation.
+   *
+   * Optional would put a `?? anonymous` fallback inside every filter and every
+   * row mapper, and an unowned durable row either matches everyone or no one —
+   * so a stamping regression would silently write sessions nobody can reach, or
+   * everybody can. Required typing makes that state unrepresentable.
+   */
+  readonly owner: SessionOwner
   /** Absolute working directory the session was created in (if any). */
   readonly cwd?: string
   /** The session this one was forked from (seed lineage), if any. */
@@ -118,6 +218,14 @@ export interface CreateSessionOptions {
     readonly origin?: 'subagent'
     readonly delegationDepth?: number
     readonly agentPreset?: string
+    /**
+     * Who the session belongs to. Optional HERE and required on the stored
+     * header: a caller that knows the owner — a request whose credential was
+     * verified, or a child inheriting its parent's — states it, and one that
+     * does not lets the store resolve it from `ctx.sessionOwner`. Creation
+     * fails when neither supplies one.
+     */
+    readonly owner?: SessionOwner
   }
 }
 

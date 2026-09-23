@@ -8,6 +8,7 @@
  */
 
 import { describe, expect, it, vi } from 'vitest'
+import { SESSION_FORMAT_VERSION } from '@gyaani/dsh-session'
 import { Context } from '@gyaani/cordis'
 import { z } from 'zod'
 import AgentRegistry, { Inbox } from '@gyaani/dsh-agent'
@@ -22,6 +23,8 @@ import UserQuestionService from '@gyaani/dsh-user-questions'
 import type { MuxFrame, RpcRequest } from '@gyaani/dsh-host-apiproxy/api'
 import { RpcId } from '@gyaani/dsh-host-apiproxy/api/rpc'
 import { createApiProxy } from '@gyaani/dsh-host-apiproxy'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
+import { PROXY_OWNER_CONFIG } from './owner.ts'
 
 declare module '@gyaani/dsh-session-projection/types' {
   interface SessionProjectionMap {
@@ -49,6 +52,7 @@ const lastUserUnit = (): ProjectionDefinition<'test/last-user', LastUserState> =
 
 async function harness(withRegistry: boolean): Promise<{ ctx: Context; session: Session }> {
   const ctx = new Context()
+  await ctx.plugin(FixedSessionOwner, PROXY_OWNER_CONFIG)
   await ctx.plugin(SessionStore)
   await ctx.plugin(UserQuestionService)
   await ctx.plugin(AgentRegistry)
@@ -223,7 +227,7 @@ describe('session.list projections column', () => {
     const coldId = SessionId('session-cold-listing')
     const load = () => { throw new Error('list must not load event logs') }
     ctx.provide('sessionPersistence', {
-      list: async () => [{ version: 0, id: coldId, createdAt: 5, cwd: '/tmp' }],
+      list: async () => [{ version: SESSION_FORMAT_VERSION, id: coldId, createdAt: 5, cwd: '/tmp' }],
       locate: () => undefined,
       load,
       inspect: load,
@@ -247,7 +251,7 @@ describe('session.list projections column', () => {
     const { ctx } = await harness(true)
     const coldId = SessionId('session-cold-uncached')
     ctx.provide('sessionPersistence', {
-      list: async () => [{ version: 0, id: coldId, createdAt: 5, cwd: '/tmp' }],
+      list: async () => [{ version: SESSION_FORMAT_VERSION, id: coldId, createdAt: 5, cwd: '/tmp' }],
       locate: () => undefined,
     } as never)
     const response = await api(ctx).sessions.list(request({}))

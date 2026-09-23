@@ -4,10 +4,12 @@ import * as CommandInvariant from '@gyaani/dsh-commands/invariant'
 import InvariantRegistry, { InvariantError } from '@gyaani/dsh-invariants'
 import SessionStore, { SessionId, type Session } from '@gyaani/dsh-session'
 import { CommandId } from '@gyaani/dsh-commands'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 async function mount(installCompanion = true): Promise<{ ctx: Context; session: Session }> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   const session = ctx.sessions.create(SessionId('commands-invariant'))
   await ctx.plugin(InvariantRegistry, { enabled: true })
   if (installCompanion) await ctx.plugin(CommandInvariant)

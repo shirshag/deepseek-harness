@@ -23,7 +23,7 @@ import { Zip, ZipDeflate } from 'fflate'
 import type { Context } from '@gyaani/cordis'
 import type { AttachmentStore, ImageAttachmentRef } from '@gyaani/dsh-attachment'
 import type { SessionLineageNode, SessionQueryEngine } from '@gyaani/dsh-session-query'
-import type { SessionId, SessionStore } from '@gyaani/dsh-session'
+import type { SessionId, SessionOwner, SessionStore } from '@gyaani/dsh-session'
 import type { SessionPersistence, SessionRawArtifact } from '@gyaani/dsh-session-persistence'
 
 /** Valid fflate DEFLATE levels accepted by session-log export. */
@@ -209,6 +209,7 @@ export function sessionLogZipFilename(sessionId: string): string {
  * entry per attachment id). The host holds at most one descendant's artifact
  * text and one media object at a time beyond the root.
  * @param deps - the mounted export services (the caller answered 500 before this runs).
+ * @param owner - the verified caller, authorizing every descendant and artifact read.
  * @param root - the already-read root artifact (read by the caller so the
  * missing-session path can answer cleanly before streaming starts).
  * @param sessionId - the root session id.
@@ -218,6 +219,7 @@ export function sessionLogZipFilename(sessionId: string): string {
  */
 export async function* sessionLogZipEntries(
   deps: SessionLogExportReady,
+  owner: SessionOwner,
   root: SessionRawArtifact,
   sessionId: SessionId,
   includeDescendants: boolean,
@@ -240,7 +242,7 @@ export async function* sessionLogZipEntries(
         if (seen.has(id)) continue
         seen.add(id)
         await flushLiveSessionLog(deps, id, signal)
-        const raw = await deps.sessionPersistence.readRaw(id, signal)
+        const raw = await deps.sessionPersistence.readRaw(owner, id, signal)
         signal?.throwIfAborted()
         if (raw === undefined) {
           throw new Error(`subagent "${id}" has no stored log artifact`)
@@ -253,7 +255,7 @@ export async function* sessionLogZipEntries(
         yield* collect(node.descendants)
       }
     }
-    const lineage = await deps.sessionQuery.traceSession(sessionId, signal)
+    const lineage = await deps.sessionQuery.traceSession(owner, sessionId, signal)
     signal?.throwIfAborted()
     yield* collect(lineage.descendants)
   }
@@ -378,6 +380,7 @@ async function pushArtifactChunks(
  * archive bytes arrive incrementally. A descendant that fails to read errors
  * the stream (fail-loud, never silent under-export).
  * @param deps - the mounted export services (the caller answered 500 before this runs).
+ * @param owner - the verified caller, authorizing every descendant and artifact read.
  * @param root - the already-read root artifact (first zip entry).
  * @param sessionId - the root session id.
  * @param includeDescendants - whether to include every subagent descendant.
@@ -387,6 +390,7 @@ async function pushArtifactChunks(
  */
 export function streamSessionLogZip(
   deps: SessionLogExportReady,
+  owner: SessionOwner,
   root: SessionRawArtifact,
   sessionId: SessionId,
   includeDescendants: boolean,
@@ -422,7 +426,7 @@ export function streamSessionLogZip(
       zip = archive
       void (async () => {
         try {
-          for await (const entry of sessionLogZipEntries(deps, root, sessionId, includeDescendants, producerSignal)) {
+          for await (const entry of sessionLogZipEntries(deps, owner, root, sessionId, includeDescendants, producerSignal)) {
             const deflate = new ZipDeflate(entry.path, { level: compressionLevel })
             archive.add(deflate)
             if ('content' in entry) {

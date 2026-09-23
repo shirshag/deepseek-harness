@@ -7,6 +7,7 @@ import type { Browser, Page } from 'playwright'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
 import {
+  SCAFFOLD_OWNER,
   captureStableAria, compareOrRefreshGolden, launchWebScaffold, seedBlankSession,
   watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
@@ -29,10 +30,10 @@ describe('web e2e: cold blank Session visibility', () => {
     const cwd = join(scaffold.workspaceCwd, WORKSPACE_NAME)
     await mkdir(cwd, { recursive: true })
     await seedBlankSession(scaffold, SESSION_ID, cwd)
-    const header = (await scaffold.ctx.sessionPersistence.list())
+    const header = (await scaffold.ctx.sessionPersistence.list(SCAFFOLD_OWNER))
       .find(candidate => candidate.id === SESSION_ID)
     if (header === undefined) throw new Error('blank Session fixture did not materialize')
-    const location = scaffold.ctx.sessionPersistence.locate(header)
+    const location = scaffold.ctx.sessionPersistence.locate(SCAFFOLD_OWNER, header)
     if (location === undefined) throw new Error('JSONL fixture has no physical artifact')
     expect((await stat(location.path)).size).toBeLessThanOrEqual(1024)
 

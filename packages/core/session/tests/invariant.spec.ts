@@ -5,10 +5,12 @@ import { createUserMessage, CallId, createMessage, createToolResultMessage, free
 import SessionStore, { SessionId, TOOL_NOT_STARTED } from '@gyaani/dsh-session'
 import * as SessionInvariant from '@gyaani/dsh-session/invariant'
 import InvariantRegistry, { InvariantError } from '@gyaani/dsh-invariants'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 async function setup(): Promise<{ ctx: Context; fiber: Awaited<ReturnType<Context['plugin']>> }> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   await ctx.plugin(InvariantRegistry)
   const fiber = await ctx.plugin(SessionInvariant)
   return { ctx, fiber }
@@ -18,6 +20,7 @@ describe('session-log invariants', () => {
   it('keeps registration global when the companion is mounted under a scope', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     await ctx.plugin(InvariantRegistry)
     let scopedCtx!: Context
     await ctx.plugin(Object.assign((inner: Context) => {

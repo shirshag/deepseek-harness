@@ -9,6 +9,7 @@ import PermissionPresetService, {
 import type { Config } from '@gyaani/dsh-permission-presets'
 import { SettingsProvider } from '@gyaani/dsh-settings'
 import type { SettingsNamespace } from '@gyaani/dsh-settings'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 /** Writable memory provider for the permission/settings lifecycle specs. */
 class MemorySettings extends SettingsProvider {
@@ -32,6 +33,7 @@ async function mounted(options: {
 } = {}): Promise<Context> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   ctx.provide('shell', {
     sandboxMode: 'bashDefault' in options ? options.bashDefault : 'workspace-write',
     resolve() { throw new Error('permission tests do not execute bash') },
@@ -50,6 +52,7 @@ function freshSession(id: string): Session {
 async function mountedStore(options: { approvalDefault?: ApprovalPolicy | undefined } = {}): Promise<Context> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   await ctx.plugin(MemorySettings)
   ctx.provide('shell', {
     sandboxMode: 'workspace-write',
@@ -244,6 +247,7 @@ describe('new-session default', () => {
   it('pins sessions that already exist when the service remounts', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     ctx.provide('shell', {
       sandboxMode: 'workspace-write',
       resolve() { throw new Error('permission tests do not execute bash') },

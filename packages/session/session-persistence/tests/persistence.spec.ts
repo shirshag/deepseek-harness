@@ -1,13 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@gyaani/cordis'
 import SessionStore, { Session, SessionId, isJsonValue } from '@gyaani/dsh-session'
-import type { SessionEvent, SessionHeader } from '@gyaani/dsh-session'
+import type { SessionEvent, SessionHeader, SessionOwner } from '@gyaani/dsh-session'
 import {
   DEFAULT_PREPARED_SESSION_CACHE_SIZE, DEFAULT_WRITE_BATCH_MAX_DELAY_MS, MAX_WRITE_BATCH_DELAY_MS,
   SessionPersistence, SessionPersistenceRevision, PersistenceCoordinator,
   type PersistenceBackend, type SessionPersistenceSnapshot, type StoredPrefix, type StoredSuffix,
 } from '../src/index.ts'
-import { runPersistenceContract, meta, oneTurnLog } from './contract.ts'
+import { CONTRACT_OWNER, CONTRACT_OWNER_CONFIG, runPersistenceContract, meta, oneTurnLog } from './contract.ts'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 import { runCoordinatorContract, type CoordinatorFixture } from './coordinator-contract.ts'
 
 /** The durable store shape: materialized sessions only (no lazy entries). */
@@ -89,7 +90,7 @@ class MemoryPersistence extends SessionPersistence implements PersistenceBackend
 
   // --- Service API (delegated to the coordinator) ---
 
-  locate(_meta: SessionHeader): undefined {
+  locate(_owner: SessionOwner, _meta: SessionHeader): undefined {
     return undefined
   }
 
@@ -101,21 +102,31 @@ class MemoryPersistence extends SessionPersistence implements PersistenceBackend
     return this.coordinator.append(id, events)
   }
 
-  override prepare(id: SessionId, signal?: AbortSignal): ReturnType<PersistenceCoordinator['prepare']> {
-    return this.coordinator.prepare(id, signal)
+  override prepare(owner: SessionOwner, id: SessionId, signal?: AbortSignal): ReturnType<PersistenceCoordinator['prepare']> {
+    return this.coordinator.prepare(owner, id, signal)
   }
 
-  load(id: SessionId): Promise<{ meta: SessionHeader; events: SessionEvent[] }> {
-    return this.coordinator.load(id).then(loaded => ({ meta: loaded.meta, events: [...loaded.events] }))
+  load(owner: SessionOwner, id: SessionId): Promise<{ meta: SessionHeader; events: SessionEvent[] }> {
+    return this.coordinator.load(owner, id).then(loaded => ({ meta: loaded.meta, events: [...loaded.events] }))
   }
 
-  inspect(id: SessionId, signal?: AbortSignal): Promise<{ meta: SessionHeader; events: SessionEvent[] }> {
-    return this.coordinator.inspect(id, signal)
+  inspect(owner: SessionOwner, id: SessionId, signal?: AbortSignal): Promise<{ meta: SessionHeader; events: SessionEvent[] }> {
+    return this.coordinator.inspect(owner, id, signal)
       .then(loaded => ({ meta: loaded.meta, events: [...loaded.events] }))
   }
 
-  readFrom(id: SessionId, fromSeq: number, signal?: AbortSignal): Promise<{ meta: SessionHeader; events: SessionEvent[] }> {
-    return this.coordinator.readFrom(id, fromSeq, signal)
+  readFrom(owner: SessionOwner, id: SessionId, fromSeq: number, signal?: AbortSignal): Promise<{ meta: SessionHeader; events: SessionEvent[] }> {
+    return this.coordinator.readFrom(owner, id, fromSeq, signal)
+  }
+
+  /** List this owner's materialized sessions (the coordinator applies the scope). */
+  list(owner: SessionOwner, signal?: AbortSignal): Promise<SessionHeader[]> {
+    return this.coordinator.list(owner, signal)
+  }
+
+  /** List this owner's materialized sessions with their change tokens. */
+  listSnapshots(owner: SessionOwner, signal?: AbortSignal): Promise<SessionPersistenceSnapshot[]> {
+    return this.coordinator.listSnapshots(owner, signal)
   }
 
   // --- PersistenceBackend hooks (the Map storage primitives) ---
@@ -161,12 +172,12 @@ class MemoryPersistence extends SessionPersistence implements PersistenceBackend
     if (closers.length > 0) entry.events.push(...structuredClone(closers) as SessionEvent[])
   }
 
-  async list(signal?: AbortSignal): Promise<SessionHeader[]> {
+  async listStored(signal?: AbortSignal): Promise<SessionHeader[]> {
     signal?.throwIfAborted()
     return [...this.store.values()].map(e => structuredClone(e.meta))
   }
 
-  async listSnapshots(signal?: AbortSignal): Promise<SessionPersistenceSnapshot[]> {
+  async listStoredSnapshots(signal?: AbortSignal): Promise<SessionPersistenceSnapshot[]> {
     signal?.throwIfAborted()
     return [...this.store.values()].map(entry => ({
       header: structuredClone(entry.meta),
@@ -228,8 +239,15 @@ class ControlledBackend implements PersistenceBackend<never> {
     if (entry !== undefined) entry.events.push(...structuredClone(closers) as SessionEvent[])
   }
 
-  async list(): Promise<SessionHeader[]> {
+  async listStored(): Promise<SessionHeader[]> {
     return [...this.store.values()].map(entry => structuredClone(entry.meta))
+  }
+
+  async listStoredSnapshots(): Promise<SessionPersistenceSnapshot[]> {
+    return [...this.store.values()].map(entry => ({
+      header: structuredClone(entry.meta),
+      revision: memoryRevision(entry),
+    }))
   }
 
   async close(): Promise<void> {
@@ -240,6 +258,7 @@ class ControlledBackend implements PersistenceBackend<never> {
 // Run the shared contract against the in-memory backend.
 runPersistenceContract('memory', async () => {
   const ctx = new Context()
+  await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
   await ctx.plugin(SessionStore)
   const fiber = await ctx.plugin(MemoryPersistence)
   return {
@@ -251,20 +270,21 @@ runPersistenceContract('memory', async () => {
 describe('the inherited readRaw default', () => {
   it('rejects unsupported reads distinctly from absence and honors an aborted signal', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     await ctx.plugin(MemoryPersistence)
     expect(ctx.sessionPersistence.supportsRawArtifacts).toBe(false)
     await expect(
-      ctx.sessionPersistence.readRaw(SessionId('any-session')),
+      ctx.sessionPersistence.readRaw(CONTRACT_OWNER, SessionId('any-session')),
     ).rejects.toThrow('does not expose raw artifacts')
     await expect(
-      ctx.sessionPersistence.readRaw(SessionId('any-session'), AbortSignal.abort()),
+      ctx.sessionPersistence.readRaw(CONTRACT_OWNER, SessionId('any-session'), AbortSignal.abort()),
     ).rejects.toThrow()
     // A non-Error abort reason falls back to a wrapped Error rejection.
     const controller = new AbortController()
     controller.abort('boom')
     await expect(
-      ctx.sessionPersistence.readRaw(SessionId('any-session'), controller.signal),
+      ctx.sessionPersistence.readRaw(CONTRACT_OWNER, SessionId('any-session'), controller.signal),
     ).rejects.toThrow('aborted')
   })
 })
@@ -283,6 +303,7 @@ describe('PersistenceCoordinator bounded writes', () => {
   it('cancels the batching deadline when live initialization rejects', async () => {
     vi.useFakeTimers()
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const backend = new ControlledBackend()
     const failure = new Error('initialization failed')
@@ -324,6 +345,7 @@ describe('PersistenceCoordinator bounded writes', () => {
 
   it('starts a follow-up batch for events admitted during an in-flight write', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const backend = new ControlledBackend()
     const appendGate = Promise.withResolvers<boolean>()
@@ -359,6 +381,7 @@ describe('PersistenceCoordinator bounded writes', () => {
 
   it('retries a failed overlapping background write at the explicit flush barrier', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const backend = new ControlledBackend()
     const appendGate = Promise.withResolvers<boolean>()
@@ -399,6 +422,7 @@ describe('PersistenceCoordinator bounded writes', () => {
 describe('PersistenceCoordinator stored identity', () => {
   it('rejects a mismatched backend header before repair or state publication', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const backend = new ControlledBackend()
     const requested = SessionId('requested')
@@ -416,7 +440,7 @@ describe('PersistenceCoordinator stored identity', () => {
       coordinator = new PersistenceCoordinator(inner, backend)
     }, { inject: ['sessions'] }))
     try {
-      await expect(coordinator.load(requested)).rejects.toThrow(/stored session identity mismatch/)
+      await expect(coordinator.load(CONTRACT_OWNER, requested)).rejects.toThrow(/stored session identity mismatch/)
       expect(backend.repairAttempts).toBe(0)
       expect((coordinator as unknown as CoordinatorInternals).states.size).toBe(0)
     } finally {
@@ -427,6 +451,7 @@ describe('PersistenceCoordinator stored identity', () => {
 
   it('reserves a cold id across asynchronous storage repair', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const backend = new ControlledBackend()
     const id = SessionId('cold-load-reservation')
@@ -446,7 +471,7 @@ describe('PersistenceCoordinator stored identity', () => {
     }, { inject: ['sessions'] }))
 
     try {
-      const loading = coordinator.load(id)
+      const loading = coordinator.load(CONTRACT_OWNER, id)
       await vi.waitFor(() => { expect(backend.loadAttempts).toBe(1) })
 
       await expect(ctx.plugin(Object.assign((inner: Context) => {
@@ -491,6 +516,7 @@ describe('PersistenceCoordinator session preparations', () => {
 
   it('retries invalidated prepare and load reservations', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const backend = new ControlledBackend()
     const prepareId = SessionId('prepare-reservation-retry')
@@ -508,11 +534,11 @@ describe('PersistenceCoordinator session preparations', () => {
 
     try {
       reserve.mockResolvedValueOnce(undefined)
-      const preparation = await coordinator.prepare(prepareId)
+      const preparation = await coordinator.prepare(CONTRACT_OWNER, prepareId)
       preparation[Symbol.dispose]()
 
       reserve.mockResolvedValueOnce(undefined)
-      await expect(coordinator.load(loadId)).resolves.toMatchObject({ meta: { id: loadId } })
+      await expect(coordinator.load(CONTRACT_OWNER, loadId)).resolves.toMatchObject({ meta: { id: loadId } })
     } finally {
       await fiber.dispose()
       await ctx.fiber.dispose()
@@ -521,6 +547,7 @@ describe('PersistenceCoordinator session preparations', () => {
 
   it('prefers a session that becomes live across preparation reads', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const backend = new ControlledBackend()
     const prepareId = SessionId('prepare-became-live')
@@ -541,21 +568,21 @@ describe('PersistenceCoordinator session preparations', () => {
       const prepareGet = vi.spyOn(ctx.sessions, 'get')
         .mockReturnValueOnce(undefined)
         .mockReturnValueOnce(prepareLive)
-      await expect(coordinator.prepare(prepareId)).rejects.toThrow(/while it is live/)
+      await expect(coordinator.prepare(CONTRACT_OWNER, prepareId)).rejects.toThrow(/while it is live/)
       prepareGet.mockRestore()
 
       const loadLive = Session.create(loadId, oneTurnLog(), meta(loadId))
       const loadGet = vi.spyOn(ctx.sessions, 'get')
         .mockReturnValueOnce(undefined)
         .mockReturnValueOnce(loadLive)
-      await expect(coordinator.load(loadId)).resolves.toMatchObject({ meta: { id: loadId } })
+      await expect(coordinator.load(CONTRACT_OWNER, loadId)).resolves.toMatchObject({ meta: { id: loadId } })
       loadGet.mockRestore()
 
       const inspectLive = Session.create(inspectId, oneTurnLog(), meta(inspectId))
       const inspectGet = vi.spyOn(ctx.sessions, 'get')
         .mockReturnValueOnce(undefined)
         .mockReturnValueOnce(inspectLive)
-      await expect(coordinator.inspect(inspectId)).resolves.toMatchObject({ meta: { id: inspectId } })
+      await expect(coordinator.inspect(CONTRACT_OWNER, inspectId)).resolves.toMatchObject({ meta: { id: inspectId } })
       inspectGet.mockRestore()
 
       const validatedInspectLive = Session.create(validatedInspectId, oneTurnLog(), meta(validatedInspectId))
@@ -563,7 +590,7 @@ describe('PersistenceCoordinator session preparations', () => {
         .mockReturnValueOnce(undefined)
         .mockReturnValueOnce(undefined)
         .mockReturnValueOnce(validatedInspectLive)
-      await expect(coordinator.inspect(validatedInspectId))
+      await expect(coordinator.inspect(CONTRACT_OWNER, validatedInspectId))
         .resolves.toMatchObject({ meta: { id: validatedInspectId } })
       validatedInspectGet.mockRestore()
 
@@ -572,7 +599,7 @@ describe('PersistenceCoordinator session preparations', () => {
       const failedInspectGet = vi.spyOn(ctx.sessions, 'get')
         .mockReturnValueOnce(undefined)
         .mockReturnValueOnce(failedInspectLive)
-      await expect(coordinator.inspect(failedInspectId))
+      await expect(coordinator.inspect(CONTRACT_OWNER, failedInspectId))
         .resolves.toMatchObject({ meta: { id: failedInspectId } })
       failedInspectGet.mockRestore()
     } finally {
@@ -583,6 +610,7 @@ describe('PersistenceCoordinator session preparations', () => {
 
   it('rejects a prepared commit when durable state already has a live owner', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const backend = new ControlledBackend()
     const id = SessionId('prepared-commit-live-owner')
@@ -608,7 +636,7 @@ describe('PersistenceCoordinator session preparations', () => {
     })
 
     try {
-      await expect(coordinator.prepare(id)).rejects.toThrow(/live persistence owner/)
+      await expect(coordinator.prepare(CONTRACT_OWNER, id)).rejects.toThrow(/live persistence owner/)
     } finally {
       await fiber.dispose()
       await ctx.fiber.dispose()
@@ -617,6 +645,7 @@ describe('PersistenceCoordinator session preparations', () => {
 
   it('rejects publication after a preparation state no longer matches', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const backend = new ControlledBackend()
     const id = SessionId('prepared-publication-mismatch')
@@ -625,7 +654,7 @@ describe('PersistenceCoordinator session preparations', () => {
     const fiber = await ctx.plugin(Object.assign((inner: Context) => {
       coordinator = new PersistenceCoordinator(inner, backend)
     }, { inject: ['sessions'] }))
-    const preparation = await coordinator.prepare(id)
+    const preparation = await coordinator.prepare(CONTRACT_OWNER, id)
     const preparations = (coordinator as unknown as {
       preparations: {
         reservationFor: (session: Session) => { state: { cursor: number } } | undefined
@@ -648,6 +677,7 @@ describe('PersistenceCoordinator session preparations', () => {
 
   it('observes a restored suffix initialization failure', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const backend = new ControlledBackend()
     const id = SessionId('prepared-suffix-init-failure')
@@ -656,7 +686,7 @@ describe('PersistenceCoordinator session preparations', () => {
     const fiber = await ctx.plugin(Object.assign((inner: Context) => {
       coordinator = new PersistenceCoordinator(inner, backend)
     }, { inject: ['sessions'] }))
-    const preparation = await coordinator.prepare(id)
+    const preparation = await coordinator.prepare(CONTRACT_OWNER, id)
     const internals = coordinator as unknown as {
       preparations: { reservationFor: (session: Session) => object | undefined }
       attachPrepared: (session: Session, reservation: object) => { init: Promise<void> }
@@ -679,6 +709,7 @@ describe('PersistenceCoordinator session preparations', () => {
 
   it('writes new events after publishing a preparation with no unpublished suffix', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const backend = new ControlledBackend()
     const id = SessionId('prepared-live-write')
@@ -691,7 +722,7 @@ describe('PersistenceCoordinator session preparations', () => {
     const fiber = await ctx.plugin(Object.assign((inner: Context) => {
       coordinator = new PersistenceCoordinator(inner, backend)
     }, { inject: ['sessions'] }))
-    const preparation = await coordinator.prepare(id)
+    const preparation = await coordinator.prepare(CONTRACT_OWNER, id)
     const detach = ctx.sessions.enter(preparation.session)
 
     try {
@@ -712,6 +743,7 @@ describe('PersistenceCoordinator session preparations', () => {
 
   it('reuses the exact Session from inspect through repeated unpublished prepare calls', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const backend = new ControlledBackend()
     const id = SessionId('inspect-prepare-reuse')
@@ -724,14 +756,14 @@ describe('PersistenceCoordinator session preparations', () => {
     let second: Awaited<ReturnType<typeof coordinator.prepare>> | undefined
 
     try {
-      const inspected = await coordinator.inspect(id)
-      first = await coordinator.prepare(id)
+      const inspected = await coordinator.inspect(CONTRACT_OWNER, id)
+      first = await coordinator.prepare(CONTRACT_OWNER, id)
 
       expect(backend.loadAttempts).toBe(1)
       expect(first.session.events[0]).toBe(inspected.events[0])
 
       first[Symbol.dispose]()
-      second = await coordinator.prepare(id)
+      second = await coordinator.prepare(CONTRACT_OWNER, id)
       expect(second.session).toBe(first.session)
       expect(backend.loadAttempts).toBe(1)
     } finally {
@@ -744,6 +776,7 @@ describe('PersistenceCoordinator session preparations', () => {
 
   it('reloads a cached inspection after the durable revision changes', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const backend = new ControlledBackend()
     const id = SessionId('inspect-revision-refresh')
@@ -754,13 +787,13 @@ describe('PersistenceCoordinator session preparations', () => {
     }, { inject: ['sessions'] }))
 
     try {
-      const first = await coordinator.inspect(id)
+      const first = await coordinator.inspect(CONTRACT_OWNER, id)
       backend.store.get(id)!.events.push(
         { type: 'turn/start', seq: 6, time: 7, data: { turn: 2 } },
         { type: 'turn/end', seq: 7, time: 8, data: { turn: 2, reason: { kind: 'completed' } } },
       )
 
-      const refreshed = await coordinator.inspect(id)
+      const refreshed = await coordinator.inspect(CONTRACT_OWNER, id)
       expect(refreshed.events).toHaveLength(8)
       expect(refreshed.events[0]).not.toBe(first.events[0])
       expect(backend.loadAttempts).toBe(2)
@@ -772,6 +805,7 @@ describe('PersistenceCoordinator session preparations', () => {
 
   it('does not restore from a cached inspection after the durable revision changes', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const backend = new ControlledBackend()
     const id = SessionId('prepare-revision-refresh')
@@ -783,13 +817,13 @@ describe('PersistenceCoordinator session preparations', () => {
     let preparation: Awaited<ReturnType<typeof coordinator.prepare>> | undefined
 
     try {
-      const inspected = await coordinator.inspect(id)
+      const inspected = await coordinator.inspect(CONTRACT_OWNER, id)
       backend.store.get(id)!.events.push(
         { type: 'turn/start', seq: 6, time: 7, data: { turn: 2 } },
         { type: 'turn/end', seq: 7, time: 8, data: { turn: 2, reason: { kind: 'completed' } } },
       )
 
-      preparation = await coordinator.prepare(id)
+      preparation = await coordinator.prepare(CONTRACT_OWNER, id)
       expect(preparation.session.events).toHaveLength(9)
       expect(preparation.session.events[0]).not.toBe(inspected.events[0])
       expect(backend.loadAttempts).toBe(2)
@@ -802,6 +836,7 @@ describe('PersistenceCoordinator session preparations', () => {
 
   it('retains a reserved preparation when inspection observes a newer external revision', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const backend = new ControlledBackend()
     const id = SessionId('reserved-inspect-revision-race')
@@ -814,14 +849,14 @@ describe('PersistenceCoordinator session preparations', () => {
     let detach: (() => void) | undefined
 
     try {
-      const cached = await coordinator.inspect(id)
-      preparation = await coordinator.prepare(id)
+      const cached = await coordinator.inspect(CONTRACT_OWNER, id)
+      preparation = await coordinator.prepare(CONTRACT_OWNER, id)
       backend.store.get(id)!.events.push(
         { type: 'turn/start', seq: 6, time: 7, data: { turn: 2 } },
         { type: 'turn/end', seq: 7, time: 8, data: { turn: 2, reason: { kind: 'completed' } } },
       )
 
-      await expect(coordinator.inspect(id)).resolves.toBe(cached)
+      await expect(coordinator.inspect(CONTRACT_OWNER, id)).resolves.toBe(cached)
       const preparations = (coordinator as unknown as {
         preparations: { reservationFor: (session: Session) => object | undefined }
       }).preparations
@@ -840,6 +875,7 @@ describe('PersistenceCoordinator session preparations', () => {
 
   it('queues a same-tick cold append behind preparation readiness', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const backend = new ControlledBackend()
     const id = SessionId('inspect-cold-append-race')
@@ -850,7 +886,7 @@ describe('PersistenceCoordinator session preparations', () => {
     }, { inject: ['sessions'] }))
 
     try {
-      const inspection = coordinator.inspect(id)
+      const inspection = coordinator.inspect(CONTRACT_OWNER, id)
       const append = coordinator.append(id, [{
         type: 'turn/start',
         seq: oneTurnLog().length,
@@ -873,6 +909,7 @@ describe('PersistenceCoordinator session preparations', () => {
 
   it('allows a same-tick cold append to start before inspection', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const backend = new ControlledBackend()
     const id = SessionId('cold-append-inspect-race')
@@ -889,7 +926,7 @@ describe('PersistenceCoordinator session preparations', () => {
         time: 7,
         data: { turn: 2 },
       }])
-      const inspection = coordinator.inspect(id)
+      const inspection = coordinator.inspect(CONTRACT_OWNER, id)
 
       await expect(append).resolves.toBeUndefined()
       await expect(inspection).resolves.toMatchObject({
@@ -906,6 +943,7 @@ describe('PersistenceCoordinator session preparations', () => {
 
   it('retries cold append adoption when the prepared revision becomes stale', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const backend = new ControlledBackend()
     const id = SessionId('append-adoption-revision-refresh')
@@ -938,6 +976,7 @@ describe('PersistenceCoordinator session preparations', () => {
 
   it('inspects an open live turn without balancing it', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const backend = new ControlledBackend()
     let coordinator!: PersistenceCoordinator<never>
@@ -949,10 +988,10 @@ describe('PersistenceCoordinator session preparations', () => {
       const session = ctx.sessions.create(SessionId('inspect-live-open-turn'))
       session.append('turn/start', { turn: 1 })
 
-      const inspected = await coordinator.inspect(session.id)
+      const inspected = await coordinator.inspect(CONTRACT_OWNER, session.id)
       expect(inspected.events).toBe(session.events)
       expect(inspected.events.map(event => event.type)).toEqual(['turn/start'])
-      await expect(coordinator.load(session.id)).rejects.toThrow(/live turn is open/)
+      await expect(coordinator.load(CONTRACT_OWNER, session.id)).rejects.toThrow(/live turn is open/)
     } finally {
       await fiber.dispose()
       await ctx.fiber.dispose()
@@ -961,6 +1000,7 @@ describe('PersistenceCoordinator session preparations', () => {
 
   it('keeps synthetic recovery in memory during inspect and commits it only once on prepare', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const backend = new ControlledBackend()
     const id = SessionId('inspect-repair-commit')
@@ -981,17 +1021,17 @@ describe('PersistenceCoordinator session preparations', () => {
     let second: Awaited<ReturnType<typeof coordinator.prepare>> | undefined
 
     try {
-      const inspected = await coordinator.inspect(id)
+      const inspected = await coordinator.inspect(CONTRACT_OWNER, id)
       expect(inspected.events.map(event => event.type)).toEqual(['turn/start', 'turn/end'])
       expect(backend.store.get(id)?.events.map(event => event.type)).toEqual(['turn/start'])
       expect(backend.repairAttempts).toBe(0)
 
-      first = await coordinator.prepare(id)
+      first = await coordinator.prepare(CONTRACT_OWNER, id)
       expect(backend.repairAttempts).toBe(1)
       expect(backend.store.get(id)?.events.map(event => event.type)).toEqual(['turn/start', 'turn/end'])
       first[Symbol.dispose]()
 
-      second = await coordinator.prepare(id)
+      second = await coordinator.prepare(CONTRACT_OWNER, id)
       expect(second.session).toBe(first.session)
       expect(backend.loadAttempts).toBe(2)
       expect(backend.repairAttempts).toBe(1)
@@ -1005,6 +1045,7 @@ describe('PersistenceCoordinator session preparations', () => {
 
   it('reloads the committed graph when another writer appends after repair', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const backend = new ControlledBackend()
     const id = SessionId('repair-external-append')
@@ -1030,7 +1071,7 @@ describe('PersistenceCoordinator session preparations', () => {
     let preparation: Awaited<ReturnType<typeof coordinator.prepare>> | undefined
 
     try {
-      preparation = await coordinator.prepare(id)
+      preparation = await coordinator.prepare(CONTRACT_OWNER, id)
 
       expect(preparation.session.events.map(event => event.type)).toEqual([
         'turn/start',
@@ -1050,6 +1091,7 @@ describe('PersistenceCoordinator session preparations', () => {
 
   it('rejects preparation when storage disappears during the post-repair reload', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const backend = new ControlledBackend()
     const id = SessionId('repair-disappeared')
@@ -1068,7 +1110,7 @@ describe('PersistenceCoordinator session preparations', () => {
     }, { inject: ['sessions'] }))
 
     try {
-      await expect(coordinator.prepare(id)).rejects.toThrow(/not found/)
+      await expect(coordinator.prepare(CONTRACT_OWNER, id)).rejects.toThrow(/not found/)
       expect(backend.repairAttempts).toBe(1)
       expect(backend.loadAttempts).toBe(2)
     } finally {
@@ -1079,6 +1121,7 @@ describe('PersistenceCoordinator session preparations', () => {
 
   it('waits for an existing reservation and reuses it after release', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const backend = new ControlledBackend()
     const id = SessionId('prepare-reservation-wait')
@@ -1091,9 +1134,9 @@ describe('PersistenceCoordinator session preparations', () => {
     let second: Awaited<ReturnType<typeof coordinator.prepare>> | undefined
 
     try {
-      first = await coordinator.prepare(id)
+      first = await coordinator.prepare(CONTRACT_OWNER, id)
       let secondResolved = false
-      const waiting = coordinator.prepare(id).then((preparation) => {
+      const waiting = coordinator.prepare(CONTRACT_OWNER, id).then((preparation) => {
         secondResolved = true
         return preparation
       })
@@ -1114,6 +1157,7 @@ describe('PersistenceCoordinator session preparations', () => {
 
   it('evicts only ready preparations by LRU capacity', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const backend = new ControlledBackend()
     const firstId = SessionId('preparation-lru-first')
@@ -1129,9 +1173,9 @@ describe('PersistenceCoordinator session preparations', () => {
     }, { inject: ['sessions'] }))
 
     try {
-      await coordinator.inspect(firstId)
-      await coordinator.inspect(secondId)
-      await coordinator.inspect(firstId)
+      await coordinator.inspect(CONTRACT_OWNER, firstId)
+      await coordinator.inspect(CONTRACT_OWNER, secondId)
+      await coordinator.inspect(CONTRACT_OWNER, firstId)
       expect(backend.loadAttempts).toBe(3)
     } finally {
       await fiber.dispose()
@@ -1141,6 +1185,7 @@ describe('PersistenceCoordinator session preparations', () => {
 
   it('rejects append while an unpublished preparation owns the persisted cursor', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const backend = new ControlledBackend()
     const id = SessionId('reserved-append')
@@ -1152,7 +1197,7 @@ describe('PersistenceCoordinator session preparations', () => {
     let preparation: Awaited<ReturnType<typeof coordinator.prepare>> | undefined
 
     try {
-      preparation = await coordinator.prepare(id)
+      preparation = await coordinator.prepare(CONTRACT_OWNER, id)
       await expect(coordinator.append(id, [{
         type: 'turn/start',
         seq: oneTurnLog().length,
@@ -1170,6 +1215,7 @@ describe('PersistenceCoordinator session preparations', () => {
 describe('PersistenceCoordinator observation cancellation', () => {
   it('promptly rejects a queued inspect without invoking it and keeps the same-id chain healthy', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const backend = new ControlledBackend()
     const id = SessionId('queued-inspect-cancellation')
@@ -1184,11 +1230,11 @@ describe('PersistenceCoordinator observation cancellation', () => {
     }, { inject: ['sessions'] }))
 
     try {
-      const prior = coordinator.inspect(id)
+      const prior = coordinator.inspect(CONTRACT_OWNER, id)
       await vi.waitFor(() => { expect(backend.loadAttempts).toBe(1) })
       const controller = new AbortController()
       const reason = new Error('queued inspect cancelled')
-      const queued = coordinator.inspect(id, controller.signal)
+      const queued = coordinator.inspect(CONTRACT_OWNER, id, controller.signal)
       let observedReason: unknown
       const observedAbort = queued.catch((error: unknown) => {
         observedReason = error
@@ -1198,7 +1244,7 @@ describe('PersistenceCoordinator observation cancellation', () => {
 
       await vi.waitFor(() => { expect(observedReason).toBe(reason) })
       expect(backend.loadAttempts).toBe(1)
-      const subsequent = coordinator.inspect(id)
+      const subsequent = coordinator.inspect(CONTRACT_OWNER, id)
       expect(backend.loadAttempts).toBe(1)
 
       loadGate.resolve(true)
@@ -1218,6 +1264,7 @@ describe('PersistenceCoordinator observation cancellation', () => {
 
   it('keeps a shared cold read alive when its creating inspect is cancelled', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const backend = new ControlledBackend()
     const id = SessionId('creating-inspect-cancellation')
@@ -1233,9 +1280,9 @@ describe('PersistenceCoordinator observation cancellation', () => {
     try {
       const controller = new AbortController()
       const reason = new Error('creating inspect cancelled')
-      const inspection = coordinator.inspect(id, controller.signal)
+      const inspection = coordinator.inspect(CONTRACT_OWNER, id, controller.signal)
       await vi.waitFor(() => { expect(backend.loadAttempts).toBe(1) })
-      const reservation = coordinator.prepare(id)
+      const reservation = coordinator.prepare(CONTRACT_OWNER, id)
 
       controller.abort(reason)
       await expect(inspection).rejects.toBe(reason)
@@ -1253,6 +1300,7 @@ describe('PersistenceCoordinator observation cancellation', () => {
 
   it('preserves inspect cancellation when the session concurrently becomes live', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const backend = new ControlledBackend()
     const id = SessionId('cancelled-inspect-became-live')
@@ -1273,7 +1321,7 @@ describe('PersistenceCoordinator observation cancellation', () => {
       .mockReturnValueOnce(live)
 
     try {
-      await expect(coordinator.inspect(id, controller.signal)).rejects.toBe(reason)
+      await expect(coordinator.inspect(CONTRACT_OWNER, id, controller.signal)).rejects.toBe(reason)
     } finally {
       get.mockRestore()
       await fiber.dispose()
@@ -1283,6 +1331,7 @@ describe('PersistenceCoordinator observation cancellation', () => {
 
   it('readFrom via the seek hook: serves the suffix, maps undefined to not-found, and relays hook failures by abort state', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const backend = new ControlledBackend()
     const id = SessionId('seek-read-from')
@@ -1300,15 +1349,15 @@ describe('PersistenceCoordinator observation cancellation', () => {
         if (entry === undefined) return undefined
         return { meta: structuredClone(entry.meta), events: entry.events.filter(e => e.seq >= fromSeq) }
       }
-      const suffix = await coordinator.readFrom(id, 3)
+      const suffix = await coordinator.readFrom(CONTRACT_OWNER, id, 3)
       expect(suffix.events).toEqual(log.slice(3))
       // The hook's `undefined` is the backend contract's not-found result.
-      await expect(coordinator.readFrom(SessionId('missing-seek'), 0)).rejects.toThrow('not found')
+      await expect(coordinator.readFrom(CONTRACT_OWNER, SessionId('missing-seek'), 0)).rejects.toThrow('not found')
 
       // A hook failure with no cancellation in play propagates as-is.
       const hookFailure = new Error('seek backend exploded')
       backend.seekHook = () => Promise.reject(hookFailure)
-      await expect(coordinator.readFrom(id, 0)).rejects.toBe(hookFailure)
+      await expect(coordinator.readFrom(CONTRACT_OWNER, id, 0)).rejects.toBe(hookFailure)
 
       // A hook failure after cancellation surfaces the caller's abort reason,
       // not the backend's internal teardown error. The abort fires only once
@@ -1322,7 +1371,7 @@ describe('PersistenceCoordinator observation cancellation', () => {
         await new Promise<void>((resolve) => { signal?.addEventListener('abort', () => { resolve() }, { once: true }) })
         throw new Error('backend teardown after abort')
       }
-      const pending = coordinator.readFrom(id, 0, controller.signal)
+      const pending = coordinator.readFrom(CONTRACT_OWNER, id, 0, controller.signal)
       const observed = pending.catch((error: unknown) => error)
       await vi.waitFor(() => { expect(hookEntered).toBe(true) })
       controller.abort(reason)
@@ -1335,6 +1384,7 @@ describe('PersistenceCoordinator observation cancellation', () => {
 
   it('rejects a cancelled inspect while an in-flight retirement drain is still pending', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const backend = new ControlledBackend()
     let coordinator!: PersistenceCoordinator<never>
@@ -1361,7 +1411,7 @@ describe('PersistenceCoordinator observation cancellation', () => {
 
       const controller = new AbortController()
       const reason = new Error('inspect cancelled during retirement')
-      const pending = coordinator.inspect(id, controller.signal)
+      const pending = coordinator.inspect(CONTRACT_OWNER, id, controller.signal)
       let observedReason: unknown
       const observed = pending.catch((error: unknown) => { observedReason = error })
 
@@ -1385,6 +1435,7 @@ describe('PersistenceCoordinator observation cancellation', () => {
 describe('PersistenceCoordinator retirement', () => {
   it('a retiring unmaterialized owner without buffered events releases its id', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const backend = new ControlledBackend()
     const backendFiber = await ctx.plugin(Object.assign((inner: Context) => {
@@ -1420,6 +1471,7 @@ describe('PersistenceCoordinator retirement', () => {
 
   it('a superseded retirement leaves the successor lifecycle\'s pending drain in place', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const backend = new ControlledBackend()
     let coordinator!: PersistenceCoordinator<never>
@@ -1448,7 +1500,7 @@ describe('PersistenceCoordinator retirement', () => {
         await readGate.promise
         return undefined
       }
-      const parked = coordinator.readFrom(id, 0).catch((error: unknown) => error)
+      const parked = coordinator.readFrom(CONTRACT_OWNER, id, 0).catch((error: unknown) => error)
       await readEntered.promise
 
       // First retirement queues behind the gate and stays pending.
@@ -1482,6 +1534,7 @@ describe('PersistenceCoordinator retirement', () => {
 
   it('a replacement queued before retirement cleanup still collides with the live owner', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const backend = new ControlledBackend()
     const backendFiber = await ctx.plugin(Object.assign((inner: Context) => {
@@ -1520,6 +1573,7 @@ describe('PersistenceCoordinator retirement', () => {
 
   it('a racing cold load survives retirement cleanup and rejects same-id reuse', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const backend = new ControlledBackend()
     let coordinator!: PersistenceCoordinator<never>
@@ -1543,7 +1597,7 @@ describe('PersistenceCoordinator retirement', () => {
       await firstFiber.dispose()
       const baselineLoads = backend.loadAttempts
       backend.beforeLoadStored = async () => { await loadGate.promise }
-      const coldLoad = coordinator.load(id)
+      const coldLoad = coordinator.load(CONTRACT_OWNER, id)
 
       appendGate.resolve(true)
       await vi.waitFor(() => { expect(backend.loadAttempts).toBe(baselineLoads + 1) })
@@ -1575,6 +1629,7 @@ describe('PersistenceCoordinator retirement', () => {
 
   it('a settled chain tail cannot delete a newer operation for the same id', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const backend = new ControlledBackend()
     let coordinator!: PersistenceCoordinator<never>
@@ -1623,6 +1678,7 @@ describe('PersistenceCoordinator retirement', () => {
 
   it('backend teardown retries a failed session retirement before close', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const backend = new ControlledBackend()
     let coordinator!: PersistenceCoordinator<never>
@@ -1669,6 +1725,7 @@ describe('PersistenceCoordinator retirement', () => {
 
   it('backend teardown waits for an in-flight session retirement before close', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const backend = new ControlledBackend()
     let coordinator!: PersistenceCoordinator<never>
@@ -1716,6 +1773,7 @@ describe('PersistenceCoordinator retirement', () => {
 
   it('backend teardown waits for a detached public append before close', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const backend = new ControlledBackend()
     let coordinator!: PersistenceCoordinator<never>
@@ -1759,6 +1817,7 @@ describe('PersistenceCoordinator retirement', () => {
 describe('SessionPersistence service registration', () => {
   it('provides a cancellation-aware default preparation for simple backends', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const fiber = await ctx.plugin(MemoryPersistence)
     const m = meta('default-preparation')
@@ -1766,25 +1825,25 @@ describe('SessionPersistence service registration', () => {
     await ctx.sessionPersistence.append(m.id, oneTurnLog())
     const defaultPrepare = SessionPersistence.prototype.prepare.bind(ctx.sessionPersistence)
 
-    const preparation = await defaultPrepare(m.id)
+    const preparation = await defaultPrepare(CONTRACT_OWNER, m.id)
     expect(preparation.session.header).toEqual(m)
     preparation[Symbol.dispose]()
 
     const preAborted = new AbortController()
     const preAbortReason = new Error('pre-aborted preparation')
     preAborted.abort(preAbortReason)
-    await expect(defaultPrepare(m.id, preAborted.signal))
+    await expect(defaultPrepare(CONTRACT_OWNER, m.id, preAborted.signal))
       .rejects.toBe(preAbortReason)
 
     const postAborted = new AbortController()
     const postAbortReason = new Error('post-load preparation abort')
     const originalLoad = ctx.sessionPersistence.load.bind(ctx.sessionPersistence)
-    ctx.sessionPersistence.load = async (id) => {
-      const loaded = await originalLoad(id)
+    ctx.sessionPersistence.load = async (owner, id) => {
+      const loaded = await originalLoad(owner, id)
       postAborted.abort(postAbortReason)
       return loaded
     }
-    await expect(defaultPrepare(m.id, postAborted.signal))
+    await expect(defaultPrepare(CONTRACT_OWNER, m.id, postAborted.signal))
       .rejects.toBe(postAbortReason)
 
     await fiber.dispose()
@@ -1797,12 +1856,13 @@ describe('SessionPersistence service registration', () => {
       load: () => Promise.resolve({ meta: meta(id), events: oneTurnLog() }),
     } as unknown as SessionPersistence
 
-    await expect(SessionPersistence.prototype.prepare.call(persistence, id))
+    await expect(SessionPersistence.prototype.prepare.call(persistence, CONTRACT_OWNER, id))
       .rejects.toThrow(/SessionStore is not configured/)
   })
 
   it('registers as ctx.sessionPersistence and is removed on fiber dispose (HMR safety)', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const fiber = await ctx.plugin(MemoryPersistence)
     expect(ctx.sessionPersistence).toBeInstanceOf(SessionPersistence)
@@ -1813,18 +1873,20 @@ describe('SessionPersistence service registration', () => {
 
   it('round-trips through the registered service instance', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const fiber = await ctx.plugin(MemoryPersistence)
     const m = meta('reg')
     await ctx.sessionPersistence.create(m)
     await ctx.sessionPersistence.append(m.id, oneTurnLog())
-    const loaded = await ctx.sessionPersistence.load(m.id)
+    const loaded = await ctx.sessionPersistence.load(CONTRACT_OWNER, m.id)
     expect(loaded.events).toHaveLength(6)
     await fiber.dispose()
   })
 
   it('rejects non-JSON session metadata before registering lazy state', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const fiber = await ctx.plugin(MemoryPersistence)
     const invalid = { ...meta('invalid-meta'), createdAt: 1n as unknown as number }
@@ -1836,6 +1898,7 @@ describe('SessionPersistence service registration', () => {
 
   it('rejects a legacy header delta from a pre-change live producer', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const fiber = await ctx.plugin(MemoryPersistence)
     const session = ctx.sessions.create(SessionId('legacy-live'), { meta: { cwd: '/legacy' } })
@@ -1850,6 +1913,7 @@ describe('SessionPersistence service registration', () => {
 
   it('rejects a legacy fallback header buffered by a pre-change live producer', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const fiber = await ctx.plugin(MemoryPersistence)
     const session = ctx.sessions.create(SessionId('legacy-fallback-live'), { meta: { cwd: '/legacy' } })
@@ -1867,6 +1931,7 @@ describe('SessionPersistence service registration', () => {
     const legacy = legacyHeaderDelta()
     const store: MemoryStore = new Map([[id, { meta: m, events: [legacy] }]])
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     // A current live session cannot carry the obsolete event in its seed, but
     // HMR still has to identify the persisted prefix as unsupported rather than
@@ -1884,10 +1949,11 @@ describe('SessionPersistence service registration', () => {
     const m = meta(id, '/legacy')
     const store: MemoryStore = new Map([[id, { meta: m, events: [legacyFallbackHeader()] }]])
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const fiber = await ctx.plugin(MemoryPersistence, { store })
 
-    await expect(ctx.sessionPersistence.load(id))
+    await expect(ctx.sessionPersistence.load(CONTRACT_OWNER, id))
       .rejects.toThrow('unsupported legacy request/header reason "fallback" at seq 0')
     await fiber.dispose()
   })
@@ -1897,16 +1963,18 @@ describe('SessionPersistence service registration', () => {
     const m = meta(id, '/legacy')
     const store: MemoryStore = new Map([[id, { meta: m, events: [legacyModeSet()] }]])
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const fiber = await ctx.plugin(MemoryPersistence, { store })
 
-    await expect(ctx.sessionPersistence.load(id))
+    await expect(ctx.sessionPersistence.load(CONTRACT_OWNER, id))
       .rejects.toThrow('unsupported legacy mode/set event at seq 0')
     await fiber.dispose()
   })
 
   it('retires all coordinator bookkeeping for disposed sessions', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const fiber = await ctx.plugin(MemoryPersistence)
     const { coordinator } = ctx.sessionPersistence as unknown as { coordinator: CoordinatorInternals }

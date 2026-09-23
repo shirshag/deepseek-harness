@@ -5,7 +5,7 @@
  */
 
 import { Context, Service } from '@gyaani/cordis'
-import { Session, snapshotSessionEvent, type SessionId } from '@gyaani/dsh-session'
+import { Session, snapshotSessionEvent, type SessionId, type SessionOwner } from '@gyaani/dsh-session'
 import { foldSessionTitle } from '@gyaani/dsh-session-title'
 import type { SessionTitleSnapshot } from '@gyaani/dsh-session-title'
 import type {
@@ -106,43 +106,49 @@ export abstract class SessionQueryEngine extends Service {
 
   /**
    * Search the live-preferred logical corpus and group by session.
+   * @param owner - the principal this call is authorized as; the scope it may read.
    * @param request - query text, metadata filters, page size, and cursor.
    * @param exec - optional cancellation control.
    * @returns session hits ranked by their strongest matching event.
    */
   abstract searchSessions(
+    owner: SessionOwner,
     request: SessionSearchRequest,
     exec?: SessionSearchExecContext,
   ): Promise<SessionSearchPage<SessionSearchHit>>
 
   /**
    * Search events within one live-preferred logical session.
+   * @param owner - the principal this call is authorized as; the scope it may read.
    * @param request - target session, query text, filters, page size, and cursor.
    * @param exec - optional cancellation control.
    * @returns matching event hits and their target header from one indexed generation.
    */
   abstract searchEvents(
+    owner: SessionOwner,
     request: SessionEventSearchRequest,
     exec?: SessionSearchExecContext,
   ): Promise<SessionEventSearchPage>
 
   /**
    * List the complete logical corpus using live-preferred records.
+   * @param owner - the principal this call is authorized as; the scope it may read.
    * @param signal - optional cancellation for persistence listing.
    * @returns deterministic newest-first cloned session records.
    */
-  listSessions(signal?: AbortSignal): Promise<SessionRecord[]> {
-    return this._corpus.listSessions(signal)
+  listSessions(owner: SessionOwner, signal?: AbortSignal): Promise<SessionRecord[]> {
+    return this._corpus.listSessions(owner, signal)
   }
 
   /**
    * Read and replay-validate one complete logical session log without making it live.
+   * @param owner - the principal this call is authorized as; the scope it may read.
    * @param sessionId - live or persisted session id to read.
    * @returns cloned header and complete raw event log from one observation.
    * @throws when persistence, header compatibility, or replay validation fails.
    */
-  async readSession(sessionId: SessionId): Promise<SessionLogSnapshot> {
-    const loaded = await this._corpus.load(sessionId)
+  async readSession(owner: SessionOwner, sessionId: SessionId): Promise<SessionLogSnapshot> {
+    const loaded = await this._corpus.load(owner, sessionId)
     Session.create(sessionId, loaded.events, loaded.header)
     return {
       session: structuredClone(loaded.header),
@@ -152,42 +158,48 @@ export abstract class SessionQueryEngine extends Service {
 
   /**
    * Filter the complete logical corpus with provider-independent predicates.
+   * @param owner - the principal this call is authorized as; the scope it may read.
    * @param filters - ANDed session metadata and availability clauses.
    * @param signal - optional cancellation for persistence listing.
    * @returns matching cloned records in deterministic newest-first order.
    */
   async filterSessions(
+    owner: SessionOwner,
     filters: readonly SessionResultFilter[],
     signal?: AbortSignal,
   ): Promise<SessionRecord[]> {
     const ownedFilters = materializeSessionResultFilters(filters)
-    return this._filterSessions(ownedFilters, signal)
+    return this._filterSessions(owner, ownedFilters, signal)
   }
 
   /**
    * Fold the latest log-backed title from one live-preferred logical session.
+   * @param owner - the principal this call is authorized as; the scope it may read.
    * @param sessionId - live or persisted session id to read.
    * @param signal - optional cancellation for source resolution and title folding.
    * @returns latest title snapshot, or `undefined` when the log has no title event.
    */
   async readTitle(
+    owner: SessionOwner,
     sessionId: SessionId,
     signal?: AbortSignal,
   ): Promise<SessionTitleSnapshot | undefined> {
-    return (await this.readTitleSnapshot(sessionId, signal)).title
+    return (await this.readTitleSnapshot(owner, sessionId, signal)).title
   }
 
   /**
    * Fold the latest title and return its source header from one corpus observation.
+   * @param owner - the principal this call is authorized as; the scope it may read.
    * @param sessionId - live or persisted session id to read.
    * @param signal - optional cancellation for source resolution and title folding.
    * @returns cloned source header and optional latest title snapshot.
    */
   async readTitleSnapshot(
+    owner: SessionOwner,
     sessionId: SessionId,
     signal?: AbortSignal,
   ): Promise<SessionTitleObservation> {
-    const result = (await this.readTitleSnapshots([sessionId], signal))[0] as SessionTitleObservationResult
+    const result = (await this.readTitleSnapshots(owner, [sessionId], signal))[0] as SessionTitleObservationResult
     if (result.status === 'rejected') throw result.reason
     return result.value
   }
@@ -197,15 +209,17 @@ export abstract class SessionQueryEngine extends Service {
    *
    * Results preserve first-occurrence input order. Operational failures stay
    * isolated per session, while cancellation rejects the complete operation.
+   * @param owner - the principal this call is authorized as; the scope it may read.
    * @param sessionIds - live or persisted session ids to observe.
    * @param signal - optional cancellation shared by all source reads.
    * @returns one fulfilled or rejected result per unique requested id.
    */
   async readTitleSnapshots(
+    owner: SessionOwner,
     sessionIds: readonly SessionId[],
     signal?: AbortSignal,
   ): Promise<SessionTitleObservationResult[]> {
-    return this._corpus.projectMany(sessionIds, (source): SessionTitleObservation => {
+    return this._corpus.projectMany(owner, sessionIds, (source): SessionTitleObservation => {
       const title = foldSessionTitle(source.events)
       return {
         session: structuredClone(source.header),
@@ -216,52 +230,58 @@ export abstract class SessionQueryEngine extends Service {
 
   /**
    * List lightweight raw-log event records for one logical session.
+   * @param owner - the principal this call is authorized as; the scope it may read.
    * @param sessionId - live-preferred session id to read.
    * @returns event records in ascending seq order.
    */
-  async listEvents(sessionId: SessionId): Promise<SessionEventRecord[]> {
-    const loaded = await this._corpus.load(sessionId)
+  async listEvents(owner: SessionOwner, sessionId: SessionId): Promise<SessionEventRecord[]> {
+    const loaded = await this._corpus.load(owner, sessionId)
     return tracing.eventRecords(sessionId, loaded.events)
   }
 
   /**
    * Scan first-party semantic event documents with provider-independent filters.
+   * @param owner - the principal this call is authorized as; the scope it may read.
    * @param sessionId - live-preferred session id to scan.
    * @param filters - ANDed metadata and literal-text predicates.
    * @returns matching semantic documents in ascending seq order.
    */
   async filterEvents(
+    owner: SessionOwner,
     sessionId: SessionId,
     filters: readonly SessionEventResultFilter[],
   ): Promise<SessionEventSearchDocument[]> {
     const ownedFilters = materializeSessionEventResultFilters(filters)
-    return this._filterEvents(sessionId, ownedFilters)
+    return this._filterEvents(owner, sessionId, ownedFilters)
   }
 
   private async _filterSessions(
+    owner: SessionOwner,
     filters: readonly SessionResultFilter[],
     signal?: AbortSignal,
   ): Promise<SessionRecord[]> {
-    return filterSessionResults(await this._corpus.listSessions(signal), filters)
+    return filterSessionResults(await this._corpus.listSessions(owner, signal), filters)
   }
 
   private async _filterEvents(
+    owner: SessionOwner,
     sessionId: SessionId,
     filters: readonly SessionEventResultFilter[],
   ): Promise<SessionEventSearchDocument[]> {
-    const loaded = await this._corpus.load(sessionId)
+    const loaded = await this._corpus.load(owner, sessionId)
     const documents = buildSessionEventSearchDocuments(sessionId, loaded.events)
     return filterSessionEventDocuments(documents, filters)
   }
 
   /**
    * Read one session's complete current model surface from one corpus observation.
+   * @param owner - the principal this call is authorized as; the scope it may read.
    * @param sessionId - live-preferred session id to read.
    * @returns cloned header, current surface, and the last sequence number included in the raw-log capture.
    * @throws when source resolution fails or the session surface is invalid.
    */
-  async readSurface(sessionId: SessionId): Promise<SessionSurfaceSnapshot> {
-    const loaded = await this._corpus.load(sessionId)
+  async readSurface(owner: SessionOwner, sessionId: SessionId): Promise<SessionSurfaceSnapshot> {
+    const loaded = await this._corpus.load(owner, sessionId)
     return {
       session: structuredClone(loaded.header),
       capturedThroughSeq: loaded.events.at(-1)?.seq ?? null,
@@ -271,26 +291,30 @@ export abstract class SessionQueryEngine extends Service {
 
   /**
    * Trace known ancestry and descendants from one corpus observation.
+   * @param owner - the principal this call is authorized as; the scope it may read.
    * @param sessionId - logical session id to trace.
    * @param signal - optional cancellation for persistence listing.
    * @returns a complete lineage or the first parent that could not be resolved.
    * @throws when corpus resolution fails, the target is absent, or its known ancestry cycles.
    */
-  async traceSession(sessionId: SessionId, signal?: AbortSignal): Promise<SessionLineageTrace> {
-    const records = await this._corpus.listSessions(signal)
+  async traceSession(owner: SessionOwner, sessionId: SessionId, signal?: AbortSignal): Promise<SessionLineageTrace> {
+    // `traceSession` walks ancestors; the records it walks are already this
+    // owner's, so an ancestor in another scope is simply not in the set.
+    const records = await this._corpus.listSessions(owner, signal)
     signal?.throwIfAborted()
     return tracing.traceSession(records, sessionId)
   }
 
   /**
    * Trace one event's direct positional replacements and cited source events.
+   * @param owner - the principal this call is authorized as; the scope it may read.
    * @param request - target session id and event seq.
    * @param signal - optional cancellation for persisted source resolution.
    * @returns source header, direct links, and the target's positional replacement chain.
    * @throws when source resolution fails, the target is absent, or surface/source-event validation fails.
    */
-  async traceEvent(request: SessionEventTraceRequest, signal?: AbortSignal): Promise<SessionEventTraceObservation> {
-    const loaded = await this._corpus.load(request.sessionId, signal)
+  async traceEvent(owner: SessionOwner, request: SessionEventTraceRequest, signal?: AbortSignal): Promise<SessionEventTraceObservation> {
+    const loaded = await this._corpus.load(owner, request.sessionId, signal)
     signal?.throwIfAborted()
     return {
       session: loaded.header,
@@ -300,26 +324,28 @@ export abstract class SessionQueryEngine extends Service {
 
   /**
    * Read one full event plus a bounded raw-log context window.
+   * @param owner - the principal this call is authorized as; the scope it may read.
    * @param request - target session/seq and context sizes.
    * @param signal - optional cancellation for persisted source resolution.
    * @returns cloned target and neighboring events.
    */
-  async readEvent(request: SessionEventReadRequest, signal?: AbortSignal): Promise<SessionEventWindow> {
+  async readEvent(owner: SessionOwner, request: SessionEventReadRequest, signal?: AbortSignal): Promise<SessionEventWindow> {
     const before = this._readWindow('before', request.before)
     const after = this._readWindow('after', request.after)
     const sessionId = request.sessionId
     const seq = request.seq
-    return this._readEvent(sessionId, seq, before, after, signal)
+    return this._readEvent(owner, sessionId, seq, before, after, signal)
   }
 
   private async _readEvent(
+    owner: SessionOwner,
     sessionId: SessionId,
     seq: number,
     before: number,
     after: number,
     signal?: AbortSignal,
   ): Promise<SessionEventWindow> {
-    const loaded = await this._corpus.load(sessionId, signal)
+    const loaded = await this._corpus.load(owner, sessionId, signal)
     signal?.throwIfAborted()
     const target = loaded.events[seq]
     if (target === undefined || target.seq !== seq) {

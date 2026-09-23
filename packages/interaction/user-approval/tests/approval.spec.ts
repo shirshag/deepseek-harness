@@ -8,6 +8,7 @@ import SessionStore, { Session, SessionId } from '@gyaani/dsh-session'
 import type { SessionEvent } from '@gyaani/dsh-session'
 import SystemPrompt from '@gyaani/dsh-system-prompt'
 import ApprovalService, { ApprovalOutcome, ApprovalRequest, effectiveApprovalPolicy, setApprovalPolicy } from '@gyaani/dsh-user-approval'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 /**
  * A minimal Agent stand-in — the service only reaches `agent.session.append`
@@ -116,6 +117,7 @@ describe('ApprovalService.request', () => {
   it('contains an approval/asked observer throw after append and still completes the pair', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     await ctx.plugin(ApprovalService)
     const session = ctx.sessions.create(SessionId('asked-observer-throw'))
     session.append('turn/start', { turn: 1 })
@@ -139,6 +141,7 @@ describe('ApprovalService.request', () => {
   it('contains an approval/decided observer throw after append and still resolves', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     await ctx.plugin(ApprovalService)
     const session = ctx.sessions.create(SessionId('decided-observer-throw'))
     session.append('turn/start', { turn: 1 })

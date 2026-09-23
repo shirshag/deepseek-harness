@@ -1,4 +1,5 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -27,6 +28,13 @@ describe('session-log-download real Loader composition', () => {
     const configPath = join(root, 'cordis.yml')
     await writeFile(configPath, [
       "- name: '@gyaani/dsh-session'",
+      // A session cannot be created without a resolvable owner, so the real
+      // composition under test has to include the provider a deployment would.
+      "- name: '@gyaani/dsh-session-owner-fixed'",
+      '  config:',
+      "    clientId: export-client",
+      "    organizationId: export-org",
+      "    userId: export-user",
       "- name: '@gyaani/dsh-commands'",
       "- name: '@gyaani/dsh-session-log-export'",
       '',
@@ -38,6 +46,7 @@ describe('session-log-download real Loader composition', () => {
     context.loader.builtins.include = Include
     const modules = new Map<string, unknown>([
       ['@gyaani/dsh-session', SessionStore],
+      ['@gyaani/dsh-session-owner-fixed', FixedSessionOwner],
       ['@gyaani/dsh-commands', CommandRuntime],
       ['@gyaani/dsh-session-log-export', SessionLogDownload],
     ])

@@ -22,6 +22,8 @@ import type {} from '@gyaani/dsh-user-approval'
 import type { ApiProxy, RpcRequest } from '@gyaani/dsh-host-apiproxy/api'
 import { RpcId } from '@gyaani/dsh-host-apiproxy/api/rpc'
 import { createApiProxy } from '@gyaani/dsh-host-apiproxy'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
+import { PROXY_OWNER_CONFIG } from './owner.ts'
 
 let nextRpc = 1
 function request<P>(payload: P): RpcRequest<P> {
@@ -30,6 +32,7 @@ function request<P>(payload: P): RpcRequest<P> {
 
 async function harness(): Promise<{ ctx: Context; api: ApiProxy; attach: (session: Session) => void }> {
   const ctx = new Context()
+  await ctx.plugin(FixedSessionOwner, PROXY_OWNER_CONFIG)
   await ctx.plugin(SessionStore)
   await ctx.plugin(UserQuestionService)
   await ctx.plugin(AgentRegistry)

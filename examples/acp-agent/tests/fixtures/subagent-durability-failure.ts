@@ -1,6 +1,7 @@
 import type { Context } from '@gyaani/cordis'
 import { SessionId } from '@gyaani/dsh-session'
 
+
 export const name = 'subagent-durability-failure'
 export const inject = ['agents', 'sessionPersistence', 'subagents']
 
@@ -56,9 +57,9 @@ export function apply(ctx: Context): void {
 
   // The unavailable-child lookup is real asynchronous I/O. Fence it behind both
   // authored follow-ups so runner speed cannot reorder the exact log.
-  persistence.load = async (id) => {
+  persistence.load = async (owner, id) => {
     if (id === UNKNOWN_CHILD_ID) await followupsAccepted.promise
-    return load.call(persistence, id)
+    return load.call(persistence, owner, id)
   }
   ctx.effect(() => () => {
     agents.create = create

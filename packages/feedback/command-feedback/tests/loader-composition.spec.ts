@@ -1,4 +1,5 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -58,6 +59,12 @@ describe('/feedback real Loader composition through cordis.yml', () => {
     await writeFile(configPath, [
       "- name: '@gyaani/dsh-agent'",
       "- name: '@gyaani/dsh-session'",
+      // A real graph cannot create a session without a resolvable owner.
+      "- name: '@gyaani/dsh-session-owner-fixed'",
+      '  config:',
+      '    clientId: loader-client',
+      '    organizationId: loader-org',
+      '    userId: loader-user',
       "- name: '@gyaani/dsh-commands'",
       "- name: '@gyaani/dsh-command-feedback'",
       '',
@@ -70,6 +77,7 @@ describe('/feedback real Loader composition through cordis.yml', () => {
     const modules = new Map<string, unknown>([
       ['@gyaani/dsh-agent', AgentRegistry],
       ['@gyaani/dsh-session', SessionStore],
+      ['@gyaani/dsh-session-owner-fixed', FixedSessionOwner],
       ['@gyaani/dsh-commands', CommandRuntime],
       ['@gyaani/dsh-command-feedback', CommandFeedback],
     ])

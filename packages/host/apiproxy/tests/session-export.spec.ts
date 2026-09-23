@@ -6,23 +6,27 @@
  */
 
 import { randomBytes } from 'node:crypto'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
+import { SESSION_FORMAT_VERSION } from '@gyaani/dsh-session'
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@gyaani/cordis'
 import { unzipSync, strFromU8 } from 'fflate'
 import type { ImageAttachmentRef } from '@gyaani/dsh-attachment'
 import UserQuestionService from '@gyaani/dsh-user-questions'
-import type { SessionHeader, SessionId } from '@gyaani/dsh-session'
+import type { SessionHeader, SessionId, SessionOwner } from '@gyaani/dsh-session'
 import type { SessionLineageNode } from '@gyaani/dsh-session-query'
 import type { SessionRawArtifact } from '@gyaani/dsh-session-persistence'
 import ApiProxyService, { createApiProxy, toFetchHandler } from '@gyaani/dsh-host-apiproxy'
+import { PROXY_OWNER, PROXY_OWNER_CONFIG } from './owner.ts'
 
 const sid = (id: string): SessionId => id as SessionId
 
 function header(id: string, parentSession?: SessionId): SessionHeader {
   return {
-    version: 0,
+    version: SESSION_FORMAT_VERSION,
     id: sid(id),
     createdAt: 1000,
+    owner: PROXY_OWNER,
     cwd: '/proj',
     ...parentSession === undefined ? {} : { parentSession },
     delegationDepth: parentSession === undefined ? 0 : 1,
@@ -65,8 +69,8 @@ async function buildApi(
       get(id: SessionId): { readonly id: SessionId } | undefined
       flush(session: { readonly id: SessionId }): Promise<boolean>
     }
-    readRaw?: (id: SessionId, signal?: AbortSignal) => Promise<SessionRawArtifact | undefined>
-    traceSession?: (id: SessionId, signal?: AbortSignal) => Promise<{
+    readRaw?: (owner: SessionOwner, id: SessionId, signal?: AbortSignal) => Promise<SessionRawArtifact | undefined>
+    traceSession?: (owner: SessionOwner, id: SessionId, signal?: AbortSignal) => Promise<{
       target: { header: SessionHeader; live: boolean; persisted: boolean }
       ancestors: readonly SessionLineageNode[]
       complete: boolean
@@ -77,6 +81,7 @@ async function buildApi(
   } = {},
 ) {
   const ctx = new Context()
+  await ctx.plugin(FixedSessionOwner, PROXY_OWNER_CONFIG)
   await ctx.plugin(UserQuestionService)
   const query = services.query ?? true
   const persistence = services.persistence ?? true
@@ -94,7 +99,7 @@ async function buildApi(
   if (persistence) {
     ctx.provide('sessionPersistence', {
       supportsRawArtifacts: persistence !== 'unsupported',
-      readRaw: services.readRaw ?? (async (id: SessionId) => {
+      readRaw: services.readRaw ?? (async (_owner: SessionOwner, id: SessionId) => {
         if (persistence === 'throw') throw new Error('/host/private/session.jsonl')
         return artifacts[id]
       }),
@@ -197,11 +202,11 @@ describe('session.export download endpoint', () => {
     const compressedApi = await buildApi({ 'session-root': root }, [], { compressionLevel: 9 })
     const stored = await storedApi.downloads.sessionLog(
       { sessionId: sid('session-root'), includeDescendants: false },
-      new AbortController().signal,
+      { signal: new AbortController().signal },
     )
     const compressed = await compressedApi.downloads.sessionLog(
       { sessionId: sid('session-root'), includeDescendants: false },
-      new AbortController().signal,
+      { signal: new AbortController().signal },
     )
     const storedBytes = await responseBytes(stored)
     const compressedBytes = await responseBytes(compressed)
@@ -273,7 +278,7 @@ describe('session.export download endpoint', () => {
     })
     const response = await api.downloads.sessionLog(
       { sessionId: sid('session-root'), includeDescendants: false },
-      new AbortController().signal,
+      { signal: new AbortController().signal },
     )
     const files = unzipSync(await responseBytes(response))
     expect(flush).not.toHaveBeenCalled()
@@ -455,13 +460,13 @@ describe('session.export download endpoint', () => {
     const reads: Array<{ id: SessionId; signal: AbortSignal | undefined }> = []
     const traces: AbortSignal[] = []
     const api = await buildApi({}, [node('child-a')], {
-      readRaw: async (id, signal) => {
+      readRaw: async (_owner, id, signal) => {
         reads.push({ id, signal })
         return id === sid('session-root')
           ? artifact('session-root')
           : artifact('child-a', sid('session-root'))
       },
-      traceSession: async (_id, signal) => {
+      traceSession: async (_owner, _id, signal) => {
         if (signal !== undefined) traces.push(signal)
         return {
           target: { header: header('session-root'), live: false, persisted: true },
@@ -475,7 +480,7 @@ describe('session.export download endpoint', () => {
     const controller = new AbortController()
     const response = await api.downloads.sessionLog(
       { sessionId: sid('session-root'), includeDescendants: true },
-      controller.signal,
+      { signal: controller.signal },
     )
     await response.arrayBuffer()
     const producerSignal = traces[0]
@@ -495,7 +500,7 @@ describe('session.export download endpoint', () => {
     controller.abort(cancellation)
     await expect(api.downloads.sessionLog(
       { sessionId: sid('session-root'), includeDescendants: false },
-      controller.signal,
+      { signal: controller.signal },
     )).rejects.toBe(cancellation)
   })
 
@@ -505,7 +510,7 @@ describe('session.export download endpoint', () => {
       reportDescendantStarted = resolve
     })
     const api = await buildApi({}, [node('child-a')], {
-      readRaw: async (id, signal) => {
+      readRaw: async (_owner, id, signal) => {
         if (id === sid('session-root')) return artifact('session-root')
         if (signal === undefined) throw new Error('missing descendant signal')
         reportDescendantStarted(signal)
@@ -518,7 +523,7 @@ describe('session.export download endpoint', () => {
     })
     const response = await api.downloads.sessionLog(
       { sessionId: sid('session-root'), includeDescendants: true },
-      new AbortController().signal,
+      { signal: new AbortController().signal },
     )
     const reader = response.body?.getReader()
     if (reader === undefined) throw new Error('missing response body')
@@ -551,7 +556,7 @@ describe('session.export download endpoint', () => {
     })
     const response = await api.downloads.sessionLog(
       { sessionId: sid('session-root'), includeDescendants: false },
-      new AbortController().signal,
+      { signal: new AbortController().signal },
     )
     const reader = response.body?.getReader()
     if (reader === undefined) throw new Error('missing response body')
@@ -568,7 +573,7 @@ describe('session.export download endpoint', () => {
       reportDescendantStarted = resolve
     })
     const api = await buildApi({}, [node('child-a')], {
-      readRaw: async (id, signal) => {
+      readRaw: async (_owner, id, signal) => {
         if (id === sid('session-root')) return artifact('session-root')
         if (signal === undefined) throw new Error('missing descendant signal')
         reportDescendantStarted(signal)
@@ -581,7 +586,7 @@ describe('session.export download endpoint', () => {
     })
     const response = await api.downloads.sessionLog(
       { sessionId: sid('session-root'), includeDescendants: true },
-      new AbortController().signal,
+      { signal: new AbortController().signal },
     )
     const reader = response.body?.getReader()
     if (reader === undefined) throw new Error('missing response body')
@@ -592,14 +597,14 @@ describe('session.export download endpoint', () => {
 
   it('normalizes a non-Error descendant failure before erroring the stream', async () => {
     const api = await buildApi({}, [node('child-a')], {
-      readRaw: async (id) => {
+      readRaw: async (_owner, id) => {
         if (id === sid('session-root')) return artifact('session-root')
         throw 'descendant read failed'
       },
     })
     const response = await api.downloads.sessionLog(
       { sessionId: sid('session-root'), includeDescendants: true },
-      new AbortController().signal,
+      { signal: new AbortController().signal },
     )
     await expect(response.arrayBuffer()).rejects.toEqual(new Error('descendant read failed'))
   })

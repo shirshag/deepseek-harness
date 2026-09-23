@@ -7,12 +7,15 @@
 
 import { Context, Service } from '@gyaani/cordis'
 import { SessionPreparation } from '@gyaani/dsh-session'
-import type { SessionEvent, SessionId, SessionHeader } from '@gyaani/dsh-session'
+import type { SessionEvent, SessionId, SessionHeader, SessionOwner } from '@gyaani/dsh-session'
 import type { SessionPersistenceRevision } from './revision.ts'
 
 // Re-export the metadata vocabulary so Consumers import it from the Service Definition.
-export type { SessionHeader } from '@gyaani/dsh-session'
+export type { SessionHeader, SessionOwner } from '@gyaani/dsh-session'
 export { SessionPersistenceRevision } from './revision.ts'
+// The shared torn-tail rule row-shaped backends decode their own rows through.
+export { scanStoredEvents, sessionEventFrom, sessionHeaderFrom } from './stored-scan.ts'
+export type { StoredEventColumns, StoredEventRow, StoredHeaderColumns } from './stored-scan.ts'
 
 /** Lightweight immutable source identity returned without loading a full log. */
 export interface SessionPersistenceSnapshot {
@@ -47,6 +50,7 @@ export {
   MAX_WRITE_BATCH_DELAY_MS,
   PersistenceCoordinator,
   SessionFormatUnsupportedError,
+  SessionOwnerMismatchError,
   SessionPersistenceCorruptionError,
   sessionFormatVersionRefusal,
 } from './coordinator.ts'
@@ -90,10 +94,11 @@ export abstract class SessionPersistence extends Service {
    * Resolve this backend's independent local artifact for a session without
    * reading, creating, flushing, or otherwise materializing it. Backends such
    * as SQLite that do not own one artifact per session return `undefined`.
+   * @param owner - the principal this call is authorized as; the scope it may read.
    * @param meta - the immutable session header whose artifact is requested.
    * @returns the backend-specific absolute location, when one exists.
    */
-  abstract locate(meta: SessionHeader): SessionLocation | undefined
+  abstract locate(owner: SessionOwner, meta: SessionHeader): SessionLocation | undefined
 
   /**
    * Whether this backend exposes one verbatim raw artifact per session.
@@ -109,6 +114,7 @@ export abstract class SessionPersistence extends Service {
    * serialization (chunk packing, key order, line breaks). Callers first test
    * {@link supportsRawArtifacts}; `undefined` then means only that the requested
    * session has no materialized artifact.
+   * @param _owner - the authorizing principal, unused by a backend that serves no raw artifact.
    * @param _id - the persisted session to read (unused by the default: no
    * per-session artifact).
    * @param signal - optional cancellation for backend read work.
@@ -116,7 +122,7 @@ export abstract class SessionPersistence extends Service {
    * session is absent.
    * @throws when this backend does not expose per-session raw artifacts.
    */
-  readRaw(_id: SessionId, signal?: AbortSignal): Promise<SessionRawArtifact | undefined> {
+  readRaw(_owner: SessionOwner, _id: SessionId, signal?: AbortSignal): Promise<SessionRawArtifact | undefined> {
     if (signal?.aborted === true) {
       return Promise.reject(signal.reason instanceof Error ? signal.reason : new Error('aborted'))
     }
@@ -148,13 +154,14 @@ export abstract class SessionPersistence extends Service {
    * their durable revision is still current; disposal releases an unpublished
    * reservation. Revision retries require the durable log to remain unchanged
    * for one read/check round trip; continuous external writers may delay completion.
+   * @param owner - the principal this call is authorized as; the scope it may read.
    * @param id - persisted session to prepare.
    * @param signal - optional cancellation for preparation work.
    * @returns one owned unpublished Session preparation.
    */
-  async prepare(id: SessionId, signal?: AbortSignal): Promise<SessionPreparation> {
+  async prepare(owner: SessionOwner, id: SessionId, signal?: AbortSignal): Promise<SessionPreparation> {
     signal?.throwIfAborted()
-    const loaded = await this.load(id)
+    const loaded = await this.load(owner, id)
     signal?.throwIfAborted()
     const sessions = this.ctx.get('sessions')
     if (sessions === undefined) {
@@ -177,10 +184,11 @@ export abstract class SessionPersistence extends Service {
    * durable snapshot, while an open live turn rejects. Returned values may be
    * shared with immutable live or prepared state and must not be mutated.
    * Revision-based implementations may wait for one stable read/check round trip.
+   * @param owner - the principal this call is authorized as; the scope it may read.
    * @param id - the persisted session to reload.
    * @returns the header and a log ending on a balanced `turn/end`.
    */
-  abstract load(id: SessionId): Promise<SessionInspection>
+  abstract load(owner: SessionOwner, id: SessionId): Promise<SessionInspection>
 
   /**
    * Inspect an immutable logical session without committing recovery or
@@ -193,11 +201,12 @@ export abstract class SessionPersistence extends Service {
    * already committing or reserved for resume remains exclusive, and inspection
    * may borrow its immutable view. Callers borrow only the immutable header and
    * log. Continuous external writers may delay revision convergence.
+   * @param owner - the principal this call is authorized as; the scope it may read.
    * @param id - the persisted session to inspect.
    * @param signal - optional cancellation for queued and backend read work.
    * @returns the validated header and current logical event log.
    */
-  abstract inspect(id: SessionId, signal?: AbortSignal): Promise<SessionInspection>
+  abstract inspect(owner: SessionOwner, id: SessionId, signal?: AbortSignal): Promise<SessionInspection>
 
   /**
    * Read the stored events from `fromSeq` onward — the read-from-seq
@@ -212,20 +221,22 @@ export abstract class SessionPersistence extends Service {
    * (SQLite) read only the suffix; sequential media (JSONL, both encodings)
    * still parse the whole artifact and skip forward — the primitive bounds
    * what is RETURNED and refolded, not every backend's physical read.
+   * @param owner - the principal this call is authorized as; the scope it may read.
    * @param id - the persisted session to read.
    * @param fromSeq - first event seq to include; a non-negative safe integer.
    * @param signal - optional cancellation for queued and backend read work.
    * @returns the header and the stored events with `seq >= fromSeq`.
    */
-  abstract readFrom(id: SessionId, fromSeq: number, signal?: AbortSignal):
+  abstract readFrom(owner: SessionOwner, id: SessionId, fromSeq: number, signal?: AbortSignal):
   Promise<{ meta: SessionHeader; events: SessionEvent[] }>
 
   /**
    * Lightweight listing from metadata, without a full-log parse.
+   * @param owner - the principal this call is authorized as; the scope it may read.
    * @param signal - optional cancellation for backend listing work.
    * @returns one header per materialized session.
    */
-  abstract list(signal?: AbortSignal): Promise<SessionHeader[]>
+  abstract list(owner: SessionOwner, signal?: AbortSignal): Promise<SessionHeader[]>
 
   /**
    * List materialized sessions with cheap per-log change tokens.
@@ -234,10 +245,11 @@ export abstract class SessionPersistence extends Service {
    * successful mutating {@link load} repair changes the next listed revision.
    * Revisions also distinguish independently backed stores so backend-local
    * counters cannot compare equal across different persistence sources.
+   * @param owner - the principal this call is authorized as; the scope it may read.
    * @param signal - optional cancellation for backend snapshot-listing work.
    * @returns one header and opaque revision per materialized session without loading full logs.
    */
-  abstract listSnapshots(signal?: AbortSignal): Promise<SessionPersistenceSnapshot[]>
+  abstract listSnapshots(owner: SessionOwner, signal?: AbortSignal): Promise<SessionPersistenceSnapshot[]>
 }
 
 export default SessionPersistence

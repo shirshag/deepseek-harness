@@ -10,6 +10,7 @@ import * as GoalSessionInvariant from '@gyaani/dsh-goal-round-driver/invariant'
 import { renderGoalRoundPrompt } from '@gyaani/dsh-goal-round-driver'
 import InvariantRegistry, { InvariantError } from '@gyaani/dsh-invariants'
 import SessionStore, { SessionId, type Session } from '@gyaani/dsh-session'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 const change: GoalSnapshotChangeMeta = {
   kind: 'goal/change',
@@ -47,6 +48,7 @@ function appendRound(session: Session, turn: number, content = renderGoalRoundPr
 async function mount(sessionFirst = false): Promise<{ ctx: Context; session: Session }> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   const session = ctx.sessions.create(SessionId('goal-round-driver-invariant'))
   if (!sessionFirst) {
     await ctx.plugin(InvariantRegistry, { enabled: true })

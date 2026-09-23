@@ -8,6 +8,7 @@ import {
 import * as GoalInvariantCompanion from '@gyaani/dsh-goal/invariant'
 import InvariantRegistry, { InvariantError } from '@gyaani/dsh-invariants'
 import SessionStore, { SessionId } from '@gyaani/dsh-session'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 const change: GoalSnapshotChangeMeta = {
   kind: 'goal/change',
@@ -28,6 +29,7 @@ const change: GoalSnapshotChangeMeta = {
 async function setup(): Promise<Context> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   await ctx.plugin(InvariantRegistry, { enabled: true })
   await ctx.plugin(GoalInvariantCompanion)
   return ctx
@@ -65,6 +67,7 @@ describe('goal stream invariants', () => {
   it('reconstructs an existing durable goal before checking later rounds', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     const session = ctx.sessions.create(SessionId('goal-invariant-late-load'))
     session.append('goal/change', change)
 

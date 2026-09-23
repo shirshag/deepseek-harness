@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@gyaani/cordis'
 import { CallId } from '@gyaani/dsh-llm'
-import { Session, SessionId } from '@gyaani/dsh-session'
+import { SESSION_FORMAT_VERSION, OwnerClientId, OwnerOrgId, OwnerUserId, type SessionOwner, Session, SessionId } from '@gyaani/dsh-session'
 import AgentRegistry, { Inbox } from '@gyaani/dsh-agent'
 import type { Agent } from '@gyaani/dsh-agent'
 import TerminalSessionService from '@gyaani/dsh-terminal'
@@ -19,6 +19,14 @@ import SystemPrompt from '@gyaani/dsh-system-prompt'
 import ToolRuntime from '@gyaani/dsh-tools'
 import * as ToolBashPersistent from '@gyaani/dsh-tool-bash-persistent'
 
+/** The principal this suite's sessions belong to. */
+const TEST_OWNER: SessionOwner = {
+  clientId: OwnerClientId('tools-client'),
+  organizationId: OwnerOrgId('tools-org'),
+  userId: OwnerUserId('tools-user'),
+}
+
+
 const contexts: Context[] = []
 let callNumber = 0
 
@@ -30,7 +38,8 @@ function agent(ctx: Context, cwd: string | undefined): Agent {
   const id = SessionId(`persistent-bash-owner-${callNumber}`)
   const scope = ctx.plugin(() => {})
   const session = Session.create(id, [], {
-    version: 0,
+    owner: TEST_OWNER,
+    version: SESSION_FORMAT_VERSION,
     id,
     createdAt: 0,
     ...cwd === undefined ? {} : { cwd },

@@ -37,7 +37,7 @@ import type { Scoped } from '@gyaani/dsh-scope'
 import { assertObjectJsonSchema } from '@gyaani/dsh-tools'
 import type { ContentBlock, MessageId } from '@gyaani/dsh-llm'
 import type { Agent } from '@gyaani/dsh-agent'
-import type { SessionId } from '@gyaani/dsh-session'
+import type { SessionId, SessionOwner } from '@gyaani/dsh-session'
 import type {
   ContinuableCreateRequest,
   ContinuableCreateSpec,
@@ -329,6 +329,7 @@ export class SubagentRuntime extends Service {
    * Every persistence read receives `signal`, and the listing rechecks
    * cancellation around each of those awaits. Read rejections that settle
    * after an abort become a stable `SubagentError` with code `CANCELLED`.
+   * @param owner - the scope the listing runs in; the parent's.
    * @param parentSessionId - parent session whose direct children are listed.
    * @param signal - caller-owned cancellation forwarded to persistence reads
    *   and observed around every read await.
@@ -336,8 +337,8 @@ export class SubagentRuntime extends Service {
    * @throws {@link SubagentError} when the projection registry or the session
    *   store is not mounted, or the caller cancels the listing.
    */
-  listChildren(parentSessionId: SessionId, signal?: AbortSignal): Promise<SubagentListEntry[]> {
-    return listSubagentChildren(this.ctx, parentSessionId, signal)
+  listChildren(owner: SessionOwner, parentSessionId: SessionId, signal?: AbortSignal): Promise<SubagentListEntry[]> {
+    return listSubagentChildren(this.ctx, owner, parentSessionId, signal)
   }
 
   /**
@@ -348,6 +349,7 @@ export class SubagentRuntime extends Service {
    * adds its durable `parentId` and root-relative `depth`. Identity resolution,
    * diagnostics, optional persistence, and cancellation follow the same
    * projection-backed contract as {@link listChildren}.
+   * @param owner - the scope the traversal runs in; the root's.
    * @param rootSessionId - session whose complete descendant tree is listed.
    * @param signal - caller-owned cancellation forwarded to persistence reads
    *   and observed around every read await.
@@ -355,8 +357,8 @@ export class SubagentRuntime extends Service {
    *   stable pre-order.
    * @throws {@link SubagentError} under the same conditions as {@link listChildren}.
    */
-  listDescendants(rootSessionId: SessionId, signal?: AbortSignal): Promise<SubagentDescendantListEntry[]> {
-    return listSubagentDescendants(this.ctx, rootSessionId, signal)
+  listDescendants(owner: SessionOwner, rootSessionId: SessionId, signal?: AbortSignal): Promise<SubagentDescendantListEntry[]> {
+    return listSubagentDescendants(this.ctx, owner, rootSessionId, signal)
   }
 
   /**

@@ -10,6 +10,7 @@ import ToolRuntime from '@gyaani/dsh-tools'
 import type { ToolExecutionResult } from '@gyaani/dsh-tools'
 import { registerScheduleTools } from '../src/tools.ts'
 import { runScheduleTransaction } from '../src/transaction.ts'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 const signal = new AbortController().signal
 const contexts: Context[] = []
@@ -46,6 +47,7 @@ async function harness(withPersistence = true): Promise<ToolHarness> {
   const ctx = new Context()
   contexts.push(ctx)
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(SystemPrompt, {})
   await ctx.plugin(ToolRuntime)

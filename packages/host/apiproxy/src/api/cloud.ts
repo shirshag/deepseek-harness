@@ -4,7 +4,7 @@
  */
 
 import type { SessionId } from '@gyaani/dsh-session/types'
-import type { RpcRequest, RpcResponse } from './rpc.ts'
+import type { RpcCallContext, RpcRequest, RpcResponse } from './rpc.ts'
 
 /** One cloud directory entry safe to render in the workspace browser. */
 export interface CloudEntry {
@@ -41,7 +41,7 @@ export interface CloudApi {
    * @returns durable staged files, including downloads from earlier browser
    * sessions; empty when this session mounts no staging.
    */
-  staged(request: RpcRequest<{ sessionId: SessionId }>): Promise<RpcResponse<{ files: CloudStagedFile[] }>>
+  staged(request: RpcRequest<{ sessionId: SessionId }>, call?: RpcCallContext): Promise<RpcResponse<{ files: CloudStagedFile[] }>>
 
   /**
    * List one directory level for the active session's configured cloud store.
@@ -54,7 +54,7 @@ export interface CloudApi {
     path?: string
     maxResults?: number
     continuationToken?: string
-  }>, signal?: AbortSignal): Promise<RpcResponse<{ entries: CloudEntry[]; continuationToken?: string }>>
+  }>, call?: RpcCallContext): Promise<RpcResponse<{ entries: CloudEntry[]; continuationToken?: string }>>
 
   /**
    * Download a cloud object into the session workspace's `.dsh-cloud` area.
@@ -62,7 +62,7 @@ export interface CloudApi {
    * @param signal - cancellation forwarded to cloud operations.
    * @returns staged relative paths and transfer metadata.
    */
-  download(request: RpcRequest<{ sessionId: SessionId; path: string }>, signal?: AbortSignal): Promise<RpcResponse<{
+  download(request: RpcRequest<{ sessionId: SessionId; path: string }>, call?: RpcCallContext): Promise<RpcResponse<{
     files: { source: string; destination: string }[]
     totalBytes: number
     truncated?: boolean
@@ -84,7 +84,7 @@ export interface CloudApi {
     kbId: string
     docId: string
     fileName: string
-  }>, signal?: AbortSignal): Promise<RpcResponse<{
+  }>, call?: RpcCallContext): Promise<RpcResponse<{
     files: { source: string; destination: string }[]
     totalBytes: number
   }>>

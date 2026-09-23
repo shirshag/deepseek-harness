@@ -1,3 +1,4 @@
+import { OwnerClientId, OwnerOrgId, OwnerUserId, type SessionOwner } from '@gyaani/dsh-session'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@gyaani/cordis'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -15,6 +16,15 @@ import SqliteSessionQueryEngine from '@gyaani/dsh-session-query-sqlite'
 import SystemPrompt from '@gyaani/dsh-system-prompt'
 import ToolRuntime from '@gyaani/dsh-tools'
 import * as ToolSessionQuery from '@gyaani/dsh-tool-session-query'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
+
+/** The principal this suite's sessions belong to. */
+const TEST_OWNER: SessionOwner = {
+  clientId: OwnerClientId('sqlite-integration-client'),
+  organizationId: OwnerOrgId('sqlite-integration-org'),
+  userId: OwnerUserId('sqlite-integration-user'),
+}
+
 
 const temporaryDirectories: string[] = []
 const contexts: Context[] = []
@@ -37,6 +47,7 @@ describe('tool-session-query with the real SQLite provider', () => {
     const ctx = new Context()
     contexts.push(ctx)
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
     await ctx.plugin(JsonlSessionPersistence, { root, compression: 'none' })
@@ -47,6 +58,7 @@ describe('tool-session-query with the real SQLite provider', () => {
     await ctx.sessionPersistence.create({
       version: SESSION_FORMAT_VERSION,
       id: persisted,
+      owner: TEST_OWNER,
       createdAt: 1,
       cwd: '/work',
     })
@@ -106,6 +118,7 @@ describe('tool-session-query with the real SQLite provider', () => {
     const ctx = new Context()
     contexts.push(ctx)
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
     await ctx.plugin(JsonlSessionPersistence, { root, compression: 'none' })
@@ -117,6 +130,7 @@ describe('tool-session-query with the real SQLite provider', () => {
     await ctx.sessionPersistence.create({
       version: SESSION_FORMAT_VERSION,
       id: persisted,
+      owner: TEST_OWNER,
       createdAt: base,
       cwd: '/work',
     })

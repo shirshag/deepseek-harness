@@ -6,12 +6,14 @@ import SessionStore, { Session, SessionId } from '@gyaani/dsh-session'
 import type { ToolExecution, ToolExecutionResult, ToolExecutionToken } from '@gyaani/dsh-tools'
 import * as ToolsInvariant from '@gyaani/dsh-tools/invariant'
 import InvariantRegistry from '@gyaani/dsh-invariants'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 const testToolSignal = new AbortController().signal
 
 async function setup(): Promise<Context> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   await ctx.plugin(InvariantRegistry)
   await ctx.plugin(ToolsInvariant)
   return ctx
@@ -207,6 +209,7 @@ describe('tool-pipeline invariants', () => {
   it('replays enclosed code-dispatch records on late registration', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     const session = ctx.sessions.create()
     session.append('turn/start', { turn: 1 })
     session.append('tool/code-dispatch', {
@@ -226,6 +229,7 @@ describe('tool-pipeline invariants', () => {
   it('rejects an unenclosed code-dispatch record on late registration', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     ctx.sessions.create().append('tool/code-dispatch-start', {
       rootCallId: CallId('parent'),
       parentCallId: CallId('parent'),

@@ -6,6 +6,7 @@
  * @module session-format-guard-snapshot
  */
 
+import { OwnerClientId, OwnerOrgId, OwnerUserId, type SessionOwner } from '@gyaani/dsh-session'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Context } from '@gyaani/cordis'
@@ -18,6 +19,15 @@ import SessionStore, {
 } from '@gyaani/dsh-session'
 import JsonlSessionPersistence from '@gyaani/dsh-session-persistence-jsonl'
 import { describe, expect, it } from 'vitest'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
+
+/** The principal this suite's sessions belong to. */
+const TEST_OWNER: SessionOwner = {
+  clientId: OwnerClientId('session-format-guard-client'),
+  organizationId: OwnerOrgId('session-format-guard-org'),
+  userId: OwnerUserId('session-format-guard-user'),
+}
+
 
 const fixtureDir = join(dirname(fileURLToPath(import.meta.url)), 'workspace-context-resume-snapshots/offline-edit')
 const replayFixture = join(fixtureDir, 'replay.jsonl')
@@ -31,12 +41,13 @@ const sessionId = SessionId('workspace-context-resume')
 async function seedSession(root: string, cwd: string, version: number, events: SessionEvent[]): Promise<string> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
   await ctx.plugin(JsonlSessionPersistence, { root, compression: 'none' })
-  const meta: SessionHeader = { version, id: sessionId, createdAt: 1, cwd }
+  const meta: SessionHeader = { version, id: sessionId, createdAt: 1, owner: TEST_OWNER, cwd }
   try {
     await ctx.sessionPersistence.create(meta)
     await ctx.sessionPersistence.append(sessionId, events)
-    const location = ctx.sessionPersistence.locate(meta)
+    const location = ctx.sessionPersistence.locate(TEST_OWNER, meta)
     if (location === undefined) throw new Error('JSONL backend did not locate the seeded session')
     return location.path
   } finally {

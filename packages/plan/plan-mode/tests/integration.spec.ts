@@ -8,6 +8,7 @@ import AgentRegistry, { type Agent } from '@gyaani/dsh-agent'
 import AgentLoop from '@gyaani/dsh-agent-loop'
 import PlanModeController, { foldPlanMode } from '@gyaani/dsh-plan-mode'
 import { MockAdapter, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 const PLAN_CONFIG = { section: 'Test plan mode instructions.' }
 
@@ -23,6 +24,7 @@ async function harness(adapter: MockAdapter): Promise<Context> {
   const ctx = new Context()
   await ctx.plugin(LlmRuntime)
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
   await ctx.plugin(AgentRegistry)

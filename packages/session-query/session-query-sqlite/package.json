@@ -34,6 +34,7 @@
   "peerDependencies": {
     "@gyaani/dsh-invariants": "workspace:^",
     "@gyaani/dsh-session": "workspace:^",
+    "@gyaani/dsh-session-owner": "workspace:^",
     "@gyaani/dsh-session-persistence": "workspace:^",
     "@gyaani/dsh-session-query": "workspace:^",
     "@gyaani/cordis": "workspace:^"
@@ -50,6 +51,7 @@
     "@gyaani/cordis-plugin-loader": "workspace:^",
     "@gyaani/dsh-invariants": "workspace:^",
     "@gyaani/dsh-session": "workspace:^",
+    "@gyaani/dsh-session-owner": "workspace:^",
     "@gyaani/dsh-session-persistence": "workspace:^",
     "@gyaani/dsh-session-persistence-sqlite": "workspace:^",
     "@gyaani/dsh-session-query": "workspace:^",

@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto'
 import { Context, Service } from '@gyaani/cordis'
 import s from '@gyaani/schemastery'
 import { deriveEventMessage, isAppendSurfaceEvent } from '@gyaani/dsh-session/surface'
-import type { SessionHeader, SessionId } from '@gyaani/dsh-session/types'
+import type { SessionHeader, SessionId, SessionOwner } from '@gyaani/dsh-session/types'
 import type { SessionInspection } from '@gyaani/dsh-session-persistence'
 import type { KvTable } from '@gyaani/dsh-storage-domain'
 import { TypertRemoteService, Remote } from '@gyaani/dsh-typert-protocol'
@@ -300,15 +300,36 @@ export class MessageFeedbackService extends TypertRemoteService {
    * catalogued Session remain infrastructure failures rather than being
    * guessed into the business `session-not-found` branch.
    */
+  /**
+   * The scope this service authorizes as.
+   *
+   * This is a Typert Remote endpoint, and Remote endpoints do not yet carry
+   * the verified caller principal — only the apiproxy route rows do. So the
+   * deployment's own owner is used: correct for a single-owner deployment, and
+   * in a per-user deployment it denies rather than leaks, because sessions
+   * there are owned by real users and will never match it. Wiring the caller
+   * principal into Remote endpoints is what removes this.
+   */
+  private owner(): SessionOwner {
+    const resolver = this.ctx.get('sessionOwner')
+    if (resolver === undefined) {
+      throw new Error(
+        'message-feedback: authorizing a session read needs a sessionOwner provider '
+        + '(compose @gyaani/dsh-session-owner-fixed)',
+      )
+    }
+    return resolver.current()
+  }
+
   private async inspectSession(sessionId: SessionId): Promise<KnownSession> {
     if (this.ctx.sessions.get(sessionId) === undefined) {
-      const snapshots = await this.ctx.sessionPersistence.listSnapshots()
+      const snapshots = await this.ctx.sessionPersistence.listSnapshots(this.owner())
       if (!snapshots.some(snapshot => snapshot.header.id === sessionId)
         && this.ctx.sessions.get(sessionId) === undefined) {
         return rejected({ code: 'session-not-found', sessionId })
       }
     }
-    return success(await this.ctx.sessionPersistence.inspect(sessionId))
+    return success(await this.ctx.sessionPersistence.inspect(this.owner(), sessionId))
   }
 
   /** Require the exact finalized append-origin assistant message projection. */
@@ -333,9 +354,9 @@ export class MessageFeedbackService extends TypertRemoteService {
           `message-feedback: no durability listener participated for live session '${inspection.meta.id}'`,
         )
       }
-      return await this.ctx.sessionPersistence.readFrom(inspection.meta.id, 0)
+      return await this.ctx.sessionPersistence.readFrom(inspection.meta.owner, inspection.meta.id, 0)
     }
-    return await this.ctx.sessionPersistence.readFrom(inspection.meta.id, 0)
+    return await this.ctx.sessionPersistence.readFrom(inspection.meta.owner, inspection.meta.id, 0)
   }
 
   /** Validate optional-note semantics and the configured complete UTF-8 byte bound. */

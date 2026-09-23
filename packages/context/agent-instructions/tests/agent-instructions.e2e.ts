@@ -17,6 +17,7 @@ import { candidateScopeKey } from '../src/render.ts'
 import LocalFileSystem from '@gyaani/dsh-fs-local'
 import * as ToolFs from '@gyaani/dsh-tool-fs'
 import type { SessionEvent } from '@gyaani/dsh-session'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 const PROBE = 'banana-271828'
 const NESTED_PROBE = 'papaya-314159'
@@ -39,6 +40,7 @@ async function harness(): Promise<{ ctx: Context; agent: Agent }> {
   ctx = new Context()
   await ctx.plugin(LlmRuntime)
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   await ctx.plugin(SystemPrompt, { persona: 'Answer the user exactly and concisely.' })
   await ctx.plugin(ToolRuntime)
   await ctx.plugin(AgentRegistry)

@@ -5,6 +5,7 @@
  * `locations`. Windows sessions run this tool, not bash, so the parity matters.
  */
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { SESSION_FORMAT_VERSION } from '@gyaani/dsh-session'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -72,7 +73,7 @@ afterEach(async () => {
 function agentIn(cwd: string): Agent {
   return ({
     inject: () => undefined,
-    session: { header: { version: 0, id: 'wiring', createdAt: 0, cwd } },
+    session: { header: { version: SESSION_FORMAT_VERSION, id: 'wiring', createdAt: 0, cwd } },
   }) as unknown as Agent
 }
 

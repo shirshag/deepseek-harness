@@ -82,6 +82,21 @@ const pwshCoverageExclusions = spawnSync(resolvePwshPath(), ['-NoLogo', '-NoProf
       'packages/shell/pwsh-sandbox/src/**/*.ts',
     ]
 
+// The PostgreSQL backend has no fake driver: its contract IS what a real
+// server does with the statements it is sent (isolation, lock ordering, the
+// bind-parameter ceiling, collation, 64-bit decoding), and a hand-written
+// double would answer those by assumption. Its suite therefore self-skips
+// without DSH_TEST_POSTGRES_URL, and the server-dependent sources are exempt
+// under exactly that condition — the same shape as the pwsh exemption above.
+// With the variable set, the full per-file bar applies to them. The pure
+// modules (connection, errors, invariant) stay gated on every host.
+const postgresCoverageExclusions = process.env.DSH_TEST_POSTGRES_URL === undefined
+  ? [
+      'packages/session/session-persistence-postgres/src/index.ts',
+      'packages/session/session-persistence-postgres/src/schema.ts',
+    ]
+  : []
+
 const testIncludes = [
   'packages/*/*/tests/**/*.spec.{ts,tsx}',
   'apps/*/tests/**/*.spec.ts',
@@ -263,6 +278,7 @@ export default defineConfig({
         ...windowsOnlyCoverageExclusions,
         ...windowsRunnerCoverageExclusions,
         ...pwshCoverageExclusions,
+        ...postgresCoverageExclusions,
       ],
       // 100% or it doesn't merge (docs/testing.md: excessive tests are welcome).
       // Per-file so a well-covered big file can't subsidize a bare one.

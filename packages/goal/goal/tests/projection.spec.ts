@@ -19,6 +19,7 @@ import type { Session } from '@gyaani/dsh-session'
 import SessionProjectionRegistry from '@gyaani/dsh-session-projection'
 import GoalService, { applyGoalProjection, foldGoal } from '@gyaani/dsh-goal'
 import type { GoalRef } from '@gyaani/dsh-goal'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 interface Bench {
   ctx: Context
@@ -56,6 +57,7 @@ function liveAgent(ctx: Context, session: Session): Agent {
 async function harness(withGoal: boolean): Promise<Bench> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(SessionProjectionRegistry)
   if (withGoal) await ctx.plugin(GoalService)

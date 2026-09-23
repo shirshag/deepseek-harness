@@ -6,6 +6,7 @@
  */
 
 import type { SessionId } from '@gyaani/dsh-session/types'
+import type { RpcCallContext } from './rpc.ts'
 
 /** Host-only download surfaces (no wire envelope; absent from IApiClient). */
 export interface DownloadsApi {
@@ -20,6 +21,6 @@ export interface DownloadsApi {
    */
   sessionLog(
     request: { sessionId: SessionId; includeDescendants?: boolean },
-    signal: AbortSignal,
+    call: RpcCallContext,
   ): Promise<Response>
 }

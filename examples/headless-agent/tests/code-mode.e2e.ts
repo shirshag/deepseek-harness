@@ -25,6 +25,7 @@ import LocalJobRegistry from '@gyaani/dsh-jobs-local'
 import * as ToolTasks from '@gyaani/dsh-tool-jobs'
 import CordisHostRunner from '@gyaani/dsh-cordis-host-runner'
 import * as ToolCordis from '@gyaani/dsh-tool-cordis'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 /**
  * With-key Code Mode proof: a real model receives only `run_code`, composes two
@@ -53,6 +54,7 @@ async function codeModeHarness(cwd: string): Promise<Context> {
   const harness = new Context()
   await harness.plugin(LlmRuntime)
   await harness.plugin(SessionStore)
+  await harness.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   await harness.plugin(SystemPrompt, { persona: PERSONA })
   await harness.plugin(ToolRuntime, { mode: 'code' })
   await harness.plugin(AgentRegistry)
@@ -70,6 +72,7 @@ async function workspaceCodeModeHarness(): Promise<Context> {
   const harness = new Context()
   await harness.plugin(LlmRuntime)
   await harness.plugin(SessionStore)
+  await harness.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   await harness.plugin(SystemPrompt, { persona: PERSONA })
   await harness.plugin(ToolRuntime, { mode: 'code' })
   await harness.plugin(AgentRegistry)

@@ -5,6 +5,7 @@ import type { GenerateOptions, StreamChunk } from '@gyaani/dsh-llm'
 import SessionStore, { Session, SessionId } from '@gyaani/dsh-session'
 import SessionTitleService from '@gyaani/dsh-session-title'
 import * as providerPlugin from '@gyaani/dsh-session-title-all-prompts-llm'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 class RecordingAdapter extends LlmAdapter {
   readonly requests: GenerateOptions[] = []
@@ -44,6 +45,7 @@ describe('all-messages LLM title provider', () => {
     const ctx = new Context()
     await ctx.plugin(LlmRuntime)
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     await ctx.plugin(SessionTitleService, TITLE_CONFIG)
     const adapter = new RecordingAdapter()
     ctx.llm.registerAdapter(['current-route'], adapter)

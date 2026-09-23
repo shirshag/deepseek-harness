@@ -6,6 +6,7 @@ import type { SessionEvent } from '@gyaani/dsh-session'
 import * as scheduleInvariant from '../src/invariant.ts'
 import { ScheduleId } from '../src/domain.ts'
 import type { ScheduleChange } from '../src/types.ts'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 function event(data: unknown, seq: number): SessionEvent {
   return { type: 'schedule/change', seq, time: 1, data } as SessionEvent
@@ -42,6 +43,7 @@ function createEvery(id: string): ScheduleChange {
 async function harness() {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   await ctx.plugin(InvariantRegistry)
   const fiber = await ctx.plugin(scheduleInvariant)
   return { ctx, fiber }
@@ -89,6 +91,7 @@ describe('Schedule package invariant', () => {
   it('rejects a malformed existing owned stream during companion setup', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     await ctx.plugin(InvariantRegistry)
     ctx.sessions.create(SessionId('schedule-invalid-seed'), {
       seed: [event({ version: 9, operation: 'delete', id: 'schedule-1' }, 0)],
@@ -110,6 +113,7 @@ describe('Schedule package invariant', () => {
   it('ignores inherited Schedule events before a fork seed boundary', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     await ctx.plugin(InvariantRegistry)
     const child = ctx.sessions.create(SessionId('schedule-fork'), {
       seed: [event({ version: 9, operation: 'delete', id: 'parent' }, 0)],

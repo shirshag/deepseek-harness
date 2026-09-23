@@ -98,6 +98,24 @@ DEEPSEEK_BASE_URL=https://... # optional
 
 `DEEPSEEK_BASE_URL` is optional and defaults to the public API. Never commit real credentials. The real-API e2e suites self-skip when `DEEPSEEK_API_KEY` is not set.
 
+The PostgreSQL session-persistence backend reads its connection URL from the environment, and that is the only place the URL lives — never a composition file, a log line or an error message:
+
+```sh
+DSH_SESSION_DB_URL=postgresql://aiwb_app:p%40ssw0rd@127.0.0.1:5432/aiwb_db
+```
+
+Percent-encode `/`, `?`, `#` and `%` in the password (`%40` above is a literal `@`, which is optional but harmless — the URL is parsed with WHATWG semantics, which absorb `@` and `:` on their own). Prefer `127.0.0.1` over `localhost`: `localhost` resolves to `::1` first on Windows and on dual-stack Linux, while a default server listens only on `127.0.0.1`.
+
+The backend creates its own tables, but it cannot grant itself the privilege to do so. From PostgreSQL 15 the `public` schema grants `CREATE` to nobody, and `CREATE SCHEMA` needs `CREATE` on the database, so one DBA step is run once against the target database:
+
+```sql
+CREATE SCHEMA IF NOT EXISTS dsh AUTHORIZATION aiwb_app;
+-- or, when the schema is pre-created by someone else:
+GRANT CREATE, USAGE ON SCHEMA dsh TO aiwb_app;
+```
+
+That backend's behaviour suite runs against a real server and self-skips without `DSH_TEST_POSTGRES_URL`, the same way the real-API e2e suites skip without a key. `DSH_TEST_POSTGRES_SCHEMA` (default `dsh_test`) names the schema it owns and truncates between fixtures, so it can be pointed at a shared instance; `DSH_TEST_POSTGRES_TLS` selects `verify-full` (default), `require` or `disable`. With `DSH_TEST_POSTGRES_URL` set, the per-file coverage gate additionally applies to the backend's server-dependent sources.
+
 ### Git integrations
 
 The pairing merge driver derives a conflicted `.i18n.yaml` record from the confirmed ancestor, current, and other owner blobs when both language files use Git's default text strategy and merge cleanly. It fails closed on owner conflicts, non-text merge configuration, or invalid records; after an already-stopped merge, run `pnpm run resolve-translation-pairing-conflicts`, which stages every safe pairing record and exits unsuccessfully if other pairing conflicts still need manual work. See the [bilingual documentation contract](i18n/README.md#the-pairing-contract) for the exact files and states the driver accepts.

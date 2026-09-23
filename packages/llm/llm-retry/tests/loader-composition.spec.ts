@@ -1,4 +1,5 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -60,6 +61,7 @@ async function loadYaml(lines: readonly string[]): Promise<Context> {
   const modules = new Map<string, unknown>([
     ['@gyaani/dsh-llm', LlmRuntime],
     ['@gyaani/dsh-session', SessionStore],
+    ['@gyaani/dsh-session-owner-fixed', FixedSessionOwner],
     ['@gyaani/dsh-system-prompt', SystemPrompt],
     ['@gyaani/dsh-tools', ToolRuntime],
     ['@gyaani/dsh-agent', AgentRegistry],
@@ -89,6 +91,12 @@ describe('real Loader composition', () => {
     const loaded = await loadYaml([
       "- name: '@gyaani/dsh-llm'",
       "- name: '@gyaani/dsh-session'",
+      // A real graph cannot create a session without a resolvable owner.
+      "- name: '@gyaani/dsh-session-owner-fixed'",
+      '  config:',
+      '    clientId: loader-client',
+      '    organizationId: loader-org',
+      '    userId: loader-user',
       "- name: '@gyaani/dsh-system-prompt'",
       "- name: '@gyaani/dsh-tools'",
       "- name: '@gyaani/dsh-agent'",

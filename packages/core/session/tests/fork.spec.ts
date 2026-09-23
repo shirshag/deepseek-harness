@@ -3,6 +3,7 @@ import { Context } from '@gyaani/cordis'
 import { createUserMessage, CallId , createMessage } from '@gyaani/dsh-llm'
 import SessionStore, { Session, SessionForkError, SessionId } from '@gyaani/dsh-session'
 import type { SessionEvent, TurnEndReason } from '@gyaani/dsh-session'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 declare module '@gyaani/dsh-session/types' {
   interface SessionEventMap {
@@ -15,6 +16,7 @@ declare module '@gyaani/dsh-session/types' {
 async function setup(): Promise<{ ctx: Context; sessions: SessionStore }> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   return { ctx, sessions: ctx.sessions }
 }
 

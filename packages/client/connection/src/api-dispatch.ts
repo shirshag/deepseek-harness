@@ -6,7 +6,12 @@
 
 import type { Context } from '@gyaani/cordis'
 import { toFetchHandler } from '@gyaani/dsh-host-apiproxy'
+// Activates the `workbenchIdentity` Context merge read below. Type-only: the
+// provider is optional, so this is `ctx.get`, never an `inject`.
+import type {} from '@gyaani/dsh-workbench-identity'
+import type { WorkbenchPrincipal } from '@gyaani/dsh-workbench-identity/types'
 import { API_PATH, HOST_EVENTS_PATH, MUX_EVENTS_PATH } from './api-path.ts'
+import { credentialFromHeaders, refusalResponse } from './caller-identity.ts'
 import type { FetchHandler } from './rpc.ts'
 
 /**
@@ -28,6 +33,17 @@ export interface ApiDispatchOptions {
    * request never crossed a network, so there is no authority to read.
    */
   readonly privilegedTrust: (request: Request) => boolean
+  /**
+   * Whether a call that establishes no principal is refused.
+   *
+   * With this on there is no anonymous path: no `/api` method runs without a
+   * verified caller, and none falls back to a default scope. Off, a caller
+   * that presents nothing is served anonymously — but one that presents a
+   * credential is still refused if it does not verify, because a rejected
+   * credential is an authentication failure whatever the deployment's stance
+   * on anonymous callers.
+   */
+  readonly requireAuthenticated: boolean
 }
 
 /**
@@ -91,16 +107,47 @@ const PRIVILEGED_METHODS = new Set([
 /**
  * Compose the `/api` fallback every carrier shares.
  *
- * The fence itself is fixed; only its trust input varies by carrier, so no
- * carrier can reach the API proxy without passing it.
- * @param ctx - Host plugin context reading the live `apiProxy`.
- * @param options - carrier event delivery and privileged-trust decision.
+ * Two fences, and neither replaces the other. Authentication answers who is
+ * calling; the loopback pin below answers from where, and a page rebound
+ * inside an authenticated user's browser carries that user's valid token —
+ * so authentication alone does not close the confused-deputy hole that pin
+ * exists for. The fences are fixed; only their inputs vary by carrier, so no
+ * carrier can reach the API proxy without passing both.
+ * @param ctx - Host plugin context reading the live `apiProxy` and optional `workbenchIdentity`.
+ * @param options - carrier event delivery, privileged trust, and whether anonymous callers are served.
  * @returns handler for endpoints no `/api` interceptor owns.
  */
 export function createApiFetchHandler(ctx: Context, options: ApiDispatchOptions): FetchHandler {
   return {
     async fetch(request) {
       const pathname = new URL(request.url).pathname
+      // Authentication first, ahead of every other decision here: it is the
+      // only fence that answers "who is calling", and the fences below answer
+      // "from where", which is a different question. Running it first also
+      // means no refusal below can leak that a method exists to a caller who
+      // never established an identity.
+      const identity = ctx.get('workbenchIdentity')
+      let principal: WorkbenchPrincipal | undefined
+      if (identity === undefined) {
+        // The load asserts a provider is mounted when one is required; this
+        // covers the window where one was disposed out from under a live
+        // request (HMR, a failed reload) and fails closed rather than
+        // silently serving the call unauthenticated.
+        if (options.requireAuthenticated) {
+          return await refusalResponse(request, { kind: 'unavailable', detail: 'no identity provider is mounted' })
+        }
+      } else {
+        const credential = credentialFromHeaders(request.headers)
+        if (credential === undefined) {
+          if (options.requireAuthenticated) {
+            return await refusalResponse(request, { kind: 'unauthenticated', reason: 'missing' })
+          }
+        } else {
+          const verified = await identity.verify(credential, request.signal)
+          if (!verified.ok) return await refusalResponse(request, verified.failure)
+          principal = verified.principal
+        }
+      }
       const method = pathname.startsWith(`${API_PATH}/`)
         ? pathname.slice(API_PATH.length + 1)
         : undefined
@@ -119,7 +166,7 @@ export function createApiFetchHandler(ctx: Context, options: ApiDispatchOptions)
       }
       const apiProxy = ctx.get('apiProxy')
       if (apiProxy === undefined) return new Response('not found', { status: 404 })
-      return toFetchHandler(apiProxy).fetch(request)
+      return toFetchHandler(apiProxy, principal).fetch(request)
     },
   }
 }

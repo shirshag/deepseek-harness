@@ -54,14 +54,18 @@
     "lib/types/**/*.d.ts"
   ],
   "peerDependencies": {
+    "@gyaani/cordis": "workspace:^",
+    "@gyaani/dsh-client-access": "workspace:^",
     "@gyaani/dsh-host-webserver": "workspace:^",
     "@gyaani/dsh-invariants": "workspace:^",
-    "@gyaani/cordis": "workspace:^"
+    "@gyaani/dsh-workbench-identity": "workspace:^"
   },
   "devDependencies": {
+    "@gyaani/cordis": "workspace:^",
+    "@gyaani/dsh-client-access": "workspace:^",
     "@gyaani/dsh-host-webserver": "workspace:^",
     "@gyaani/dsh-invariants": "workspace:^",
-    "@types/ws": "^8.18.1",
-    "@gyaani/cordis": "workspace:^"
+    "@gyaani/dsh-workbench-identity": "workspace:^",
+    "@types/ws": "^8.18.1"
   }
 }

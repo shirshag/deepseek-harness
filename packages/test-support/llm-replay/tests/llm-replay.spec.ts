@@ -1,4 +1,5 @@
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { SESSION_FORMAT_VERSION } from '@gyaani/dsh-session'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -43,7 +44,7 @@ const COMPACTION_ID = CompactionId('replay-compaction')
 function sessionJsonl(events: SessionEvent[], header?: { id?: string; createdAt?: number; seedLength?: number }): string {
   const headerLine = JSON.stringify({
     type: 'session',
-    version: 0,
+    version: SESSION_FORMAT_VERSION,
     id: header?.id ?? 's1',
     createdAt: header?.createdAt ?? 0,
     ...header?.seedLength !== undefined ? { seedLength: header.seedLength } : {},
@@ -91,13 +92,13 @@ describe('parseSessionLog', () => {
   })
 
   it('ignores blank lines', () => {
-    const header = JSON.stringify({ type: 'session', version: 0, id: 's1', createdAt: 0 })
+    const header = JSON.stringify({ type: 'session', version: SESSION_FORMAT_VERSION, id: 's1', createdAt: 0 })
     const ev = chunkEvent(1, 1, 1, TEXT_CHUNKS[0] as StreamChunk)
     expect(parseSessionLog(`${header}\n\n${JSON.stringify(ev)}\n\n`)).toEqual([ev])
   })
 
   it('expands a packed chunk row into its events (a fixture recorded with packChunks on)', () => {
-    const header = JSON.stringify({ type: 'session', version: 0, id: 's1', createdAt: 0 })
+    const header = JSON.stringify({ type: 'session', version: SESSION_FORMAT_VERSION, id: 's1', createdAt: 0 })
     const row = JSON.stringify({
       type: 'text-chunks', seq0: 1, time0: 0,
       data: { turn: 1, step: 1, index: 0, dt: [0, 0], texts: ['a', 'b', 'c'] },
@@ -273,7 +274,7 @@ describe('deriveReplayScript', () => {
 
   it('rejects a persisted marked compact LLM call without its complete output', () => {
     const [event] = parseSessionLog([
-      JSON.stringify({ type: 'session', version: 0, id: 'invalid-compact', createdAt: 0 }),
+      JSON.stringify({ type: 'session', version: SESSION_FORMAT_VERSION, id: 'invalid-compact', createdAt: 0 }),
       JSON.stringify({
         type: 'compaction/summary',
         seq: 1,

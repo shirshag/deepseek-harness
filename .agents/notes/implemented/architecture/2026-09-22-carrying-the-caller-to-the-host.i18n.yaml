@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-09-22-carrying-the-caller-to-the-host.md
+2026-09-22-carrying-the-caller-to-the-host.md: ea1a52b648e0d156b0974f3bd045699c451fb8b6
+2026-09-22-carrying-the-caller-to-the-host.zh.md: 5fb60f72f6096a2a6929002cba7f39800746c131

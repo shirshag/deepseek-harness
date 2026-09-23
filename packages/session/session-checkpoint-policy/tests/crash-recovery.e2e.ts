@@ -1,3 +1,4 @@
+import { OwnerClientId, OwnerOrgId, OwnerUserId, type SessionOwner } from '@gyaani/dsh-session'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -10,6 +11,15 @@ import SessionStore, {
   type SessionEvent,
 } from '@gyaani/dsh-session'
 import JsonlSessionPersistence from '@gyaani/dsh-session-persistence-jsonl'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
+
+/** The principal this suite's sessions belong to. */
+const TEST_OWNER: SessionOwner = {
+  clientId: OwnerClientId('crash-recovery-client'),
+  organizationId: OwnerOrgId('crash-recovery-org'),
+  userId: OwnerUserId('crash-recovery-user'),
+}
+
 
 const repoRoot = fileURLToPath(new URL('../../../../', import.meta.url))
 const childScript = fileURLToPath(new URL('./fixtures/crash-child.ts', import.meta.url))
@@ -67,9 +77,10 @@ async function crashAt(mode: 'request' | 'tool'): Promise<{ root: string; marker
 async function load(root: string): Promise<SessionEvent[]> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
   await ctx.plugin(JsonlSessionPersistence, { root, compression: 'none' })
   try {
-    return [...(await ctx.sessionPersistence.load(sessionId)).events]
+    return [...(await ctx.sessionPersistence.load(TEST_OWNER, sessionId)).events]
   } finally {
     await ctx.fiber.dispose()
   }

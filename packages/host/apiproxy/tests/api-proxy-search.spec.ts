@@ -5,12 +5,13 @@
  */
 
 import { describe, expect, it, vi } from 'vitest'
+import { SESSION_FORMAT_VERSION } from '@gyaani/dsh-session'
 import { Context } from '@gyaani/cordis'
 import { stat } from 'node:fs/promises'
 import AgentRegistry from '@gyaani/dsh-agent'
 import { createUserMessage } from '@gyaani/dsh-llm'
 import SessionStore from '@gyaani/dsh-session'
-import type { SessionHeader, SessionId } from '@gyaani/dsh-session'
+import type { SessionHeader, SessionId, SessionOwner } from '@gyaani/dsh-session'
 import UserQuestionService from '@gyaani/dsh-user-questions'
 import {
   SessionQueryError,
@@ -20,6 +21,8 @@ import {
 import type { RpcRequest } from '@gyaani/dsh-host-apiproxy/api'
 import { RpcId } from '@gyaani/dsh-host-apiproxy/api'
 import { createApiProxy } from '@gyaani/dsh-host-apiproxy'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
+import { PROXY_OWNER, PROXY_OWNER_CONFIG } from './owner.ts'
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>()
@@ -35,9 +38,10 @@ function request(query: string): RpcRequest<{ query: string }> {
 
 function header(id: string, cwd: string | null = '/project'): SessionHeader {
   return {
-    version: 0,
+    version: SESSION_FORMAT_VERSION,
     id: sid(id),
     createdAt: 100,
+    owner: PROXY_OWNER,
     ...(cwd === null ? {} : { cwd }),
   }
 }
@@ -61,6 +65,7 @@ function hit(id: string, index = 0): SessionSearchHit {
 
 async function baseContext(): Promise<Context> {
   const ctx = new Context()
+  await ctx.plugin(FixedSessionOwner, PROXY_OWNER_CONFIG)
   await ctx.plugin(SessionStore)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(UserQuestionService)
@@ -83,6 +88,7 @@ describe('session.search', () => {
     } as never)
 
     const searchSessions = vi.fn((
+      _owner: SessionOwner,
       _request: SessionSearchRequest,
       _exec?: { signal?: AbortSignal },
     ) => Promise.resolve({
@@ -119,7 +125,7 @@ describe('session.search', () => {
     const api = createApiProxy(ctx, defaults)
     const signal = new AbortController().signal
 
-    const response = await api.sessions.search(request('matching answer'), signal)
+    const response = await api.sessions.search(request('matching answer'), { signal })
 
     expect(response.result).toEqual({
       ok: true,
@@ -129,7 +135,8 @@ describe('session.search', () => {
       },
     })
     expect(searchSessions).toHaveBeenCalledOnce()
-    const [query, exec] = searchSessions.mock.calls[0] as unknown as [
+    const [, query, exec] = searchSessions.mock.calls[0] as unknown as [
+      SessionOwner,
       SessionSearchRequest,
       { signal: AbortSignal },
     ]
@@ -155,7 +162,7 @@ describe('session.search', () => {
 
     const response = await api.sessions.search(
       request('anything'),
-      new AbortController().signal,
+      { signal: new AbortController().signal },
     )
 
     expect(response.result).toEqual({
@@ -189,7 +196,7 @@ describe('session.search', () => {
 
     const response = await createApiProxy(ctx, defaults).sessions.search(
       request('match'),
-      new AbortController().signal,
+      { signal: new AbortController().signal },
     )
 
     expect(response.result).toEqual({
@@ -218,7 +225,7 @@ describe('session.search', () => {
     } as never)
     const response = await createApiProxy(ctx, defaults).sessions.search(
       request('match'),
-      new AbortController().signal,
+      { signal: new AbortController().signal },
     )
 
     expect(response.result).toMatchObject({
@@ -229,7 +236,7 @@ describe('session.search', () => {
     expect(response.result.value.items).toHaveLength(20)
     expect(response.result.value.items.at(-1)?.sessionId).toBe('visible-19')
     expect(searchSessions).toHaveBeenCalledTimes(2)
-    expect(searchSessions.mock.calls[1]?.[0]).toMatchObject({ cursor: 'page-2' })
+    expect(searchSessions.mock.calls[1]?.[1]).toMatchObject({ cursor: 'page-2' })
   })
 
   it('learns a provider maxLimit of 10 and collects the 20-item result plus lookahead', async () => {
@@ -242,7 +249,7 @@ describe('session.search', () => {
       'provider accepts at most 10 items',
       'SESSION_QUERY_INVALID_LIMIT',
     )
-    const searchSessions = vi.fn((providerRequest: SessionSearchRequest) => {
+    const searchSessions = vi.fn((_owner: SessionOwner, providerRequest: SessionSearchRequest) => {
       const limit = providerRequest.limit
       if (limit === undefined) throw new Error('Host search must request an explicit provider limit')
       if (limit > 10) return Promise.reject(invalidLimit)
@@ -259,7 +266,7 @@ describe('session.search', () => {
 
     const response = await createApiProxy(ctx, defaults).sessions.search(
       request('adaptive-page-limit'),
-      new AbortController().signal,
+      { signal: new AbortController().signal },
     )
 
     expect(response.result).toMatchObject({
@@ -269,7 +276,7 @@ describe('session.search', () => {
     if (!response.result.ok) throw new Error('unreachable')
     expect(response.result.value.items.map(item => item.sessionId))
       .toEqual(items.slice(0, 20).map(item => item.header.id))
-    expect(searchSessions.mock.calls.map(([providerRequest]) => ({
+    expect(searchSessions.mock.calls.map(([, providerRequest]) => ({
       limit: providerRequest.limit,
       cursor: providerRequest.cursor,
     }))).toEqual([
@@ -287,7 +294,7 @@ describe('session.search', () => {
       'provider accepts at most 10 items',
       'SESSION_QUERY_INVALID_LIMIT',
     )
-    const searchSessions = vi.fn((providerRequest: SessionSearchRequest) => {
+    const searchSessions = vi.fn((_owner: SessionOwner, providerRequest: SessionSearchRequest) => {
       if (searchSessions.mock.calls.length === 1) {
         expect(providerRequest).toMatchObject({ limit: 20 })
         return Promise.reject(invalidLimit)
@@ -302,7 +309,7 @@ describe('session.search', () => {
 
     const response = await createApiProxy(ctx, defaults).sessions.search(
       request('endless-pages'),
-      new AbortController().signal,
+      { signal: new AbortController().signal },
     )
 
     expect(response.result.ok).toBe(false)
@@ -330,7 +337,7 @@ describe('session.search', () => {
       'provider accepts at most 10 items',
       'SESSION_QUERY_INVALID_LIMIT',
     )
-    const searchSessions = vi.fn((providerRequest: SessionSearchRequest) => {
+    const searchSessions = vi.fn((_owner: SessionOwner, providerRequest: SessionSearchRequest) => {
       switch (searchSessions.mock.calls.length) {
         case 1:
           expect(providerRequest).toMatchObject({ limit: 20 })
@@ -367,7 +374,7 @@ describe('session.search', () => {
 
     const response = await createApiProxy(ctx, defaults).sessions.search(
       request('stale-restart'),
-      new AbortController().signal,
+      { signal: new AbortController().signal },
     )
 
     expect(response.result).toEqual({
@@ -392,7 +399,7 @@ describe('session.search', () => {
       'provider generation changed',
       'SESSION_QUERY_STALE_CURSOR',
     )
-    const searchSessions = vi.fn((providerRequest: SessionSearchRequest) => {
+    const searchSessions = vi.fn((_owner: SessionOwner, providerRequest: SessionSearchRequest) => {
       if (searchSessions.mock.calls.length > 100) {
         return Promise.reject(new Error('provider was called after the shared budget'))
       }
@@ -406,7 +413,7 @@ describe('session.search', () => {
 
     const response = await createApiProxy(ctx, defaults).sessions.search(
       request('stale-churn'),
-      new AbortController().signal,
+      { signal: new AbortController().signal },
     )
 
     expect(response.result.ok).toBe(false)
@@ -435,7 +442,7 @@ describe('session.search', () => {
 
     const response = await createApiProxy(ctx, defaults).sessions.search(
       request('abort-stale'),
-      controller.signal,
+      { signal: controller.signal },
     )
 
     expect(response.result).toMatchObject({
@@ -456,7 +463,7 @@ describe('session.search', () => {
 
     const response = await createApiProxy(ctx, defaults).sessions.search(
       request('first-page-stale'),
-      new AbortController().signal,
+      { signal: new AbortController().signal },
     )
 
     expect(response.result).toMatchObject({
@@ -480,7 +487,7 @@ describe('session.search', () => {
 
     const response = await createApiProxy(ctx, defaults).sessions.search(
       request('continuation-invalid-limit'),
-      new AbortController().signal,
+      { signal: new AbortController().signal },
     )
 
     expect(response.result).toMatchObject({
@@ -488,7 +495,7 @@ describe('session.search', () => {
       error: { code: 'internal' },
     })
     expect(searchSessions).toHaveBeenCalledTimes(2)
-    expect(searchSessions.mock.calls.map(([providerRequest]) => (
+    expect(searchSessions.mock.calls.map(([, providerRequest]) => (
       providerRequest as SessionSearchRequest
     ).limit))
       .toEqual([20, 20])
@@ -497,7 +504,7 @@ describe('session.search', () => {
   it('stops page-limit adaptation at one item', async () => {
     const ctx = await baseContext()
     ctx.sessions.create(sid('visible'), { meta: header('visible') })
-    const searchSessions = vi.fn((providerRequest: SessionSearchRequest) => Promise.reject(
+    const searchSessions = vi.fn((_owner: SessionOwner, providerRequest: SessionSearchRequest) => Promise.reject(
       new SessionQueryError(
         `provider rejects ${providerRequest.limit}`,
         'SESSION_QUERY_INVALID_LIMIT',
@@ -507,14 +514,14 @@ describe('session.search', () => {
 
     const response = await createApiProxy(ctx, defaults).sessions.search(
       request('minimum-page-limit'),
-      new AbortController().signal,
+      { signal: new AbortController().signal },
     )
 
     expect(response.result).toMatchObject({
       ok: false,
       error: { code: 'internal' },
     })
-    expect(searchSessions.mock.calls.map(([providerRequest]) => providerRequest.limit))
+    expect(searchSessions.mock.calls.map(([, providerRequest]) => providerRequest.limit))
       .toEqual([20, 10, 5, 2, 1])
   })
 
@@ -533,7 +540,7 @@ describe('session.search', () => {
 
     const response = await createApiProxy(ctx, defaults).sessions.search(
       request('abort-invalid-limit'),
-      controller.signal,
+      { signal: controller.signal },
     )
 
     expect(response.result).toMatchObject({
@@ -552,7 +559,7 @@ describe('session.search', () => {
 
     const response = await createApiProxy(ctx, defaults).sessions.search(
       request('oversized-page'),
-      new AbortController().signal,
+      { signal: new AbortController().signal },
     )
 
     expect(response.result.ok).toBe(false)
@@ -565,7 +572,7 @@ describe('session.search', () => {
     const ctx = await baseContext()
     ctx.sessions.create(sid('visible'), { meta: header('visible') })
     const oversized = Array.from({ length: 11 }, (_, index) => hit(`oversized-${index}`))
-    const searchSessions = vi.fn((providerRequest: SessionSearchRequest) => {
+    const searchSessions = vi.fn((_owner: SessionOwner, providerRequest: SessionSearchRequest) => {
       if (providerRequest.limit === 20) {
         return Promise.reject(new SessionQueryError(
           'provider accepts at most 10 items',
@@ -578,7 +585,7 @@ describe('session.search', () => {
 
     const response = await createApiProxy(ctx, defaults).sessions.search(
       request('adapted-oversized-page'),
-      new AbortController().signal,
+      { signal: new AbortController().signal },
     )
 
     expect(response.result.ok).toBe(false)
@@ -606,7 +613,7 @@ describe('session.search', () => {
 
     const response = await createApiProxy(ctx, defaults).sessions.search(
       request('bounded-snippet'),
-      new AbortController().signal,
+      { signal: new AbortController().signal },
     )
 
     expect(response.result).toEqual({
@@ -628,7 +635,7 @@ describe('session.search', () => {
 
     const response = await createApiProxy(ctx, defaults).sessions.search(
       request('repeated-cursor'),
-      new AbortController().signal,
+      { signal: new AbortController().signal },
     )
 
     expect(response.result.ok).toBe(false)
@@ -651,7 +658,7 @@ describe('session.search', () => {
 
     const response = await createApiProxy(ctx, defaults).sessions.search(
       request('repeated-lookahead-cursor'),
-      new AbortController().signal,
+      { signal: new AbortController().signal },
     )
 
     expect(response.result).toMatchObject({
@@ -678,7 +685,7 @@ describe('session.search', () => {
 
     const response = await createApiProxy(ctx, defaults).sessions.search(
       request('duplicate-pages'),
-      new AbortController().signal,
+      { signal: new AbortController().signal },
     )
 
     expect(response.result).toMatchObject({
@@ -706,7 +713,7 @@ describe('session.search', () => {
 
     const response = await createApiProxy(ctx, defaults).sessions.search(
       request('cancel-continuation'),
-      controller.signal,
+      { signal: controller.signal },
     )
 
     expect(response.result).toMatchObject({
@@ -715,7 +722,7 @@ describe('session.search', () => {
     })
     expect(searchSessions).toHaveBeenCalledTimes(2)
     for (const call of searchSessions.mock.calls) {
-      expect(call[1]).toEqual({ signal: controller.signal })
+      expect(call[2]).toEqual({ signal: controller.signal })
     }
   })
 
@@ -729,14 +736,14 @@ describe('session.search', () => {
       list: () => Promise.resolve(cold),
       locate: () => undefined,
     } as never)
-    const searchSessions = vi.fn((_request: SessionSearchRequest) => Promise.resolve({
+    const searchSessions = vi.fn((_owner: SessionOwner, _request: SessionSearchRequest) => Promise.resolve({
       items: [hit('cold-32750')],
     }))
     ctx.provide('sessionQuery', { searchSessions } as never)
 
     const response = await createApiProxy(ctx, defaults).sessions.search(
       request('large corpus'),
-      new AbortController().signal,
+      { signal: new AbortController().signal },
     )
 
     expect(response.result).toEqual({
@@ -747,14 +754,14 @@ describe('session.search', () => {
       },
     })
     expect(searchSessions).toHaveBeenCalledOnce()
-    expect(searchSessions.mock.calls[0]?.[0]).not.toHaveProperty('sessionFilters')
+    expect(searchSessions.mock.calls[0]?.[1]).not.toHaveProperty('sessionFilters')
   })
 
   it('propagates cancellation through visible-session collection and stops cold-summary work', async () => {
     const ctx = await baseContext()
     const controller = new AbortController()
     const cold = Array.from({ length: 32 }, (_, index) => header(`cold-${index}`, `/cold-${index}`))
-    const list = vi.fn((signal?: AbortSignal) => {
+    const list = vi.fn((_owner: SessionOwner, signal?: AbortSignal) => {
       expect(signal).toBe(controller.signal)
       return Promise.resolve(cold)
     })
@@ -772,7 +779,7 @@ describe('session.search', () => {
 
     const response = await createApiProxy(ctx, defaults).sessions.search(
       request('cancel-during-visibility'),
-      controller.signal,
+      { signal: controller.signal },
     )
 
     expect(response.result).toMatchObject({
@@ -804,7 +811,7 @@ describe('session.search', () => {
     let settled = false
     const responsePromise = createApiProxy(ctx, defaults).sessions.search(
       request('cancel-during-cold-stats'),
-      controller.signal,
+      { signal: controller.signal },
     ).finally(() => {
       settled = true
     })
@@ -834,7 +841,7 @@ describe('session.search', () => {
     preAborted.abort()
     const cancelledBeforeLookup = await missingApi.sessions.search(
       request('cancel-before-lookup'),
-      preAborted.signal,
+      { signal: preAborted.signal },
     )
     expect(cancelledBeforeLookup.result).toMatchObject({
       ok: false,
@@ -843,7 +850,7 @@ describe('session.search', () => {
 
     const missing = await missingApi.sessions.search(
       request('needle'),
-      new AbortController().signal,
+      { signal: new AbortController().signal },
     )
     expect(missing.result.ok).toBe(false)
     if (missing.result.ok) throw new Error('unreachable')
@@ -861,7 +868,7 @@ describe('session.search', () => {
 
     const cancelled = await api.sessions.search(
       request('first'),
-      new AbortController().signal,
+      { signal: new AbortController().signal },
     )
     expect(cancelled.result).toMatchObject({
       ok: false,
@@ -870,7 +877,7 @@ describe('session.search', () => {
 
     const failed = await api.sessions.search(
       request('second'),
-      new AbortController().signal,
+      { signal: new AbortController().signal },
     )
     expect(failed.result.ok).toBe(false)
     if (failed.result.ok) throw new Error('unreachable')

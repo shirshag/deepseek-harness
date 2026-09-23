@@ -26,6 +26,7 @@ import SessionStore, { Session, SessionId } from '@gyaani/dsh-session'
 import TokenMeter from '@gyaani/dsh-token-meter'
 import { agentEvents, type Agent, type RequestErrorAction } from '@gyaani/dsh-agent'
 import ToolResultPruner from '@gyaani/dsh-compaction-tool-result-pruner'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 const SIGNAL = new AbortController().signal
 const MODEL = 'test-model'
@@ -1852,6 +1853,7 @@ describe('automatic listener and loader composition', () => {
     const ctx = new Context()
     await ctx.plugin(LlmRuntime)
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     const meterFiber = await ctx.plugin(TokenMeter)
     const compactFiber = await ctx.plugin(BasicCompactionEngine, { auto: false })
 

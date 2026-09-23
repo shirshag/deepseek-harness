@@ -6,10 +6,12 @@ import { CompactionId, compactCheckpointSource } from '@gyaani/dsh-compaction'
 import * as CompactionInvariant from '@gyaani/dsh-compaction/invariant'
 import { CommandId } from '@gyaani/dsh-commands/brand'
 import InvariantRegistry from '@gyaani/dsh-invariants'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 async function setup(): Promise<Context> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   await ctx.plugin(InvariantRegistry)
   await ctx.plugin(CompactionInvariant)
   return ctx
@@ -65,6 +67,7 @@ describe('compaction invariants', () => {
   it('clears an inherited open compaction trace at end-seed during replay', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     const source = Session.create(SessionId('stale-compaction-source'))
     source.append('compaction/start', { compactionId: TEST_COMPACTION_ID, turn: null })
     const replayed = ctx.sessions.create(SessionId('stale-compaction-replay'), {
@@ -85,6 +88,7 @@ describe('compaction invariants', () => {
   it('allows repair turn boundaries after end-seed clears a seeded numbered orphan', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     const source = Session.create(SessionId('stale-numbered-compaction-source'))
     startTurn(source)
     source.append('compaction/start', { compactionId: TEST_COMPACTION_ID, turn: 1 })
@@ -106,6 +110,7 @@ describe('compaction invariants', () => {
   it('accepts inherited repair boundaries before the end-seed that clears a standalone orphan', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     const source = Session.create(SessionId('stale-repaired-compaction-source'))
     source.append('compaction/start', { compactionId: TEST_COMPACTION_ID, turn: null })
     startTurn(source)
@@ -132,6 +137,7 @@ describe('compaction invariants', () => {
   it('rejects a closed standalone bracket that contains a turn before end-seed', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     const source = Session.create(SessionId('closed-nested-compaction-source'))
     source.append('compaction/start', { compactionId: TEST_COMPACTION_ID, turn: null })
     startTurn(source)
@@ -150,6 +156,7 @@ describe('compaction invariants', () => {
   it('rebuilds an open trace when the companion loads after the session', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     const session = ctx.sessions.create()
     session.append('turn/start', { turn: 1 })
     session.append('compaction/start', { compactionId: TEST_COMPACTION_ID, turn: 1 })
@@ -214,6 +221,7 @@ describe('compaction invariants', () => {
   it('rejects an unenclosed compaction event when replaying an existing session', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     const session = ctx.sessions.create()
     startTurn(session)
     session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })

@@ -82,6 +82,8 @@
       "@gyaani/dsh-commands/types": ["./packages/interaction/commands/src/types.ts"],
       "@gyaani/dsh-jobs/brand": ["./packages/jobs/jobs/src/brand.ts"],
       "@gyaani/dsh-credentials/types": ["./packages/credentials/credentials/src/types.ts"],
+      "@gyaani/dsh-access-envelope/types": ["./packages/identity/access-envelope/src/types.ts"],
+      "@gyaani/dsh-workbench-identity/types": ["./packages/identity/workbench-identity/src/types.ts"],
       "@gyaani/dsh-settings/types": ["./packages/settings/settings/src/types.ts"],
       "@gyaani/dsh-api-remotes/types": ["./packages/api/remotes/src/types.ts"],
       "@gyaani/dsh-api-remotes/invariant": ["./packages/api/remotes/src/invariant.ts"],

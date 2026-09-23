@@ -7,11 +7,19 @@ import GoalService, { GoalId } from '@gyaani/dsh-goal'
 import type { GoalRef } from '@gyaani/dsh-goal'
 import { createUserMessage, CallId } from '@gyaani/dsh-llm'
 import type { MessageSource } from '@gyaani/dsh-llm'
-import { SESSION_FORMAT_VERSION, Session, SessionId } from '@gyaani/dsh-session'
+import { OwnerClientId, OwnerOrgId, OwnerUserId, type SessionOwner, SESSION_FORMAT_VERSION, Session, SessionId } from '@gyaani/dsh-session'
 import SystemPrompt from '@gyaani/dsh-system-prompt'
 import ToolRuntime from '@gyaani/dsh-tools'
 import type { ToolExecutionResult } from '@gyaani/dsh-tools'
 import * as toolGoal from '@gyaani/dsh-tool-goal'
+
+/** The principal this suite's sessions belong to. */
+const TEST_OWNER: SessionOwner = {
+  clientId: OwnerClientId('tool-goal-client'),
+  organizationId: OwnerOrgId('tool-goal-org'),
+  userId: OwnerUserId('tool-goal-user'),
+}
+
 
 const testToolSignal = new AbortController().signal
 
@@ -261,6 +269,7 @@ describe('goal tool execution authority', () => {
     const forkSession = Session.create(forkId, root.session.events, {
       version: SESSION_FORMAT_VERSION,
       id: forkId,
+      owner: TEST_OWNER,
       createdAt: Date.now(),
       parentSession: root.session.id,
       seedLength: root.session.seq,

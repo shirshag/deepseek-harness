@@ -5,6 +5,7 @@
  */
 
 import { mkdtempSync, writeFileSync } from 'node:fs'
+import { SESSION_FORMAT_VERSION } from '@gyaani/dsh-session'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -16,7 +17,7 @@ import TypertRegistry from '@gyaani/dsh-typert-registry'
 import { createUserMessage, MessageId } from '@gyaani/dsh-llm'
 import type { Agent } from '@gyaani/dsh-agent'
 import UserQuestionService from '@gyaani/dsh-user-questions'
-import type { SessionEvent, SessionHeader, SessionId } from '@gyaani/dsh-session'
+import type { SessionEvent, SessionHeader, SessionId, SessionOwner } from '@gyaani/dsh-session'
 import {
   PersistenceCoordinator,
   SessionPersistenceRevision,
@@ -26,6 +27,8 @@ import {
 import type { RpcRequest } from '@gyaani/dsh-host-apiproxy/api/rpc'
 import { RpcId } from '@gyaani/dsh-host-apiproxy/api/rpc'
 import { createApiProxy } from '@gyaani/dsh-host-apiproxy'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
+import { PROXY_OWNER, PROXY_OWNER_CONFIG } from './owner.ts'
 
 const sid = (id: string): SessionId => id as SessionId
 
@@ -35,12 +38,13 @@ function request<P>(payload: P): RpcRequest<P> {
 }
 
 function header(id: string, createdAt: number, extra: Partial<SessionHeader> = {}): SessionHeader {
-  return { version: 0, id: sid(id), createdAt, cwd: '/proj', ...extra }
+  return { version: SESSION_FORMAT_VERSION, id: sid(id), createdAt, cwd: '/proj', owner: PROXY_OWNER, ...extra }
 }
 
 describe('sessions.list cold merge', () => {
   it('verifies only small possibly-blank artifacts and treats every unavailable probe as visible', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, PROXY_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     await ctx.plugin(UserQuestionService)
     const root = mkdtempSync(join(tmpdir(), 'dsh-cold-'))
@@ -57,7 +61,7 @@ describe('sessions.list cold merge', () => {
       header('vanished', 600),
       header('read-failure', 700),
     ]
-    const readFrom = vi.fn(async (id: SessionId) => {
+    const readFrom = vi.fn(async (_owner: SessionOwner, id: SessionId) => {
       if (id === sid('small-blank')) {
         return {
           meta: metas[0]!,
@@ -82,7 +86,7 @@ describe('sessions.list cold merge', () => {
     })
     ctx.provide('sessionPersistence', {
       list: () => Promise.resolve(metas),
-      locate: (meta: SessionHeader) => {
+      locate: (_owner: SessionOwner, meta: SessionHeader) => {
         if (meta.id === sid('large-unknown')) return { kind: 'jsonl', path: largePath }
         if (meta.id === sid('locationless')) return undefined
         if (meta.id === sid('vanished')) return { kind: 'jsonl', path: join(root, 'vanished.log') }
@@ -125,7 +129,7 @@ describe('sessions.list cold merge', () => {
     expect(byId['vanished']).toMatchObject({ blank: false, updatedAt: 600 })
     expect(byId['read-failure']).toMatchObject({ blank: false, updatedAt: 700 })
     expect(readFrom).toHaveBeenCalledTimes(3)
-    expect(readFrom.mock.calls.map(([id]) => id)).toEqual(expect.arrayContaining([
+    expect(readFrom.mock.calls.map(([, id]) => id)).toEqual(expect.arrayContaining([
       sid('small-blank'),
       sid('small-conversation'),
       sid('read-failure'),
@@ -134,6 +138,7 @@ describe('sessions.list cold merge', () => {
 
   it('can disable bounded blank probes without hiding cold Sessions', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, PROXY_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     await ctx.plugin(UserQuestionService)
     const meta = header('probe-disabled', 100)
@@ -159,6 +164,7 @@ describe('sessions.list cold merge', () => {
 
   it('replaces a probed cold row with the live Session that attached during the read', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, PROXY_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     await ctx.plugin(UserQuestionService)
     await ctx.plugin(AgentRegistry)
@@ -217,6 +223,7 @@ describe('sessions.list cold merge', () => {
 describe('attached updatedAt tracks human prompts', () => {
   it('ignores pickup and non-prompt work after the latest human message', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, PROXY_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     await ctx.plugin(UserQuestionService)
     await ctx.plugin(AgentRegistry)
@@ -267,6 +274,7 @@ describe('attached updatedAt tracks human prompts', () => {
 describe('cold history recovery view', () => {
   it('shows in-memory interruption repair without activating the session', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, PROXY_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     await ctx.plugin(UserQuestionService)
     const sessionId = sid('session-interrupted')
@@ -284,12 +292,13 @@ describe('cold history recovery view', () => {
       ),
       appendBatch: () => Promise.resolve(),
       commitRepair: () => Promise.resolve(),
-      list: () => Promise.resolve([structuredClone(meta)]),
+      listStored: () => Promise.resolve([structuredClone(meta)]),
+      listStoredSnapshots: () => Promise.resolve([]),
     }
     const coordinator = new PersistenceCoordinator(ctx, backend)
     ctx.provide('sessionPersistence', {
-      list: (signal?: AbortSignal) => backend.list(signal),
-      inspect: (id: SessionId, signal?: AbortSignal) => coordinator.inspect(id, signal),
+      list: (_owner: SessionOwner, signal?: AbortSignal) => backend.listStored(signal),
+      inspect: (owner: SessionOwner, id: SessionId, signal?: AbortSignal) => coordinator.inspect(owner, id, signal),
       locate: () => undefined,
     } as never)
     const api = createApiProxy(ctx, { defaultModelSelection: () => ({ provider: 'p', model: 'm' }), cwd: '/tmp' })
@@ -328,6 +337,7 @@ describe('Remote Agent and Session lookup policy', () => {
   it('deduplicates a cold resume across Agent and Session parameters', async () => {
     const ctx = new Context()
     await ctx.plugin(TypertRegistry)
+    await ctx.plugin(FixedSessionOwner, PROXY_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(UserQuestionService)
@@ -370,6 +380,7 @@ describe('Remote Agent and Session lookup policy', () => {
   it('preserves the subagent ownership fence for cold and live Remote lookups', async () => {
     const ctx = new Context()
     await ctx.plugin(TypertRegistry)
+    await ctx.plugin(FixedSessionOwner, PROXY_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(UserQuestionService)
@@ -421,6 +432,7 @@ describe('Remote Agent and Session lookup policy', () => {
 describe('subagent ownership fence', () => {
   it('reads a cold child without an Agent and rejects generic resume or adoption', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, PROXY_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(UserQuestionService)
@@ -486,6 +498,7 @@ describe('subagent ownership fence', () => {
 
   it('no longer treats a descriptor-only cold child without origin as subagent-owned', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, PROXY_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(UserQuestionService)
@@ -527,6 +540,7 @@ describe('subagent ownership fence', () => {
 
   it('rejects origin-marked and runtime-owned live children from generic controls', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, PROXY_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(UserQuestionService)
@@ -585,6 +599,7 @@ describe('subagent ownership fence', () => {
 
   it('does not classify an ordinary fork from an inherited ancestor descriptor', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, PROXY_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(UserQuestionService)
@@ -613,6 +628,7 @@ describe('subagent ownership fence', () => {
 
   it('canonicalizes a supplied browser zone on the exact prompt and rejects invalid names', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, PROXY_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(UserQuestionService)
@@ -689,6 +705,7 @@ describe('subagent ownership fence', () => {
 describe('degenerate composition (no persistence, no factory)', () => {
   it('list skips the cold merge and history reports missing persistence as internal', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, PROXY_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(UserQuestionService)
@@ -709,6 +726,7 @@ describe('degenerate composition (no persistence, no factory)', () => {
 
   it('maps a persistence catalog miss to session-not-found without inspection', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, PROXY_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(UserQuestionService)
@@ -729,6 +747,7 @@ describe('degenerate composition (no persistence, no factory)', () => {
 describe('sessions.prompt synchronous rejection', () => {
   it('maps a synchronous send throw (disposed/invalid input) to agent-busy with the reason attached', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, PROXY_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(UserQuestionService)
@@ -762,6 +781,7 @@ describe('sessions.prompt synchronous rejection', () => {
 
   it('classifies a raced cold-resume ID collision as agent-busy', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, PROXY_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(UserQuestionService)

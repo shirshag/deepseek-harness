@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 import { Context } from '@gyaani/cordis'
 import Loader from '@gyaani/cordis-plugin-loader'
 import Include from '@gyaani/cordis-plugin-include'
@@ -38,6 +39,12 @@ async function loadComposition(): Promise<Context> {
   await writeFile(configPath, [
     "- name: '@gyaani/dsh-llm'",
     "- name: '@gyaani/dsh-session'",
+    // A real graph cannot create a session without a resolvable owner.
+    "- name: '@gyaani/dsh-session-owner-fixed'",
+    '  config:',
+    '    clientId: loader-client',
+    '    organizationId: loader-org',
+    '    userId: loader-user',
     "- name: '@gyaani/dsh-session-title'",
     '  config:',
     '    fallbackMaxWords: 5',
@@ -62,6 +69,7 @@ async function loadComposition(): Promise<Context> {
   const modules = new Map<string, unknown>([
     ['@gyaani/dsh-llm', LlmRuntime],
     ['@gyaani/dsh-session', SessionStore],
+    ['@gyaani/dsh-session-owner-fixed', FixedSessionOwner],
     ['@gyaani/dsh-session-title', SessionTitleService],
     ['@gyaani/dsh-session-title-first-prompt-llm', providerPlugin],
   ])

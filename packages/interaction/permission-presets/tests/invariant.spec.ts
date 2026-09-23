@@ -3,6 +3,7 @@ import { Context, Service } from '@gyaani/cordis'
 import SessionStore, { type Session, type SessionEvent } from '@gyaani/dsh-session'
 import * as PermissionInvariant from '@gyaani/dsh-permission-presets/invariant'
 import InvariantRegistry from '@gyaani/dsh-invariants'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 class PermissionProbe extends Service {
   readonly names = ['safe', 'trusted']
@@ -15,6 +16,7 @@ class PermissionProbe extends Service {
 async function setup(): Promise<Context> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   await ctx.plugin(PermissionProbe)
   await ctx.plugin(InvariantRegistry, { enabled: true })
   await ctx.plugin(PermissionInvariant)
@@ -44,6 +46,7 @@ describe('permission invariants', () => {
   it('rejects an unknown preset already present on late registration', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     await ctx.plugin(PermissionProbe)
     ctx.sessions.create().append('permission/preset', { preset: 'missing' })
     await ctx.plugin(InvariantRegistry, { enabled: true })

@@ -15,7 +15,8 @@ import { Context, type Fiber } from '@gyaani/cordis'
 import { scopeTarget } from '@gyaani/dsh-scope'
 import SessionStore, { SESSION_FORMAT_VERSION, Session, SessionId } from '@gyaani/dsh-session'
 import type { SessionEvent } from '@gyaani/dsh-session'
-import { meta, oneTurnLog, appendLog } from './contract.ts'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
+import { CONTRACT_OWNER, CONTRACT_OWNER_CONFIG, meta, oneTurnLog, appendLog } from './contract.ts'
 
 /**
  * The backend-specific capabilities the orchestration suite needs beyond the
@@ -218,6 +219,7 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
     /** Mount SessionStore + a backend instance on a fresh context over the fixture's storage. */
     async function freshCtx(fix: CoordinatorFixture): Promise<{ ctx: Context; fiber: Fiber }> {
       const ctx = new Context()
+      await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
       await ctx.plugin(SessionStore)
       const fiber = await fix.mount(ctx)
       return { ctx, fiber }
@@ -233,7 +235,7 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
         send(session, oneTurnLog())
         await ctx.sessions.flush(session)
 
-        const loaded = await ctx.sessionPersistence.load(SessionId('live'))
+        const loaded = await ctx.sessionPersistence.load(CONTRACT_OWNER, SessionId('live'))
         expect(loaded.events).toHaveLength(6)
         expect(loaded.meta.cwd).toBe(WORK)
       } finally {
@@ -253,7 +255,7 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
         session.append('turn/start', { turn: 1 })
         await ctx.sessions.flush(session)
 
-        await expect(ctx.sessionPersistence.load(session.id))
+        await expect(ctx.sessionPersistence.load(CONTRACT_OWNER, session.id))
           .rejects.toThrow(`cannot load session "${session.id}" while its live turn is open`)
 
         send(session, oneTurnLog().slice(1))
@@ -261,7 +263,7 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
         await sessionFiber.dispose()
 
         await vi.waitFor(async () => {
-          const loaded = await ctx.sessionPersistence.load(session.id)
+          const loaded = await ctx.sessionPersistence.load(CONTRACT_OWNER, session.id)
           expect(loaded.events.map(event => event.type)).toEqual(oneTurnLog().map(event => event.type))
           expect(loaded.events.at(-1)).toMatchObject({
             type: 'turn/end',
@@ -290,13 +292,13 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
         await ctx.sessionPersistence.create(header)
         await ctx.sessionPersistence.append(id, [start])
 
-        const loading = ctx.sessionPersistence.load(id)
+        const loading = ctx.sessionPersistence.load(CONTRACT_OWNER, id)
         const live = ctx.sessions.create(id, { seed: [start], meta: header })
         await expect(loading).rejects.toThrow(/live turn is open/)
 
         live.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
         await ctx.sessions.flush(live)
-        const loaded = await ctx.sessionPersistence.load(id)
+        const loaded = await ctx.sessionPersistence.load(CONTRACT_OWNER, id)
         // The constructor's end-seed event persisted between the stored
         // turn/start and the turn/end appended live.
         expect(loaded.events.map(event => event.type)).toEqual(['turn/start', 'session/end-seed', 'turn/end'])
@@ -315,7 +317,7 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
       const { ctx, fiber } = await freshCtx(fix)
       try {
         const session = ctx.sessions.create(SessionId('empty-live'), { meta: { cwd: WORK } })
-        await expect(ctx.sessionPersistence.load(session.id)).rejects.toThrow(/not found/)
+        await expect(ctx.sessionPersistence.load(CONTRACT_OWNER, session.id)).rejects.toThrow(/not found/)
       } finally {
         await fiber.dispose()
         await fix.cleanup()
@@ -337,7 +339,7 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
         await ctx.sessions.flush(session)
         await sessionFiber.dispose()
 
-        const loaded = await ctx.sessionPersistence.load(SessionId('forked-child'))
+        const loaded = await ctx.sessionPersistence.load(CONTRACT_OWNER, SessionId('forked-child'))
         expect(loaded.meta.seedLength).toBe(3)
       } finally {
         await fiber.dispose()
@@ -362,7 +364,7 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
         await ctx.parallel('session/flush', session)
         await sessionFiber.dispose()
 
-        const loaded = await ctx.sessionPersistence.load(SessionId('delegated-child'))
+        const loaded = await ctx.sessionPersistence.load(CONTRACT_OWNER, SessionId('delegated-child'))
         expect(loaded.meta.delegationDepth).toBe(2)
       } finally {
         await fiber.dispose()
@@ -385,7 +387,7 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
         session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
         await ctx.sessions.flush(session)
 
-        const loaded = await ctx.sessionPersistence.load(SessionId('mutate'))
+        const loaded = await ctx.sessionPersistence.load(CONTRACT_OWNER, SessionId('mutate'))
         const message = loaded.events.find(event => event.type === 'user/message')
         expect(message?.type === 'user/message' && (message.data.content[0] as { text: string }).text).toBe('original')
       } finally {
@@ -404,8 +406,8 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
         await ctx.sessions.flush(session)
 
         for (const snapshot of [
-          await ctx.sessionPersistence.load(id),
-          await ctx.sessionPersistence.inspect(id),
+          await ctx.sessionPersistence.load(CONTRACT_OWNER, id),
+          await ctx.sessionPersistence.inspect(CONTRACT_OWNER, id),
         ]) {
           const event = snapshot.events.find(candidate => candidate.type === 'user/message')
           if (event?.type !== 'user/message') throw new Error('fixture lacks user/message')
@@ -433,8 +435,8 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
         await ctx.sessionPersistence.append(id, legacyMessageLog())
 
         for (const snapshot of [
-          await ctx.sessionPersistence.inspect(id),
-          await ctx.sessionPersistence.load(id),
+          await ctx.sessionPersistence.inspect(CONTRACT_OWNER, id),
+          await ctx.sessionPersistence.load(CONTRACT_OWNER, id),
         ]) {
           const messages: { id: string }[] = []
           for (const event of snapshot.events) {
@@ -458,7 +460,7 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
           ])
         }
 
-        const replacementSuffix = await ctx.sessionPersistence.readFrom(id, 6)
+        const replacementSuffix = await ctx.sessionPersistence.readFrom(CONTRACT_OWNER, id, 6)
         expect(replacementSuffix.events[0]).toMatchObject({
           type: 'tool/result',
           seq: 6,
@@ -481,9 +483,9 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
         await ctx.sessionPersistence.append(id, log)
 
         const snapshots = [
-          await ctx.sessionPersistence.inspect(id),
-          await ctx.sessionPersistence.readFrom(id, 0),
-          await ctx.sessionPersistence.load(id),
+          await ctx.sessionPersistence.inspect(CONTRACT_OWNER, id),
+          await ctx.sessionPersistence.readFrom(CONTRACT_OWNER, id, 0),
+          await ctx.sessionPersistence.load(CONTRACT_OWNER, id),
         ]
         for (const snapshot of snapshots) {
           expect(snapshot.events.some(event => (event.type as string) === 'steering/message')).toBe(false)
@@ -529,7 +531,7 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
           ])
         }
 
-        const suffix = await ctx.sessionPersistence.readFrom(id, 3)
+        const suffix = await ctx.sessionPersistence.readFrom(CONTRACT_OWNER, id, 3)
         expect(suffix.events[0]).toMatchObject({
           type: 'user/message',
           seq: 3,
@@ -551,7 +553,7 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
           },
           surfaceOp: 'append',
         } as unknown as SessionEvent])
-        expect((await ctx.sessionPersistence.inspect(flatId)).events[0]).toMatchObject({
+        expect((await ctx.sessionPersistence.inspect(CONTRACT_OWNER, flatId)).events[0]).toMatchObject({
           type: 'user/message',
           data: {
             id: `legacy-message:${flatId}:0`,
@@ -569,7 +571,7 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
             data: { turn: 1, reason: { kind: 'extension-reason' } },
           } as unknown as SessionEvent,
         ])
-        expect((await ctx.sessionPersistence.inspect(extendedId)).events[1]).toMatchObject({
+        expect((await ctx.sessionPersistence.inspect(CONTRACT_OWNER, extendedId)).events[1]).toMatchObject({
           type: 'turn/end',
           data: { reason: { kind: 'extension-reason' } },
         })
@@ -598,9 +600,9 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
           },
         } as unknown as SessionEvent])
 
-        await expect(ctx.sessionPersistence.inspect(id))
+        await expect(ctx.sessionPersistence.inspect(CONTRACT_OWNER, id))
           .rejects.toThrow('message must have role "user"')
-        await expect(ctx.sessionPersistence.load(id))
+        await expect(ctx.sessionPersistence.load(CONTRACT_OWNER, id))
           .rejects.toThrow('message must have role "user"')
 
         const malformedLegacy: { id: string; event: SessionEvent; message: string }[] = [
@@ -688,8 +690,8 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
           const malformedId = SessionId(malformed.id)
           await ctx.sessionPersistence.create(meta(malformedId, WORK))
           await ctx.sessionPersistence.append(malformedId, [malformed.event])
-          await expect(ctx.sessionPersistence.inspect(malformedId)).rejects.toThrow(malformed.message)
-          await expect(ctx.sessionPersistence.readFrom(malformedId, 0)).rejects.toThrow(malformed.message)
+          await expect(ctx.sessionPersistence.inspect(CONTRACT_OWNER, malformedId)).rejects.toThrow(malformed.message)
+          await expect(ctx.sessionPersistence.readFrom(CONTRACT_OWNER, malformedId, 0)).rejects.toThrow(malformed.message)
         }
 
         for (const type of ['tool/result'] as const) {
@@ -702,7 +704,7 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
             surfaceOp: 'append',
             data: { message: null },
           } as unknown as SessionEvent])
-          await expect(ctx.sessionPersistence.inspect(malformedId))
+          await expect(ctx.sessionPersistence.inspect(CONTRACT_OWNER, malformedId))
             .rejects.toThrow('lacks an identified message')
         }
 
@@ -718,9 +720,9 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
           data: null,
           ignorable: true,
         } as unknown as SessionEvent])
-        await expect(ctx.sessionPersistence.inspect(pluginId))
+        await expect(ctx.sessionPersistence.inspect(CONTRACT_OWNER, pluginId))
           .resolves.toMatchObject({ events: [{ type: 'plugin/test', data: null, ignorable: true }] })
-        await expect(ctx.sessionPersistence.readFrom(pluginId, 0))
+        await expect(ctx.sessionPersistence.readFrom(CONTRACT_OWNER, pluginId, 0))
           .resolves.toMatchObject({ events: [{ type: 'plugin/test', data: null, ignorable: true }] })
 
         for (const type of ['user/message', 'assistant/message'] as const) {
@@ -733,7 +735,7 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
             surfaceOp: 'append',
             data: {},
           } as unknown as SessionEvent])
-          await expect(ctx.sessionPersistence.readFrom(missingContentId, 0))
+          await expect(ctx.sessionPersistence.readFrom(CONTRACT_OWNER, missingContentId, 0))
             .rejects.toThrow('lacks an identified message')
         }
       } finally {
@@ -758,7 +760,7 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
           (userMsg.data as { content: unknown[] }).content = [{ type: 'text', text: 'MUTATED' }]
         }
         await p
-        const loaded = await ctx.sessionPersistence.load(m.id)
+        const loaded = await ctx.sessionPersistence.load(CONTRACT_OWNER, m.id)
         expect(loaded.events.map(e => e.seq)).toEqual([0, 1, 2, 3, 4, 5]) // not 0..6
         const persisted = JSON.stringify(loaded.events)
         expect(persisted).toContain('hi') // original content
@@ -779,14 +781,14 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
         // A fork: a brand-new id whose seed came from elsewhere.
         const forked = ctx.sessions.create(SessionId('forked'), { seed, meta: { cwd: WORK } })
         await ctx.sessions.flush(forked) // onCreated persisted the seed
-        const loaded = await ctx.sessionPersistence.load(SessionId('forked'))
+        const loaded = await ctx.sessionPersistence.load(CONTRACT_OWNER, SessionId('forked'))
         // Fork is where the marker earns its keep: the inherited prefix may
         // carry a bracket the still-running parent owns.
         expect(loaded.events.slice(0, seed.length)).toEqual(seed)
         expect(loaded.events.at(-1)).toMatchObject({ type: 'session/end-seed', seq: seed.length })
         // A flush with no NEW events must not double-write.
         await ctx.sessions.flush(forked)
-        const reloaded = await ctx.sessionPersistence.load(SessionId('forked'))
+        const reloaded = await ctx.sessionPersistence.load(CONTRACT_OWNER, SessionId('forked'))
         expect(reloaded.events).toEqual(loaded.events)
       } finally {
         await fiber.dispose()
@@ -808,14 +810,14 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
 
       const second = await freshCtx(fix)
       try {
-        const loaded = await second.ctx.sessionPersistence.load(SessionId('resumed'))
+        const loaded = await second.ctx.sessionPersistence.load(CONTRACT_OWNER, SessionId('resumed'))
         const s2 = second.ctx.sessions.create(SessionId('resumed'), { seed: loaded.events, meta: { cwd: WORK } })
         await second.ctx.sessions.flush(s2) // let onCreated adopt
         s2.append('turn/start', { turn: 2 })
         s2.append('turn/end', { turn: 2, reason: { kind: 'completed' } })
         await second.ctx.sessions.flush(s2)
 
-        const reloaded = await second.ctx.sessionPersistence.load(SessionId('resumed'))
+        const reloaded = await second.ctx.sessionPersistence.load(CONTRACT_OWNER, SessionId('resumed'))
         // 0-5 the resumed seed, 6 end-seed, 7-8 the new turn.
         expect(reloaded.events.map(e => e.seq)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8])
         expect(reloaded.events[6]).toMatchObject({ type: 'session/end-seed' })
@@ -830,6 +832,7 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
     it('HMR: applying the plugin seeds existing live sessions', async () => {
       const fix = await makeFixture()
       const ctx = new Context()
+      await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
       await ctx.plugin(SessionStore)
       // A session exists BEFORE the persistence plugin is applied.
       const session = ctx.sessions.create(SessionId('pre-existing'), { meta: { cwd: WORK } })
@@ -843,7 +846,7 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
       try {
         // The plugin seeded it on apply; a subsequent flush persists its events.
         await ctx.sessions.flush(session)
-        const loaded = await ctx.sessionPersistence.load(SessionId('pre-existing'))
+        const loaded = await ctx.sessionPersistence.load(CONTRACT_OWNER, SessionId('pre-existing'))
         expect(loaded.events.length).toBeGreaterThanOrEqual(2)
       } finally {
         await fiber.dispose()
@@ -854,6 +857,7 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
     it('HMR: dispose drains remaining buffers', async () => {
       const fix = await makeFixture()
       const ctx = new Context()
+      await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
       await ctx.plugin(SessionStore)
       const fiber = await fix.mount(ctx)
       const session = await liveSessionInFiber(ctx, 'drain', WORK)
@@ -868,7 +872,7 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
       // A fresh backend instance reads what the disposed one drained.
       const second = await freshCtx(fix)
       try {
-        const loaded = await second.ctx.sessionPersistence.load(SessionId('drain'))
+        const loaded = await second.ctx.sessionPersistence.load(CONTRACT_OWNER, SessionId('drain'))
         expect(loaded.events.length).toBeGreaterThanOrEqual(2)
       } finally {
         await second.fiber.dispose()
@@ -879,6 +883,7 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
     it('HMR: reloading the backend adopts a still-live, already-materialized session', async () => {
       const fix = await makeFixture()
       const ctx = new Context()
+      await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
       await ctx.plugin(SessionStore)
       // The session lives in its OWN fiber so it survives the backend reload.
       const session = await liveSessionInFiber(ctx, 'hmr-adopt', WORK)
@@ -904,7 +909,7 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
         session.append('turn/end', { turn: 2, reason: { kind: 'completed' } })
         await expect(ctx.sessions.flush(session)).resolves.not.toThrow()
 
-        const loaded = await ctx.sessionPersistence.load(SessionId('hmr-adopt'))
+        const loaded = await ctx.sessionPersistence.load(CONTRACT_OWNER, SessionId('hmr-adopt'))
         expect(loaded.events.filter(e => e.type === 'turn/start')).toHaveLength(2)
       } finally {
         await ctx.fiber.dispose()
@@ -915,6 +920,7 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
     it('HMR: adoption persists the live SUFFIX that was ahead of the stored prefix', async () => {
       const fix = await makeFixture()
       const ctx = new Context()
+      await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
       await ctx.plugin(SessionStore)
       const session = await liveSessionInFiber(ctx, 'hmr-suffix', WORK)
       try {
@@ -935,7 +941,7 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
         // live suffix (turn 2) carried in the session's events.
         await fix.mount(ctx)
         await ctx.sessions.flush(session)
-        const loaded = await ctx.sessionPersistence.load(SessionId('hmr-suffix'))
+        const loaded = await ctx.sessionPersistence.load(CONTRACT_OWNER, SessionId('hmr-suffix'))
         expect(loaded.events.map(e => e.seq)).toEqual([0, 1, 2, 3])
         expect(loaded.events.filter(e => e.type === 'turn/start')).toHaveLength(2)
       } finally {
@@ -947,6 +953,7 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
     it('HMR adoption does NOT crash-repair an active open turn as interrupted (truncate without closers)', async () => {
       const fix = await makeFixture()
       const ctx = new Context()
+      await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
       await ctx.plugin(SessionStore)
       const session = await liveSessionInFiber(ctx, 'hmr-open', WORK)
       try {
@@ -965,7 +972,7 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
         session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
         await ctx.sessions.flush(session)
 
-        const loaded = await ctx.sessionPersistence.load(SessionId('hmr-open'))
+        const loaded = await ctx.sessionPersistence.load(CONTRACT_OWNER, SessionId('hmr-open'))
         expect(loaded.events.map(e => e.type)).toEqual(['turn/start', 'step/start', 'step/end', 'turn/end'])
         expect(loaded.events.at(-1)).toMatchObject({ type: 'turn/end', data: { reason: { kind: 'completed' } } })
         await second.dispose()
@@ -1024,7 +1031,7 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
         reuse.append('turn/start', { turn: 1 })
         reuse.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
         await ctx.sessions.flush(reuse)
-        const loaded = await ctx.sessionPersistence.load(SessionId('abandoned'))
+        const loaded = await ctx.sessionPersistence.load(CONTRACT_OWNER, SessionId('abandoned'))
         expect(loaded.events.map(e => e.seq)).toEqual([0, 1])
       } finally {
         await fiber.dispose()
@@ -1049,9 +1056,9 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
         // Disposal is an observe-only notification. Poll storage rather than
         // assuming the owning fiber awaits the coordinator's detached drain.
         await vi.waitFor(async () => {
-          expect((await ctx.sessionPersistence.list()).map(meta => meta.id)).toContain(SessionId('buffered'))
+          expect((await ctx.sessionPersistence.list(CONTRACT_OWNER)).map(meta => meta.id)).toContain(SessionId('buffered'))
         })
-        expect((await ctx.sessionPersistence.load(SessionId('buffered'))).events.map(event => event.seq)).toEqual([0, 1])
+        expect((await ctx.sessionPersistence.load(CONTRACT_OWNER, SessionId('buffered'))).events.map(event => event.seq)).toEqual([0, 1])
 
         let reuse!: Session
         await ctx.plugin(Object.assign((inner: Context) => {
@@ -1078,7 +1085,7 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
         // Re-emit session/created for the SAME live session (idempotent initFor).
         ctx.emit(scopeTarget(session, undefined), 'session/created', session)
         await ctx.sessions.flush(session)
-        const loaded = await ctx.sessionPersistence.load(SessionId('idem'))
+        const loaded = await ctx.sessionPersistence.load(CONTRACT_OWNER, SessionId('idem'))
         expect(loaded.events).toHaveLength(3) // not doubled
       } finally {
         await fiber.dispose()
@@ -1098,7 +1105,7 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
         // trivially), persisting its seed.
         const live = ctx.sessions.create(SessionId('lazy-claim'), { seed: oneTurnLog(), meta: { cwd: WORK } })
         await expect(ctx.sessions.flush(live)).resolves.toBe(true)
-        const loaded = await ctx.sessionPersistence.load(SessionId('lazy-claim'))
+        const loaded = await ctx.sessionPersistence.load(CONTRACT_OWNER, SessionId('lazy-claim'))
         // Seeded 0-5 plus the constructor's end-seed event at 6.
         expect(loaded.events.map(e => e.seq)).toEqual([0, 1, 2, 3, 4, 5, 6])
         expect(loaded.events.at(-1)).toMatchObject({ type: 'session/end-seed' })
@@ -1116,7 +1123,7 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
         // state, cursor at the persisted length.
         await ctx.sessionPersistence.create(meta('preview', WORK))
         await ctx.sessionPersistence.append(SessionId('preview'), oneTurnLog())
-        await ctx.sessionPersistence.load(SessionId('preview'))
+        await ctx.sessionPersistence.load(CONTRACT_OWNER, SessionId('preview'))
 
         // A FRESH (empty-seed) live session reusing that id must be rejected: its
         // seq 0..cursor-1 events would otherwise be filtered as already-persisted.
@@ -1143,11 +1150,11 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
         ] as SessionEvent[]
         await ctx.sessionPersistence.create(meta(id, WORK))
         await ctx.sessionPersistence.append(id, completeSeed)
-        const { events } = await ctx.sessionPersistence.load(id)
+        const { events } = await ctx.sessionPersistence.load(CONTRACT_OWNER, id)
 
         const live = ctx.sessions.create(id, { seed: events, meta: { cwd: WORK } })
         await expect(ctx.sessions.flush(live)).resolves.toBe(true)
-        expect((await ctx.sessionPersistence.load(id)).events).toEqual(events)
+        expect((await ctx.sessionPersistence.load(CONTRACT_OWNER, id)).events).toEqual(events)
       } finally {
         await fiber.dispose()
         await fix.cleanup()
@@ -1162,7 +1169,7 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
         const storedMeta = meta('claim', WORK)
         await ctx.sessionPersistence.create(storedMeta)
         await ctx.sessionPersistence.append(SessionId('claim'), oneTurnLog())
-        const { events, meta: durableMeta } = await ctx.sessionPersistence.load(SessionId('claim'))
+        const { events, meta: durableMeta } = await ctx.sessionPersistence.load(CONTRACT_OWNER, SessionId('claim'))
 
         // A live session SEEDED with the loaded log PLUS a new turn claims the
         // ownerless state and persists only the suffix.
@@ -1175,7 +1182,7 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
           ], meta: { cwd: WORK, createdAt: 2000 } })
         }, { inject: ['sessions'] }))
         await ctx.sessions.flush(cont)
-        const loaded = await ctx.sessionPersistence.load(SessionId('claim'))
+        const loaded = await ctx.sessionPersistence.load(CONTRACT_OWNER, SessionId('claim'))
         // 6-7 the claimed suffix; 8 end-seed after the whole seed.
         expect(loaded.events.map(e => e.seq)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8])
         expect(loaded.events.at(-1)).toMatchObject({ type: 'session/end-seed' })
@@ -1184,7 +1191,7 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
 
         await contFiber.dispose()
         await vi.waitFor(async () => {
-          expect((await ctx.sessionPersistence.load(SessionId('claim'))).meta).toEqual(durableMeta)
+          expect((await ctx.sessionPersistence.load(CONTRACT_OWNER, SessionId('claim'))).meta).toEqual(durableMeta)
         })
       } finally {
         await fiber.dispose()
@@ -1217,7 +1224,7 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
         // Materialize + load at cwd OTHER (ownerless, cursor = 6).
         await ctx.sessionPersistence.create(meta('wrong-cwd-load', OTHER))
         await ctx.sessionPersistence.append(SessionId('wrong-cwd-load'), oneTurnLog())
-        const { events } = await ctx.sessionPersistence.load(SessionId('wrong-cwd-load'))
+        const { events } = await ctx.sessionPersistence.load(CONTRACT_OWNER, SessionId('wrong-cwd-load'))
         // A live session whose SEED matches the loaded prefix but whose cwd is
         // WORK must still be rejected — the cwd guard runs before the seed check.
         const live = ctx.sessions.create(SessionId('wrong-cwd-load'), { seed: events, meta: { cwd: WORK } })
@@ -1265,7 +1272,7 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
           { type: 'turn/start', seq: 6, time: 7, data: { turn: 2 } },
           { type: 'turn/end', seq: 7, time: 8, data: { turn: 2, reason: { kind: 'completed' } } },
         ])
-        const loaded = await second.ctx.sessionPersistence.load(SessionId('adopt-append'))
+        const loaded = await second.ctx.sessionPersistence.load(CONTRACT_OWNER, SessionId('adopt-append'))
         expect(loaded.events.map(e => e.seq)).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
       } finally {
         await second.fiber.dispose()
@@ -1282,7 +1289,7 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
         const m = meta('empty-batch', WORK)
         await ctx.sessionPersistence.create(m)
         await ctx.sessionPersistence.append(m.id, [])
-        expect((await ctx.sessionPersistence.list()).map(h => h.id)).not.toContain(m.id)
+        expect((await ctx.sessionPersistence.list(CONTRACT_OWNER)).map(h => h.id)).not.toContain(m.id)
       } finally {
         await fiber.dispose()
         await fix.cleanup()
@@ -1293,8 +1300,8 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
       const fix = await makeFixture()
       const { ctx, fiber } = await freshCtx(fix)
       try {
-        await expect(ctx.sessionPersistence.load(SessionId('nope'))).rejects.toThrow(/not found/)
-        await expect(ctx.sessionPersistence.inspect(SessionId('nope'))).rejects.toThrow(/not found/)
+        await expect(ctx.sessionPersistence.load(CONTRACT_OWNER, SessionId('nope'))).rejects.toThrow(/not found/)
+        await expect(ctx.sessionPersistence.inspect(CONTRACT_OWNER, SessionId('nope'))).rejects.toThrow(/not found/)
       } finally {
         await fiber.dispose()
         await fix.cleanup()
@@ -1329,10 +1336,10 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
       const fix = await makeFixture()
       const { ctx, fiber } = await freshCtx(fix)
       try {
-        const m = { version: 99, id: SessionId('v99'), createdAt: 1, cwd: WORK }
+        const m = { version: 99, id: SessionId('v99'), createdAt: 1, cwd: WORK, owner: CONTRACT_OWNER }
         await ctx.sessionPersistence.create(m)
         await ctx.sessionPersistence.append(m.id, oneTurnLog())
-        const failure = await ctx.sessionPersistence.load(m.id).then(() => undefined, (error: unknown) => error as Error)
+        const failure = await ctx.sessionPersistence.load(CONTRACT_OWNER, m.id).then(() => undefined, (error: unknown) => error as Error)
         expect(failure?.name).toBe('SessionFormatUnsupportedError')
         expect(failure?.message).toMatch(/written by a newer harness.*upgrade the harness/)
       } finally {
@@ -1345,12 +1352,12 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
       const fix = await makeFixture()
       const { ctx, fiber } = await freshCtx(fix)
       try {
-        const m = { version: -1, id: SessionId('v-older'), createdAt: 1, cwd: WORK }
+        const m = { version: -1, id: SessionId('v-older'), createdAt: 1, cwd: WORK, owner: CONTRACT_OWNER }
         await ctx.sessionPersistence.create(m)
         await ctx.sessionPersistence.append(m.id, oneTurnLog())
-        const failure = await ctx.sessionPersistence.load(m.id).then(() => undefined, (error: unknown) => error as Error)
+        const failure = await ctx.sessionPersistence.load(CONTRACT_OWNER, m.id).then(() => undefined, (error: unknown) => error as Error)
         expect(failure?.name).toBe('SessionFormatUnsupportedError')
-        expect(failure?.message).toMatch(/older than the supported v0.*no upgrade path/)
+        expect(failure?.message).toMatch(/older than the supported v1.*no upgrade path/)
       } finally {
         await fiber.dispose()
         await fix.cleanup()
@@ -1367,7 +1374,7 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
           ...oneTurnLog(),
           { type: 'future/event', seq: oneTurnLog().length, time: 99, data: { payload: 1 } } as unknown as SessionEvent,
         ])
-        const failure = await ctx.sessionPersistence.load(required.id).then(() => undefined, (error: unknown) => error as Error)
+        const failure = await ctx.sessionPersistence.load(CONTRACT_OWNER, required.id).then(() => undefined, (error: unknown) => error as Error)
         expect(failure?.name).toBe('SessionFormatUnsupportedError')
         expect(failure?.message).toMatch(/event type "future\/event".*not marked ignorable/)
 
@@ -1377,7 +1384,7 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
           ...oneTurnLog(),
           { type: 'future/event', seq: oneTurnLog().length, time: 99, data: { payload: 1 }, ignorable: true } as unknown as SessionEvent,
         ])
-        const loaded = await ctx.sessionPersistence.load(skippable.id)
+        const loaded = await ctx.sessionPersistence.load(CONTRACT_OWNER, skippable.id)
         expect(loaded.events.some(event => (event.type as string) === 'future/event')).toBe(true)
       } finally {
         await fiber.dispose()
@@ -1389,10 +1396,10 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
       const fix = await makeFixture()
       const { ctx, fiber } = await freshCtx(fix)
       try {
-        const m = { version: SESSION_FORMAT_VERSION, id: SessionId('forked-child'), createdAt: 1, cwd: WORK, parentSession: SessionId('the-parent') }
+        const m = { version: SESSION_FORMAT_VERSION, id: SessionId('forked-child'), createdAt: 1, cwd: WORK, owner: CONTRACT_OWNER, parentSession: SessionId('the-parent') }
         await ctx.sessionPersistence.create(m)
         await ctx.sessionPersistence.append(m.id, oneTurnLog())
-        const loaded = await ctx.sessionPersistence.load(m.id)
+        const loaded = await ctx.sessionPersistence.load(CONTRACT_OWNER, m.id)
         expect(loaded.meta.parentSession).toBe('the-parent')
       } finally {
         await fiber.dispose()
@@ -1414,7 +1421,7 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
         }), { surfaceOp: 'append' })
         session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
         await ctx.sessions.flush(session)
-        const loaded = await ctx.sessionPersistence.load(SessionId('flush-nostate'))
+        const loaded = await ctx.sessionPersistence.load(CONTRACT_OWNER, SessionId('flush-nostate'))
         expect(loaded.events).toHaveLength(3)
       } finally {
         await fiber.dispose()
@@ -1456,7 +1463,7 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
       // closers. The preserved real events (0..7) are never truncated.
       const second = await freshCtx(fix)
       try {
-        const loaded = await second.ctx.sessionPersistence.load(SessionId('torn'))
+        const loaded = await second.ctx.sessionPersistence.load(CONTRACT_OWNER, SessionId('torn'))
         expect(loaded.events.map(e => e.seq)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
         expect(loaded.events.map(e => e.type)).toEqual([
           'turn/start', 'user/message', 'step/start', 'assistant/message', 'step/end', 'turn/end', // turn 1
@@ -1471,7 +1478,7 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
           { type: 'turn/start', seq: 10, time: 9, data: { turn: 3 } },
           { type: 'turn/end', seq: 11, time: 10, data: { turn: 3, reason: { kind: 'completed' } } },
         ])
-        const reloaded = await second.ctx.sessionPersistence.load(SessionId('torn'))
+        const reloaded = await second.ctx.sessionPersistence.load(CONTRACT_OWNER, SessionId('torn'))
         expect(reloaded.events.map(e => e.seq)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
       } finally {
         await second.fiber.dispose()

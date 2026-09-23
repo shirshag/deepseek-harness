@@ -5,12 +5,14 @@ import type { ContentBlock } from '@gyaani/dsh-llm'
 import SessionStore, { Session, SessionId, type SessionEvent } from '@gyaani/dsh-session'
 import * as TimeInvariant from '@gyaani/dsh-time-context/invariant'
 import InvariantRegistry from '@gyaani/dsh-invariants'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 const SECOND = Date.parse('2026-07-14T00:00:00Z')
 
 async function setup(): Promise<Context> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   await ctx.plugin(InvariantRegistry, { enabled: true })
   await ctx.plugin(TimeInvariant)
   return ctx
@@ -191,6 +193,7 @@ describe('time-context invariants', () => {
   it('validates each existing reading against its preceding durable prefix', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     const session = ctx.sessions.create(SessionId('time-invariant-late-valid'))
     session.append('turn/start', { turn: 1 })
     session.append('step/start', { turn: 1, step: 1 })
@@ -207,6 +210,7 @@ describe('time-context invariants', () => {
   it('rejects an invalid existing reading on late registration', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     const session = ctx.sessions.create(SessionId('time-invariant-late-invalid'))
     session.append('turn/start', { turn: 1 })
     session.append('step/start', { turn: 1, step: 1 })

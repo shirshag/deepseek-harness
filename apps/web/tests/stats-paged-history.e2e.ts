@@ -7,6 +7,7 @@
 // the counter. Zero model calls; the seed is generated, not recorded, because
 // no line of it is model output.
 import { fileURLToPath } from 'node:url'
+import { SESSION_FORMAT_VERSION } from '@gyaani/dsh-session'
 import type { Browser, Page } from 'playwright'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
@@ -34,7 +35,7 @@ const FULL_COUNTS = `${TURNS} turns · ${TURNS} steps`
  */
 function buildSeed(turns: number): string {
   const lines = [JSON.stringify({
-    type: 'session', version: 0, id: '{{sessionId}}', createdAt: 1784974100000, cwd: '{{cwd}}/workspace',
+    type: 'session', version: SESSION_FORMAT_VERSION, id: '{{sessionId}}', createdAt: 1784974100000, cwd: '{{cwd}}/workspace',
   })]
   let seq = 0
   let time = 1784974100000

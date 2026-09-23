@@ -5,7 +5,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import LlmRuntime from '@gyaani/dsh-llm'
-import SessionStore, { SESSION_FORMAT_VERSION, Session, SessionId, SessionPreparation } from '@gyaani/dsh-session'
+import SessionStore, { OwnerClientId, OwnerOrgId, OwnerUserId, SESSION_FORMAT_VERSION, Session, SessionId, SessionPreparation } from '@gyaani/dsh-session'
 import type { SessionEvent, SessionHeader } from '@gyaani/dsh-session'
 import SystemPrompt from '@gyaani/dsh-system-prompt'
 import ToolRuntime from '@gyaani/dsh-tools'
@@ -14,6 +14,15 @@ import AgentRegistry, { type Agent } from '@gyaani/dsh-agent'
 import JsonlSessionPersistence from '@gyaani/dsh-session-persistence-jsonl'
 import AgentLoop from '@gyaani/dsh-agent-loop'
 import { MockAdapter, textResponse } from './mock-adapter.ts'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
+
+/** The principal this suite creates, reads and resumes as. */
+const TEST_OWNER = {
+  clientId: OwnerClientId('agent-loop-resume-client'),
+  organizationId: OwnerOrgId('agent-loop-resume-org'),
+  userId: OwnerUserId('agent-loop-resume-user'),
+}
+
 
 const dirs: string[] = []
 afterEach(async () => { for (const d of dirs.splice(0)) await rm(d, { recursive: true, force: true }) })
@@ -28,6 +37,7 @@ async function mountPersistentHarness(root: string, adapter: MockAdapter): Promi
   const ctx = new Context()
   await ctx.plugin(LlmRuntime)
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
   await ctx.plugin(AgentRegistry)
@@ -95,6 +105,7 @@ describe('the session-persistence Agent Note: AgentLoop factory create/resume', 
     await first.ctx.sessionPersistence.create({
       version: SESSION_FORMAT_VERSION,
       id: sessionId,
+      owner: TEST_OWNER,
       createdAt: 1,
     })
     await first.ctx.sessionPersistence.append(sessionId, [
@@ -212,7 +223,7 @@ describe('the session-persistence Agent Note: AgentLoop factory create/resume', 
 
     first.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
     await ctx.sessions.flush(first.session)
-    const loaded = await ctx.sessionPersistence.load(sessionId)
+    const loaded = await ctx.sessionPersistence.load(TEST_OWNER, sessionId)
     expect(loaded.events.map(event => event.type)).toEqual(['turn/start', 'turn/end'])
     expect(loaded.events.at(-1)).toMatchObject({
       type: 'turn/end',
@@ -244,6 +255,7 @@ describe('the session-persistence Agent Note: AgentLoop factory create/resume', 
     const ctx2 = new Context()
     await ctx2.plugin(LlmRuntime)
     await ctx2.plugin(SessionStore)
+    await ctx2.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
     await ctx2.plugin(SystemPrompt)
     await ctx2.plugin(ToolRuntime)
     await ctx2.plugin(AgentRegistry)
@@ -272,6 +284,7 @@ describe('the session-persistence Agent Note: AgentLoop factory create/resume', 
     const ctx2 = new Context()
     await ctx2.plugin(LlmRuntime)
     await ctx2.plugin(SessionStore)
+    await ctx2.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
     await ctx2.plugin(SystemPrompt)
     await ctx2.plugin(ToolRuntime)
     await ctx2.plugin(AgentRegistry)
@@ -462,7 +475,7 @@ describe('the session-persistence Agent Note: AgentLoop factory create/resume', 
     const sessionId = SessionId('resume-load-owner-unload')
     const root = await persistSession(sessionId)
     const ctx = await mountPersistentHarness(root, new MockAdapter([textResponse('next')]))
-    const snapshot = await ctx.sessionPersistence.load(sessionId)
+    const snapshot = await ctx.sessionPersistence.load(TEST_OWNER, sessionId)
     const abandoned = preparationFromSnapshot(ctx, snapshot)
     const latePreparation = Promise.withResolvers<SessionPreparation>()
     const preparationStarted = Promise.withResolvers<undefined>()
@@ -522,6 +535,7 @@ describe('the session-persistence Agent Note: AgentLoop factory create/resume', 
     const ctx = new Context()
     await ctx.plugin(LlmRuntime)
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
     await ctx.plugin(AgentRegistry)
@@ -529,7 +543,7 @@ describe('the session-persistence Agent Note: AgentLoop factory create/resume', 
     await ctx.plugin(JsonlSessionPersistence, { root })
     ctx.llm.registerAdapter(['mock'], new MockAdapter([textResponse('next')]))
 
-    const snapshot = await ctx.sessionPersistence.load(sessionId)
+    const snapshot = await ctx.sessionPersistence.load(TEST_OWNER, sessionId)
     const abandoned = preparationFromSnapshot(ctx, snapshot)
     const latePreparation = Promise.withResolvers<SessionPreparation>()
     const preparationStarted = Promise.withResolvers<undefined>()
@@ -585,6 +599,7 @@ describe('the session-persistence Agent Note: AgentLoop factory create/resume', 
     const ctx2 = new Context()
     await ctx2.plugin(LlmRuntime)
     await ctx2.plugin(SessionStore)
+    await ctx2.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
     await ctx2.plugin(SystemPrompt)
     await ctx2.plugin(ToolRuntime)
     await ctx2.plugin(AgentRegistry)
@@ -617,13 +632,14 @@ describe('the session-persistence Agent Note: AgentLoop factory create/resume', 
     const ctx2 = new Context()
     await ctx2.plugin(LlmRuntime)
     await ctx2.plugin(SessionStore)
+    await ctx2.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
     await ctx2.plugin(SystemPrompt)
     await ctx2.plugin(ToolRuntime)
     await ctx2.plugin(AgentRegistry)
     await ctx2.plugin(AgentLoop, { agents: [] })
     await ctx2.plugin(JsonlSessionPersistence, { root })
     ctx2.llm.registerAdapter(['mock'], adapter2)
-    const loaded = await ctx2.sessionPersistence.load(SessionId('inject-sess'))
+    const loaded = await ctx2.sessionPersistence.load(TEST_OWNER, SessionId('inject-sess'))
     expect(loaded.events.some(event => event.type === 'agent/inbox/spliced')).toBe(true)
     expect(JSON.stringify(loaded.events)).toContain('background job 42 finished')
     const a2 = (await ctx2.agents.resume({ resumeSessionId: SessionId('inject-sess') })).agent
@@ -653,6 +669,7 @@ describe('the session-persistence Agent Note: AgentLoop factory create/resume', 
     const ctx2 = new Context()
     await ctx2.plugin(LlmRuntime)
     await ctx2.plugin(SessionStore)
+    await ctx2.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
     await ctx2.plugin(SystemPrompt)
     await ctx2.plugin(ToolRuntime)
     await ctx2.plugin(AgentRegistry)
@@ -686,6 +703,7 @@ describe('the session-persistence Agent Note: AgentLoop factory create/resume', 
     const ctx = new Context()
     await ctx.plugin(LlmRuntime)
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
     await ctx.plugin(AgentRegistry)
@@ -811,7 +829,7 @@ describe('creation and resume cancellation edges', () => {
     const sessionId = SessionId('resume-loop-teardown')
     const root = await persistSession(sessionId)
     const ctx = await mountPersistentHarness(root, new MockAdapter([]))
-    const snapshot = await ctx.sessionPersistence.load(sessionId)
+    const snapshot = await ctx.sessionPersistence.load(TEST_OWNER, sessionId)
     const abandoned = preparationFromSnapshot(ctx, snapshot)
     const gate = Promise.withResolvers<SessionPreparation>()
     const preparationStarted = Promise.withResolvers<undefined>()
@@ -875,12 +893,13 @@ describe('configured-start failure edges', () => {
     const configured = new Context()
     await configured.plugin(LlmRuntime)
     await configured.plugin(SessionStore)
+    await configured.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
     await configured.plugin(SystemPrompt)
     await configured.plugin(ToolRuntime)
     await configured.plugin(AgentRegistry)
     await configured.plugin(JsonlSessionPersistence, { root })
     configured.llm.registerAdapter(['mock'], new MockAdapter([]))
-    configured.sessionPersistence.prepare = (id, signal) => ctx.sessionPersistence.prepare(id, signal)
+    configured.sessionPersistence.prepare = (owner, id, signal) => ctx.sessionPersistence.prepare(owner, id, signal)
     const configFailures: unknown[] = []
     configured.on('agent-loop/config-start-failed', ({ error }) => { configFailures.push(error) })
     const configWarnings: string[] = []
@@ -920,12 +939,13 @@ describe('configured-start failure edges', () => {
     const configured = new Context()
     await configured.plugin(LlmRuntime)
     await configured.plugin(SessionStore)
+    await configured.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
     await configured.plugin(SystemPrompt)
     await configured.plugin(ToolRuntime)
     await configured.plugin(AgentRegistry)
     await configured.plugin(JsonlSessionPersistence, { root })
     configured.llm.registerAdapter(['mock'], new MockAdapter([]))
-    configured.sessionPersistence.prepare = (id, signal) => ctx.sessionPersistence.prepare(id, signal)
+    configured.sessionPersistence.prepare = (owner, id, signal) => ctx.sessionPersistence.prepare(owner, id, signal)
     configured.on('agent-loop/config-start-failed', ({ error }) => { failures.push(error) })
     const loop = await configured.plugin(AgentLoop, {
       agents: [{ id: 'main', resumeSessionId: sessionId, provider: 'mock', model: 'mock' }],

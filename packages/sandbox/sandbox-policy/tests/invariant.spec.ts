@@ -3,10 +3,12 @@ import { Context } from '@gyaani/cordis'
 import SessionStore, { type Session, type SessionEvent } from '@gyaani/dsh-session'
 import InvariantRegistry, { InvariantError } from '@gyaani/dsh-invariants'
 import * as SandboxPolicyInvariant from '@gyaani/dsh-sandbox-policy/invariant'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 async function setup(): Promise<Context> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   await ctx.plugin(InvariantRegistry, { enabled: true })
   await ctx.plugin(SandboxPolicyInvariant)
   return ctx
@@ -42,6 +44,7 @@ describe('sandbox-policy invariants', () => {
   it('rejects an unknown mode already present on late registration', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     ctx.sessions.create().append('sandbox/mode', { mode: 'host-root' as never })
     await ctx.plugin(InvariantRegistry, { enabled: true })
 

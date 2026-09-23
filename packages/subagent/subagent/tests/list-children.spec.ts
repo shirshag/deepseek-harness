@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { Context } from '@gyaani/cordis'
 import { createUserMessage } from '@gyaani/dsh-llm'
 import AgentLoop from '@gyaani/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@gyaani/dsh-agent-loop-testkit'
+import { TESTKIT_SESSION_OWNER as TEST_OWNER, mountAgentLoopTestDependencies } from '@gyaani/dsh-agent-loop-testkit'
 import SessionStore, { SESSION_FORMAT_VERSION, SessionId } from '@gyaani/dsh-session'
 import type { SessionEvent, SessionHeader } from '@gyaani/dsh-session'
 import JsonlSessionPersistence from '@gyaani/dsh-session-persistence-jsonl'
@@ -23,6 +23,7 @@ import SubagentRuntime, {
 import * as SubagentSpawn from '@gyaani/dsh-subagent-spawn-in-process'
 import * as SubagentFork from '@gyaani/dsh-subagent-fork-in-process'
 import { MockAdapter, textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 type Script = ConstructorParameters<typeof MockAdapter>[0]
 
@@ -89,6 +90,7 @@ async function authorChild(
   const sessionId = SessionId(id)
   await ctx.sessionPersistence.create({
     version: SESSION_FORMAT_VERSION,
+    owner: TEST_OWNER,
     id: sessionId,
     createdAt: 1,
     ...header,
@@ -149,6 +151,7 @@ describe('SubagentRuntime.listChildren', () => {
   it('lists live children without persistence, query services, or the continuation runtime', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SubagentRuntime)
     expect(ctx.get('jobs')).toBeUndefined()
@@ -166,7 +169,7 @@ describe('SubagentRuntime.listChildren', () => {
     })
     child.append('subagent/descriptor', descriptorPayload('live-only child'))
 
-    await expect(ctx.subagents.listChildren(parentId)).resolves.toEqual([
+    await expect(ctx.subagents.listChildren(TEST_OWNER, parentId)).resolves.toEqual([
       {
         kind: 'child', id: childId, label: 'live-only child', mode: 'continuable',
         activity: 'running', hasChildren: false,
@@ -176,7 +179,7 @@ describe('SubagentRuntime.listChildren', () => {
 
   it('fails loud when the projection registry is not mounted, even with no children', async () => {
     const { ctx, parent } = await setup([], { sessionProjections: false })
-    await expect(ctx.subagents.listChildren(parent.id)).rejects.toThrow(
+    await expect(ctx.subagents.listChildren(TEST_OWNER, parent.id)).rejects.toThrow(
       expect.objectContaining({ code: 'SUBAGENT_CONTROL_PROJECTIONS_UNAVAILABLE' }) as Error,
     )
   })
@@ -185,7 +188,7 @@ describe('SubagentRuntime.listChildren', () => {
     const ctx = new Context()
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SubagentRuntime)
-    await expect(ctx.subagents.listChildren(SessionId('no-store-parent'))).rejects.toThrow(
+    await expect(ctx.subagents.listChildren(TEST_OWNER, SessionId('no-store-parent'))).rejects.toThrow(
       expect.objectContaining({ code: 'SUBAGENT_CONTROL_SESSION_STORE_UNAVAILABLE' }) as Error,
     )
   })
@@ -193,7 +196,7 @@ describe('SubagentRuntime.listChildren', () => {
   it('lists a persisted continuable child as inactive with its durable label', async () => {
     const { ctx, parent } = await setup([textResponse('done')])
     const childId = await startChild(ctx, parent, 'summarize the doc')
-    const entries = await ctx.subagents.listChildren(parent.id)
+    const entries = await ctx.subagents.listChildren(TEST_OWNER, parent.id)
     expect(entries).toEqual([
       {
         kind: 'child', id: childId, label: 'summarize the doc', mode: 'continuable',
@@ -214,7 +217,7 @@ describe('SubagentRuntime.listChildren', () => {
     await oneShot.dispose()
     const continuableId = await startChild(ctx, parent, 'continuable child')
 
-    const entries = await ctx.subagents.listChildren(parent.id)
+    const entries = await ctx.subagents.listChildren(TEST_OWNER, parent.id)
     expect(entries).toHaveLength(2)
     expect(entries).toContainEqual({
       kind: 'child',
@@ -239,6 +242,7 @@ describe('SubagentRuntime.listChildren', () => {
     const coldParent = SessionId('00000000-0000-4000-8000-00000000cccc')
     await ctx.sessionPersistence.create({
       version: SESSION_FORMAT_VERSION,
+      owner: TEST_OWNER,
       id: coldParent,
       createdAt: 1,
     })
@@ -250,7 +254,7 @@ describe('SubagentRuntime.listChildren', () => {
       parentSession: coldParent,
       origin: 'subagent',
     }, childEvents(descriptorPayload('persisted parent case')))
-    const entries = await ctx.subagents.listChildren(coldParent)
+    const entries = await ctx.subagents.listChildren(TEST_OWNER, coldParent)
     expect(entries).toEqual([
       {
         kind: 'child', id: childId, label: 'persisted parent case', mode: 'continuable',
@@ -279,7 +283,7 @@ describe('SubagentRuntime.listChildren', () => {
     // An ordinary session fork shares parentSession but has no subagent origin.
     const fork = ctx.sessions.fork(parent.session, undefined, SessionId('plain-fork'))
     await ctx.sessions.flush(fork)
-    const entries = await ctx.subagents.listChildren(parent.id)
+    const entries = await ctx.subagents.listChildren(TEST_OWNER, parent.id)
     expect(entries.map(entry => entry.id)).toEqual([tieA, tieB, late])
     expect(entries.every(entry => entry.kind === 'child')).toBe(true)
   })
@@ -292,7 +296,7 @@ describe('SubagentRuntime.listChildren', () => {
     pending.append('turn/start', { turn: 1 })
     // The creation window: the establishing provider has not appended the
     // descriptor yet, so the row is omitted rather than diagnosed.
-    await expect(ctx.subagents.listChildren(parent.id)).resolves.toEqual([])
+    await expect(ctx.subagents.listChildren(TEST_OWNER, parent.id)).resolves.toEqual([])
   })
 
   it('lists a one-shot child with its durable creation label', async () => {
@@ -306,7 +310,7 @@ describe('SubagentRuntime.listChildren', () => {
       provider: 'spawn',
       label: 'labeled one-shot',
     }))
-    await expect(ctx.subagents.listChildren(parent.id)).resolves.toEqual([
+    await expect(ctx.subagents.listChildren(TEST_OWNER, parent.id)).resolves.toEqual([
       {
         kind: 'child', id: labeled, mode: 'one-shot', label: 'labeled one-shot',
         activity: 'inactive', hasChildren: false,
@@ -325,7 +329,7 @@ describe('SubagentRuntime.listChildren', () => {
     })
     live.append('turn/start', { turn: 1 })
     live.append('subagent/descriptor', descriptorPayload('live child'))
-    const entries = await ctx.subagents.listChildren(parent.id)
+    const entries = await ctx.subagents.listChildren(TEST_OWNER, parent.id)
     expect(entries).toContainEqual({
       kind: 'child', id: settled, label: 'settled child', mode: 'continuable',
       activity: 'inactive', hasChildren: false,
@@ -353,7 +357,7 @@ describe('SubagentRuntime.listChildren', () => {
     }, events)
     // The last-wins projection fold serves the final descriptor's identity; a
     // repeated descriptor is not a per-child corruption diagnostic.
-    const entries = await ctx.subagents.listChildren(parent.id)
+    const entries = await ctx.subagents.listChildren(TEST_OWNER, parent.id)
     expect(entries).toContainEqual({
       kind: 'child', id: doubled, label: 'twice again', mode: 'continuable',
       activity: 'inactive', hasChildren: false,
@@ -387,7 +391,7 @@ describe('SubagentRuntime.listChildren', () => {
     expect('subagent' in wired).toBe(true)
     expect(wired['subagent']).toBeNull()
     // The listing reads the same null as no value: running → omitted.
-    await expect(ctx.subagents.listChildren(parent.id)).resolves.toEqual([])
+    await expect(ctx.subagents.listChildren(TEST_OWNER, parent.id)).resolves.toEqual([])
   })
 
   it('diagnoses a settled child whose later descriptor invalidated the identity as corrupt', async () => {
@@ -404,7 +408,7 @@ describe('SubagentRuntime.listChildren', () => {
       parentSession: parent.id,
       origin: 'subagent',
     }, events)
-    await expect(ctx.subagents.listChildren(parent.id)).resolves.toEqual([
+    await expect(ctx.subagents.listChildren(TEST_OWNER, parent.id)).resolves.toEqual([
       { kind: 'diagnostic', id: invalidated, reason: 'corrupt' },
     ])
   })
@@ -423,7 +427,7 @@ describe('SubagentRuntime.listChildren', () => {
       values: { subagent: { mode: 'continuable', label: 'cached own', seq: 2 } },
     })
     const inspect = vi.spyOn(ctx.sessionPersistence, 'inspect')
-    await expect(ctx.subagents.listChildren(parent.id)).resolves.toEqual([{
+    await expect(ctx.subagents.listChildren(TEST_OWNER, parent.id)).resolves.toEqual([{
       kind: 'child', id: child, label: 'cached own', mode: 'continuable',
       activity: 'inactive', hasChildren: false,
     }])
@@ -453,7 +457,7 @@ describe('SubagentRuntime.listChildren', () => {
       values: { subagent: { mode: 'continuable', label: 'ancestor label', seq: 2 } },
     })
     const inspect = vi.spyOn(ctx.sessionPersistence, 'inspect')
-    await expect(ctx.subagents.listChildren(parent.id)).resolves.toEqual([{
+    await expect(ctx.subagents.listChildren(TEST_OWNER, parent.id)).resolves.toEqual([{
       kind: 'child', id: forkChild, label: 'own label', mode: 'continuable',
       activity: 'inactive', hasChildren: false,
     }])
@@ -476,13 +480,13 @@ describe('SubagentRuntime.listChildren', () => {
       origin: 'subagent',
     }, childEvents(descriptorPayload('reborn child')))
     const original = ctx.sessionPersistence.inspect.bind(ctx.sessionPersistence)
-    ctx.sessionPersistence.inspect = async (sessionId, signal) => {
-      const result = await original(sessionId, signal)
+    ctx.sessionPersistence.inspect = async (owner, sessionId, signal) => {
+      const result = await original(owner, sessionId, signal)
       if (sessionId !== reborn) return result
       // The id was re-published as a different lifecycle after enumeration.
       return { ...result, meta: mutate(result.meta) }
     }
-    const entries = await ctx.subagents.listChildren(parent.id)
+    const entries = await ctx.subagents.listChildren(TEST_OWNER, parent.id)
     expect(entries).toContainEqual({ kind: 'diagnostic', id: reborn, reason: 'corrupt' })
     expect(entries).toContainEqual({
       kind: 'child', id: healthy, label: 'healthy sibling', mode: 'continuable',
@@ -499,7 +503,7 @@ describe('SubagentRuntime.listChildren', () => {
     // A stale cached sentinel must not out-rank the authoritative re-fold.
     ctx.sessionProjectionCache.cachedSnapshot = () => ({ asOfSeq: 0, values: { subagent: null } })
     const inspect = vi.spyOn(ctx.sessionPersistence, 'inspect')
-    await expect(ctx.subagents.listChildren(parent.id)).resolves.toEqual([{
+    await expect(ctx.subagents.listChildren(TEST_OWNER, parent.id)).resolves.toEqual([{
       kind: 'child', id: healthy, label: 'actually valid', mode: 'continuable',
       activity: 'inactive', hasChildren: false,
     }])
@@ -523,7 +527,7 @@ describe('SubagentRuntime.listChildren', () => {
       },
       { type: 'subagent/descriptor', seq: 2, time: 3, data: descriptorPayload('broken surface') },
     ] as SessionEvent[])
-    const entries = await ctx.subagents.listChildren(parent.id)
+    const entries = await ctx.subagents.listChildren(TEST_OWNER, parent.id)
     expect(entries).toEqual([{ kind: 'diagnostic', id: invalid, reason: 'unavailable' }])
   })
 
@@ -533,7 +537,7 @@ describe('SubagentRuntime.listChildren', () => {
       parentSession: parent.id,
       origin: 'subagent',
     }, childEvents({ version: SUBAGENT_DESCRIPTOR_VERSION, mode: 'continuable', provider: 7 }))
-    const entries = await ctx.subagents.listChildren(parent.id)
+    const entries = await ctx.subagents.listChildren(TEST_OWNER, parent.id)
     expect(entries).toEqual([{ kind: 'diagnostic', id: malformed, reason: 'corrupt' }])
   })
 
@@ -546,7 +550,7 @@ describe('SubagentRuntime.listChildren', () => {
     // The projection fold does not distinguish an unrecognized version from
     // other invalid descriptors: both serve no identity, and a settled
     // no-value candidate is corrupt.
-    const entries = await ctx.subagents.listChildren(parent.id)
+    const entries = await ctx.subagents.listChildren(TEST_OWNER, parent.id)
     expect(entries).toEqual([{ kind: 'diagnostic', id: future, reason: 'corrupt' }])
   })
 
@@ -560,7 +564,7 @@ describe('SubagentRuntime.listChildren', () => {
       seedLength: seed.length,
       origin: 'subagent',
     }, seed)
-    const entries = await ctx.subagents.listChildren(parent.id)
+    const entries = await ctx.subagents.listChildren(TEST_OWNER, parent.id)
     expect(entries).toEqual([
       {
         kind: 'child', id: forkChild, label: 'ancestor label', mode: 'continuable',
@@ -580,7 +584,7 @@ describe('SubagentRuntime.listChildren', () => {
       provider: 'not-mounted',
       label: 'orphan provider',
     }))
-    const entries = await ctx.subagents.listChildren(parent.id)
+    const entries = await ctx.subagents.listChildren(TEST_OWNER, parent.id)
     expect(entries).toEqual([
       {
         kind: 'child', id: foreign, label: 'orphan provider', mode: 'continuable',
@@ -599,7 +603,7 @@ describe('SubagentRuntime.listChildren', () => {
     }, childEvents(descriptorPayload('poison me')))
     // The subagent unit itself folds this child cleanly; the FOREIGN unit's
     // view throws, and that damage stays contained to the one child.
-    const entries = await ctx.subagents.listChildren(parent.id)
+    const entries = await ctx.subagents.listChildren(TEST_OWNER, parent.id)
     expect(entries).toContainEqual({ kind: 'diagnostic', id: poisoned, reason: 'corrupt' })
     expect(entries).toContainEqual({
       kind: 'child', id: healthy, label: 'healthy sibling', mode: 'continuable',
@@ -622,7 +626,7 @@ describe('SubagentRuntime.listChildren', () => {
     })
     healthy.append('turn/start', { turn: 1 })
     healthy.append('subagent/descriptor', descriptorPayload('live healthy'))
-    const entries = await ctx.subagents.listChildren(parent.id)
+    const entries = await ctx.subagents.listChildren(TEST_OWNER, parent.id)
     expect(entries).toContainEqual({ kind: 'diagnostic', id: poisonedId, reason: 'corrupt' })
     expect(entries).toContainEqual({
       kind: 'child', id: healthyId, label: 'live healthy', mode: 'continuable',
@@ -636,7 +640,7 @@ describe('SubagentRuntime.listChildren', () => {
     ctx.sessionPersistence.list = () => Promise.reject(new Error('backend listing failed'))
     // Without any abort in flight, the original backend failure propagates
     // as the operation failure — no cancellation mapping, no diagnostic rows.
-    await expect(ctx.subagents.listChildren(parent.id)).rejects.toThrow('backend listing failed')
+    await expect(ctx.subagents.listChildren(TEST_OWNER, parent.id)).rejects.toThrow('backend listing failed')
   })
 
   it('maps a failed cold inspection to one unavailable diagnostic and retries it next listing', async () => {
@@ -647,15 +651,15 @@ describe('SubagentRuntime.listChildren', () => {
       origin: 'subagent',
     }, childEvents(descriptorPayload('flaky storage')))
     const original = ctx.sessionPersistence.inspect.bind(ctx.sessionPersistence)
-    ctx.sessionPersistence.inspect = (sessionId, signal) => {
+    ctx.sessionPersistence.inspect = (owner, sessionId, signal) => {
       if (sessionId === flaky) {
         return Promise.reject(new Error('backend read failed'))
       }
-      return original(sessionId, signal)
+      return original(owner, sessionId, signal)
     }
     // Per-child isolation: the failed child degrades to one diagnostic while
     // the healthy sibling stays complete.
-    const degraded = await ctx.subagents.listChildren(parent.id)
+    const degraded = await ctx.subagents.listChildren(TEST_OWNER, parent.id)
     expect(degraded).toContainEqual({ kind: 'diagnostic', id: flaky, reason: 'unavailable' })
     expect(degraded).toContainEqual({
       kind: 'child', id: healthy, label: 'healthy sibling', mode: 'continuable',
@@ -664,7 +668,7 @@ describe('SubagentRuntime.listChildren', () => {
     // Nothing is memoized: with the backend healthy again, the next listing
     // folds the same child to its identity.
     ctx.sessionPersistence.inspect = original
-    await expect(ctx.subagents.listChildren(parent.id)).resolves.toContainEqual({
+    await expect(ctx.subagents.listChildren(TEST_OWNER, parent.id)).resolves.toContainEqual({
       kind: 'child', id: flaky, label: 'flaky storage', mode: 'continuable',
       activity: 'inactive', hasChildren: false,
     })
@@ -696,7 +700,7 @@ describe('SubagentRuntime.listChildren', () => {
       createdAt: 2,
       origin: 'subagent',
     }, compactedEvents)
-    const entries = await ctx.subagents.listChildren(parent.id)
+    const entries = await ctx.subagents.listChildren(TEST_OWNER, parent.id)
     expect(entries).toEqual([
       {
         kind: 'child', id: plain, label: 'twin child', mode: 'continuable',
@@ -718,11 +722,11 @@ describe('SubagentRuntime.listChildren', () => {
     }, childEvents(descriptorPayload('grandchild')))
     const inspected: SessionId[] = []
     const original = ctx.sessionPersistence.inspect.bind(ctx.sessionPersistence)
-    ctx.sessionPersistence.inspect = (sessionId, signal) => {
+    ctx.sessionPersistence.inspect = (owner, sessionId, signal) => {
       inspected.push(sessionId)
-      return original(sessionId, signal)
+      return original(owner, sessionId, signal)
     }
-    const entries = await ctx.subagents.listChildren(parent.id)
+    const entries = await ctx.subagents.listChildren(TEST_OWNER, parent.id)
     expect(entries).toEqual([
       {
         kind: 'child', id: childId, label: 'direct child', mode: 'continuable',
@@ -750,11 +754,11 @@ describe('SubagentRuntime.listChildren', () => {
 
     const inspected: SessionId[] = []
     const original = ctx.sessionPersistence.inspect.bind(ctx.sessionPersistence)
-    ctx.sessionPersistence.inspect = (sessionId, signal) => {
+    ctx.sessionPersistence.inspect = (owner, sessionId, signal) => {
       inspected.push(sessionId)
-      return original(sessionId, signal)
+      return original(owner, sessionId, signal)
     }
-    const entries = await ctx.subagents.listChildren(parent.id)
+    const entries = await ctx.subagents.listChildren(TEST_OWNER, parent.id)
     expect(entries).toHaveLength(3)
     // The cost model: one inspection per cold child, none for a live child,
     // whose identity is served from the registry's watermark cache.
@@ -768,12 +772,12 @@ describe('SubagentRuntime.listChildren', () => {
     const childId = await startChild(ctx, parent, 'cached child')
     // The child's turn/end and disposal are the cache's mandatory checkpoint
     // points; both writes are fail-soft asynchronous, so wait for the row.
-    const header = (await ctx.sessionPersistence.list()).find(meta => meta.id === childId)
+    const header = (await ctx.sessionPersistence.list(TEST_OWNER)).find(meta => meta.id === childId)
     await vi.waitFor(() => {
       expect(ctx.sessionProjectionCache.cachedSnapshot(header!)?.values.subagent).toBeDefined()
     }, { timeout: 5_000 })
     const inspect = vi.spyOn(ctx.sessionPersistence, 'inspect')
-    await expect(ctx.subagents.listChildren(parent.id)).resolves.toEqual([{
+    await expect(ctx.subagents.listChildren(TEST_OWNER, parent.id)).resolves.toEqual([{
       kind: 'child', id: childId, label: 'cached child', mode: 'continuable',
       activity: 'inactive', hasChildren: false,
     }])
@@ -792,12 +796,12 @@ describe('SubagentRuntime.listChildren', () => {
     }]
     // No stored row at all for a foreign child this process never ran.
     const inspect = vi.spyOn(ctx.sessionPersistence, 'inspect')
-    await expect(ctx.subagents.listChildren(parent.id)).resolves.toEqual(expected)
+    await expect(ctx.subagents.listChildren(TEST_OWNER, parent.id)).resolves.toEqual(expected)
     expect(inspect).toHaveBeenCalledTimes(1)
     // A stored row whose cut predates the descriptor: the subagent key is
     // absent from the served values, and preparation still rules.
     ctx.sessionProjectionCache.cachedSnapshot = () => ({ asOfSeq: 0, values: {} })
-    await expect(ctx.subagents.listChildren(parent.id)).resolves.toEqual(expected)
+    await expect(ctx.subagents.listChildren(TEST_OWNER, parent.id)).resolves.toEqual(expected)
     expect(inspect).toHaveBeenCalledTimes(2)
   })
 
@@ -809,7 +813,7 @@ describe('SubagentRuntime.listChildren', () => {
       origin: 'subagent',
     }, childEvents(descriptorPayload('uncacheable child')))
     const inspect = vi.spyOn(ctx.sessionPersistence, 'inspect')
-    await expect(ctx.subagents.listChildren(parent.id)).resolves.toEqual([{
+    await expect(ctx.subagents.listChildren(TEST_OWNER, parent.id)).resolves.toEqual([{
       kind: 'child', id: foreign, label: 'uncacheable child', mode: 'continuable',
       activity: 'inactive', hasChildren: false,
     }])
@@ -828,7 +832,7 @@ describe('SubagentRuntime.listChildren', () => {
       throw new Error('poisoned cache row')
     }
     const inspect = vi.spyOn(ctx.sessionPersistence, 'inspect')
-    await expect(ctx.subagents.listChildren(parent.id)).resolves.toEqual([{
+    await expect(ctx.subagents.listChildren(TEST_OWNER, parent.id)).resolves.toEqual([{
       kind: 'child', id: recovered, label: 'recovered child', mode: 'continuable',
       activity: 'inactive', hasChildren: false,
     }])
@@ -845,7 +849,7 @@ describe('SubagentRuntime.listChildren', () => {
       { type: 'turn/end', seq: 1, time: 2, data: { turn: 1, reason: { kind: 'completed' } } },
     ] as SessionEvent[])
 
-    await expect(ctx.subagents.listChildren(parent.id)).resolves.toEqual([{
+    await expect(ctx.subagents.listChildren(TEST_OWNER, parent.id)).resolves.toEqual([{
       kind: 'child', id: childId, label: 'direct child', mode: 'continuable',
       activity: 'inactive', hasChildren: false,
     }])
@@ -859,10 +863,10 @@ describe('SubagentRuntime.listChildren', () => {
       origin: 'subagent',
     }, childEvents({ version: SUBAGENT_DESCRIPTOR_VERSION, mode: 'continuable', provider: 7 }))
 
-    await expect(ctx.subagents.listChildren(childId)).resolves.toEqual([
+    await expect(ctx.subagents.listChildren(TEST_OWNER, childId)).resolves.toEqual([
       { kind: 'diagnostic', id: diagnosticId, reason: 'corrupt' },
     ])
-    await expect(ctx.subagents.listChildren(parent.id)).resolves.toEqual([{
+    await expect(ctx.subagents.listChildren(TEST_OWNER, parent.id)).resolves.toEqual([{
       kind: 'child', id: childId, label: 'direct child', mode: 'continuable',
       activity: 'inactive', hasChildren: true,
     }])
@@ -873,7 +877,7 @@ describe('SubagentRuntime.listChildren', () => {
     const controller = new AbortController()
     controller.abort()
     ctx.sessionPersistence.list = () => Promise.reject(new Error('must not be called'))
-    await expect(ctx.subagents.listChildren(parent.id, controller.signal)).rejects.toThrow(
+    await expect(ctx.subagents.listChildren(TEST_OWNER, parent.id, controller.signal)).rejects.toThrow(
       expect.objectContaining({ code: 'CANCELLED' }) as Error,
     )
   })
@@ -882,7 +886,7 @@ describe('SubagentRuntime.listChildren', () => {
     const { ctx, parent } = await setup([])
     const controller = new AbortController()
     const entered = Promise.withResolvers<undefined>()
-    ctx.sessionPersistence.list = (signal) => {
+    ctx.sessionPersistence.list = (_owner, signal) => {
       entered.resolve(undefined)
       return new Promise((_resolve, reject) => {
         signal?.addEventListener('abort', () => {
@@ -890,7 +894,7 @@ describe('SubagentRuntime.listChildren', () => {
         }, { once: true })
       })
     }
-    const listing = ctx.subagents.listChildren(parent.id, controller.signal)
+    const listing = ctx.subagents.listChildren(TEST_OWNER, parent.id, controller.signal)
     await entered.promise
     controller.abort()
     await expect(listing).rejects.toThrow(
@@ -906,7 +910,7 @@ describe('SubagentRuntime.listChildren', () => {
     }, childEvents(descriptorPayload('cancelled cold read')))
     const controller = new AbortController()
     const entered = Promise.withResolvers<undefined>()
-    ctx.sessionPersistence.inspect = (_sessionId, signal) => {
+    ctx.sessionPersistence.inspect = (_owner, _sessionId, signal) => {
       entered.resolve(undefined)
       return new Promise((_resolve, reject) => {
         signal?.addEventListener('abort', () => {
@@ -914,7 +918,7 @@ describe('SubagentRuntime.listChildren', () => {
         }, { once: true })
       })
     }
-    const listing = ctx.subagents.listChildren(parent.id, controller.signal)
+    const listing = ctx.subagents.listChildren(TEST_OWNER, parent.id, controller.signal)
     await entered.promise
     controller.abort()
     await expect(listing).rejects.toThrow(
@@ -930,14 +934,14 @@ describe('SubagentRuntime.listChildren', () => {
     }, childEvents(descriptorPayload('cancelled mid-listing')))
     const controller = new AbortController()
     const original = ctx.sessionPersistence.inspect.bind(ctx.sessionPersistence)
-    ctx.sessionPersistence.inspect = async (sessionId, signal) => {
-      const result = await original(sessionId, signal)
+    ctx.sessionPersistence.inspect = async (owner, sessionId, signal) => {
+      const result = await original(owner, sessionId, signal)
       controller.abort()
       return result
     }
     // The post-read checkpoint throws the stable subagent error instead of
     // interpreting the fully-read log as a successful listing.
-    await expect(ctx.subagents.listChildren(parent.id, controller.signal))
+    await expect(ctx.subagents.listChildren(TEST_OWNER, parent.id, controller.signal))
       .rejects.toThrow(expect.objectContaining({ code: 'CANCELLED' }) as Error)
   })
 
@@ -954,7 +958,7 @@ describe('SubagentRuntime.listChildren', () => {
       controller.abort()
       return Promise.reject(new Error('backend read failed'))
     }
-    await expect(ctx.subagents.listChildren(parent.id, controller.signal)).rejects.toThrow(
+    await expect(ctx.subagents.listChildren(TEST_OWNER, parent.id, controller.signal)).rejects.toThrow(
       expect.objectContaining({ code: 'CANCELLED' }) as Error,
     )
   })
@@ -962,12 +966,12 @@ describe('SubagentRuntime.listChildren', () => {
   it('returns an empty array for a parent with no children', async () => {
     const { ctx, parent } = await setup([])
     await ctx.sessions.flush(parent.session)
-    await expect(ctx.subagents.listChildren(parent.id)).resolves.toEqual([])
+    await expect(ctx.subagents.listChildren(TEST_OWNER, parent.id)).resolves.toEqual([])
   })
 
   it('SubagentError from listChildren is typed with its stable code', async () => {
     const { ctx, parent } = await setup([], { sessionProjections: false })
-    const caught: unknown = await ctx.subagents.listChildren(parent.id).catch((error: unknown) => error)
+    const caught: unknown = await ctx.subagents.listChildren(TEST_OWNER, parent.id).catch((error: unknown) => error)
     expect(caught).toBeInstanceOf(SubagentError)
     expect((caught as SubagentError).code).toBe('SUBAGENT_CONTROL_PROJECTIONS_UNAVAILABLE')
   })
@@ -992,7 +996,7 @@ describe('SubagentRuntime.listDescendants', () => {
       origin: 'subagent',
     }, childEvents(descriptorPayload('branch b')))
 
-    const entries = await ctx.subagents.listDescendants(parent.id)
+    const entries = await ctx.subagents.listDescendants(TEST_OWNER, parent.id)
     expect(entries).toEqual([
       {
         kind: 'child', id: childA, label: 'branch a', mode: 'continuable',
@@ -1012,7 +1016,7 @@ describe('SubagentRuntime.listDescendants', () => {
   it('returns an empty result when the root has no descendants', async () => {
     const { ctx, parent } = await setup([])
     await ctx.sessions.flush(parent.session)
-    await expect(ctx.subagents.listDescendants(parent.id)).resolves.toEqual([])
+    await expect(ctx.subagents.listDescendants(TEST_OWNER, parent.id)).resolves.toEqual([])
   })
 
   it('omits a live creation-window candidate while continuing through its subtree', async () => {
@@ -1028,7 +1032,7 @@ describe('SubagentRuntime.listDescendants', () => {
       origin: 'subagent',
     }, childEvents(descriptorPayload('below the creation window')))
 
-    await expect(ctx.subagents.listDescendants(parent.id)).resolves.toEqual([{
+    await expect(ctx.subagents.listDescendants(TEST_OWNER, parent.id)).resolves.toEqual([{
       kind: 'child', id: below, label: 'below the creation window', mode: 'continuable',
       activity: 'inactive', hasChildren: false, parentId: bareId, depth: 2,
     }])
@@ -1048,7 +1052,7 @@ describe('SubagentRuntime.listDescendants', () => {
       origin: 'subagent',
     }, childEvents(descriptorPayload('cycle child')))
 
-    await expect(ctx.subagents.listDescendants(rootId)).resolves.toEqual([{
+    await expect(ctx.subagents.listDescendants(TEST_OWNER, rootId)).resolves.toEqual([{
       kind: 'child', id: nodeId, label: 'cycle child', mode: 'continuable',
       activity: 'inactive', hasChildren: false, parentId: rootId, depth: 1,
     }])
@@ -1072,7 +1076,7 @@ describe('SubagentRuntime.listDescendants', () => {
     leaf.append('turn/start', { turn: 1 })
     leaf.append('subagent/descriptor', descriptorPayload('deep leaf'))
 
-    await expect(ctx.subagents.listDescendants(parent.id)).resolves.toEqual([{
+    await expect(ctx.subagents.listDescendants(TEST_OWNER, parent.id)).resolves.toEqual([{
       kind: 'child', id: leafId, label: 'deep leaf', mode: 'continuable',
       activity: 'running', hasChildren: false, parentId, depth,
     }])
@@ -1105,7 +1109,7 @@ describe('SubagentRuntime.listDescendants', () => {
       origin: 'subagent',
     }, childEvents(descriptorPayload('under the one-shot')))
 
-    const entries = await ctx.subagents.listDescendants(parent.id)
+    const entries = await ctx.subagents.listDescendants(TEST_OWNER, parent.id)
     // The fork is absent (descriptor-less); the one-shot is present with its
     // mode so a caller can see the lineage it walked through.
     expect(entries.map(entry => entry.id)).not.toContain(fork.header.id)
@@ -1143,7 +1147,7 @@ describe('SubagentRuntime.listDescendants', () => {
       origin: 'subagent',
     }, childEvents(descriptorPayload('below the bare node')))
 
-    await expect(ctx.subagents.listDescendants(parent.id)).resolves.toEqual([
+    await expect(ctx.subagents.listDescendants(TEST_OWNER, parent.id)).resolves.toEqual([
       { kind: 'diagnostic', id: bare, reason: 'corrupt', parentId: parent.id, depth: 1 },
       {
         kind: 'child', id: below, label: 'below the bare node', mode: 'continuable',
@@ -1165,7 +1169,7 @@ describe('SubagentRuntime.listDescendants', () => {
       origin: 'subagent',
     }, childEvents(descriptorPayload('below the corrupt node')))
 
-    const entries = await ctx.subagents.listDescendants(parent.id)
+    const entries = await ctx.subagents.listDescendants(TEST_OWNER, parent.id)
     expect(entries).toEqual([
       { kind: 'diagnostic', id: corrupt, reason: 'corrupt', parentId: parent.id, depth: 1 },
       {
@@ -1188,7 +1192,7 @@ describe('SubagentRuntime.listDescendants', () => {
       // The exact read reports a different durable parent than enumeration did.
       return { ...inspected, meta: { ...inspected.meta, parentSession: SessionId('someone-else') } }
     }
-    await expect(ctx.subagents.listDescendants(parent.id)).resolves.toEqual([
+    await expect(ctx.subagents.listDescendants(TEST_OWNER, parent.id)).resolves.toEqual([
       { kind: 'diagnostic', id: childId, reason: 'corrupt', parentId: parent.id, depth: 1 },
     ])
   })
@@ -1199,7 +1203,7 @@ describe('SubagentRuntime.listDescendants', () => {
     const list = vi.spyOn(ctx.sessionPersistence, 'list')
     const controller = new AbortController()
     controller.abort()
-    await expect(ctx.subagents.listDescendants(parent.id, controller.signal)).rejects.toThrow(
+    await expect(ctx.subagents.listDescendants(TEST_OWNER, parent.id, controller.signal)).rejects.toThrow(
       expect.objectContaining({ code: 'CANCELLED' }) as Error,
     )
     expect(list).not.toHaveBeenCalled()
@@ -1207,7 +1211,7 @@ describe('SubagentRuntime.listDescendants', () => {
 
   it('fails loud when the projection registry is not mounted', async () => {
     const { ctx, parent } = await setup([], { sessionProjections: false })
-    await expect(ctx.subagents.listDescendants(parent.id)).rejects.toThrow(
+    await expect(ctx.subagents.listDescendants(TEST_OWNER, parent.id)).rejects.toThrow(
       expect.objectContaining({ code: 'SUBAGENT_CONTROL_PROJECTIONS_UNAVAILABLE' }) as Error,
     )
   })

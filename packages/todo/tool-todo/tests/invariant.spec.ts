@@ -5,10 +5,12 @@ import ToolRuntime from '@gyaani/dsh-tools'
 import * as ToolTodo from '@gyaani/dsh-tool-todo'
 import * as TodoInvariant from '@gyaani/dsh-tool-todo/invariant'
 import InvariantRegistry from '@gyaani/dsh-invariants'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 async function setup(): Promise<Context> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   await ctx.plugin(InvariantRegistry, { enabled: true })
   await ctx.plugin(TodoInvariant)
   return ctx
@@ -28,6 +30,7 @@ describe('todo snapshot invariants', () => {
     ] as const
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     await ctx.plugin(ToolRuntime)
     await ctx.plugin(ToolTodo, { allowParallelInProgress: false })
     ctx.sessions.create().append('todo/write', { todos: [...todos] })
@@ -65,6 +68,7 @@ describe('todo snapshot invariants', () => {
   it('rejects an invalid existing snapshot on late registration', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     ctx.sessions.create().append('todo/write', {
       todos: [
         { content: 'duplicate', status: 'pending' },

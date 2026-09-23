@@ -8,6 +8,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
+import { SESSION_FORMAT_VERSION } from '@gyaani/dsh-session'
 import { Context } from '@gyaani/cordis'
 import AgentRegistry, { Inbox } from '@gyaani/dsh-agent'
 import type { Agent } from '@gyaani/dsh-agent'
@@ -19,6 +20,8 @@ import type { JobOutcome } from '@gyaani/dsh-jobs'
 import type { MuxFrame, RpcRequest } from '@gyaani/dsh-host-apiproxy/api'
 import { RpcId } from '@gyaani/dsh-host-apiproxy/api/rpc'
 import { createApiProxy } from '@gyaani/dsh-host-apiproxy'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
+import { PROXY_OWNER_CONFIG } from './owner.ts'
 
 type JobFrame = Extract<MuxFrame, { type: 'session/jobs' }>
 
@@ -46,6 +49,7 @@ function producer(label = 'sleep 60') {
 
 async function harness(withRegistry: boolean): Promise<{ ctx: Context; session: Session; agent: Agent }> {
   const ctx = new Context()
+  await ctx.plugin(FixedSessionOwner, PROXY_OWNER_CONFIG)
   await ctx.plugin(SessionStore)
   await ctx.plugin(UserQuestionService)
   await ctx.plugin(AgentRegistry)
@@ -174,7 +178,7 @@ describe('session/jobs change pushes', () => {
     const coldId = SessionId('session-cold-tasks')
     let loaded = false
     ctx.provide('sessionPersistence', {
-      list: async () => [{ version: 0, id: coldId, createdAt: 5, cwd: '/tmp' }],
+      list: async () => [{ version: SESSION_FORMAT_VERSION, id: coldId, createdAt: 5, cwd: '/tmp' }],
       locate: () => undefined,
       load: () => { loaded = true; throw new Error('task listing must not load a cold log') },
     } as never)

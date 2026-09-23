@@ -15,8 +15,8 @@ import type { ImageAttachmentRef } from '@gyaani/dsh-attachment'
 import { contentHasImage, createUserMessage, freezeMessage, ReasoningEffortId } from '@gyaani/dsh-llm'
 import { errorChain } from '@gyaani/dsh-llm'
 import type { ContentBlock, MessageSource } from '@gyaani/dsh-llm'
-import { isAppendSurfaceEvent, isJsonValue } from '@gyaani/dsh-session'
-import type { JsonValue, Session, SessionEvent, SessionEventMap, SessionHeader, SessionId, UserMessage } from '@gyaani/dsh-session'
+import { isAppendSurfaceEvent, isJsonValue, sameOwner } from '@gyaani/dsh-session'
+import type { JsonValue, Session, SessionEvent, SessionEventMap, SessionHeader, SessionId, SessionOwner, UserMessage } from '@gyaani/dsh-session'
 import type { SessionPersistence } from '@gyaani/dsh-session-persistence'
 import { SessionQueryError, type SessionSearchCursor } from '@gyaani/dsh-session-query'
 import { SubagentError } from '@gyaani/dsh-subagent'
@@ -125,6 +125,7 @@ import {
   hasApiRemoteSubagentOwner,
   inspectApiRemoteSession,
 } from '@gyaani/dsh-api-remotes'
+import { callerOwner } from './caller-owner.ts'
 import { canOpenNativePath, openNativePath, openNativeTextFile } from './native-path-opener.ts'
 
 /** Page size when history is called without maxMessages. */
@@ -622,7 +623,7 @@ async function probeColdSessionMetadata(
 ): Promise<SessionListMetadata | undefined> {
   if (maxBytes === 0) return undefined
   signal?.throwIfAborted()
-  const location = persistence.locate(meta)
+  const location = persistence.locate(meta.owner, meta)
   if (location === undefined) return undefined
   signal?.throwIfAborted()
   let size: number
@@ -634,7 +635,7 @@ async function probeColdSessionMetadata(
   }
   if (size > maxBytes) return undefined
   try {
-    const { events } = await persistence.readFrom(meta.id, 0, signal)
+    const { events } = await persistence.readFrom(meta.owner, meta.id, 0, signal)
     signal?.throwIfAborted()
     return sessionListMetadata(events)
   } catch (error) {
@@ -996,6 +997,7 @@ function projectionsUnavailableError(): RpcError {
 /** Verify one address and mode against the complete direct-child catalog. */
 async function catalogChild(
   ctx: Context,
+  owner: SessionOwner,
   address: SubagentAddress,
   signal?: AbortSignal,
 ): Promise<{
@@ -1004,7 +1006,7 @@ async function catalogChild(
 }> {
   const { parentSessionId, childSessionId, mode } = address
   try {
-    const entries = await ctx.subagents.listChildren(parentSessionId, signal)
+    const entries = await ctx.subagents.listChildren(owner, parentSessionId, signal)
     const entry = entries.find(candidate => candidate.id === childSessionId)
     if (entry === undefined || (entry.kind === 'child' && entry.mode !== mode)) {
       return {
@@ -1299,8 +1301,34 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
   ): boolean => hasApiRemoteSubagentOwner(ctx, session, agent)
   const subagentOwnershipError = (sessionId: SessionId): RpcError =>
     apiRemoteSubagentOwnershipError(sessionId)
-  const inspectServable = (sessionId: SessionId): Promise<{ meta: SessionHeader; events: SessionEvent[] }> =>
-    inspectApiRemoteSession(ctx, sessionId)
+  /**
+   * The single place this proxy turns a session header into something a caller
+   * may see.
+   *
+   * Every read path funnels through here on purpose: a session id is an opaque
+   * handle, not a capability -- ids travel in URLs, exports, another header's
+   * `parentSession` and search indexes -- so the stored owner is the only
+   * authority, and one helper is auditable in a way a per-route check is not.
+   * A session the caller does not own is reported as absent rather than
+   * refused, so an id probe is not an existence oracle.
+   * @param owner - the verified caller.
+   * @param header - the header a read produced.
+   * @returns the same header, once the caller is proven to own it.
+   * @throws {@link ApiRemoteSessionNotFound} when it belongs to another principal.
+   */
+  function assertOwned(owner: SessionOwner, header: SessionHeader): SessionHeader {
+    if (sameOwner(owner, header.owner)) return header
+    throw new SessionNotFound(`session "${header.id}" not found`)
+  }
+
+  const inspectServable = async (
+    owner: SessionOwner,
+    sessionId: SessionId,
+  ): Promise<{ meta: SessionHeader; events: SessionEvent[] }> => {
+    const inspected = await inspectApiRemoteSession(ctx, owner, sessionId)
+    assertOwned(owner, inspected.meta)
+    return inspected
+  }
   // Cold resume composes the preset the session recorded, for the same reason
   // `session.create` does: its history was produced under that composition.
   // Every generic entry point — prompt, models, commands — arrives here, so
@@ -1541,27 +1569,35 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
   }
 
   /** Read one stable session prefix without acquiring an Agent owner. */
-  async function readSessionState(sessionId: SessionId): Promise<SessionReadState> {
+  async function readSessionState(owner: SessionOwner, sessionId: SessionId): Promise<SessionReadState> {
     const attached = ctx.sessions.get(sessionId)
     if (attached !== undefined) {
+      // The attached branch never touches persistence, so it carries its own
+      // check; this is the fast path the coordinator's `assertOwner` cannot see.
       return {
         id: attached.id,
-        header: attached.header,
+        header: assertOwned(owner, attached.header),
         events: [...attached.events],
       }
     }
-    const inspected = await inspectServable(sessionId)
+    const inspected = await inspectServable(owner, sessionId)
     return { id: inspected.meta.id, header: inspected.meta, events: inspected.events }
   }
 
   /** Resolve the Workspace inherited by a fork without making ordinary loose lineage grouped. */
-  async function forkWorkspace(source: Pick<Session, 'id' | 'header'>): Promise<Workspace | undefined> {
+  async function forkWorkspace(
+    owner: SessionOwner,
+    source: Pick<Session, 'id' | 'header'>,
+  ): Promise<Workspace | undefined> {
     const workspaces = ctx.workspaceRegistry.list()
     const direct = workspaces.find(workspace => workspace.sessionIds.includes(source.id))
     if (direct !== undefined || source.header.origin !== 'subagent') return direct
 
-    const lineage = await ctx.sessionQuery.traceSession(source.id)
+    // `traceSession` walks lineage by id and returns ancestors unfiltered, so
+    // each one is checked before it can decide which workspace a fork joins.
+    const lineage = await ctx.sessionQuery.traceSession(owner, source.id)
     for (const ancestor of lineage.ancestors) {
+      assertOwned(owner, ancestor.header)
       const workspace = workspaces.find(candidate => candidate.sessionIds.includes(ancestor.header.id))
       if (workspace !== undefined) return workspace
     }
@@ -1576,10 +1612,13 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
    * @returns the attached session, or the inspected detached header and events.
    * @throws {@link ApiRemoteSessionNotFound} when no project-backed session has that identity.
    */
-  async function historySourceFor(sessionId: SessionId): Promise<HistorySource> {
+  async function historySourceFor(owner: SessionOwner, sessionId: SessionId): Promise<HistorySource> {
     const attached = ctx.sessions.get(sessionId)
-    if (attached !== undefined) return { kind: 'attached', session: attached }
-    const inspected = await inspectServable(sessionId)
+    if (attached !== undefined) {
+      assertOwned(owner, attached.header)
+      return { kind: 'attached', session: attached }
+    }
+    const inspected = await inspectServable(owner, sessionId)
     return { kind: 'detached', header: inspected.meta, events: inspected.events }
   }
 
@@ -1662,6 +1701,7 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
 
   /** Resolve one requested identity to a live agent, creating or resuming it once. */
   async function ensureSession(
+    owner: SessionOwner,
     sessionId: SessionId,
     cwd: string,
     checkPersistedIdentity: boolean,
@@ -1680,9 +1720,9 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
         const persistence = checkPersistedIdentity ? ctx.get('sessionPersistence') : undefined
         const stored = persistence === undefined
           ? undefined
-          : (await persistence.list()).find(header => header.id === sessionId)
+          : (await persistence.list(owner)).find(header => header.id === sessionId)
         if (persistence !== undefined && stored !== undefined) {
-          const inspected = await persistence.inspect(sessionId)
+          const inspected = await persistence.inspect(owner, sessionId)
           // Ownership first: explicit-id adoption of a session-backed
           // subagent must answer `agent-busy` regardless of the requested
           // cwd (the api/commands.ts contract), not a cwd conflict.
@@ -1768,7 +1808,10 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
    * Attached sessions come from memory; servable cold sessions merge from
    * persistence, and the final order is newest-first.
    */
-  async function listVisibleSessionSummaries(signal?: AbortSignal): Promise<SessionSummary[]> {
+  async function listVisibleSessionSummaries(
+    owner: SessionOwner,
+    signal?: AbortSignal,
+  ): Promise<SessionSummary[]> {
     signal?.throwIfAborted()
     const summarizeAttached = (session: Session): SessionSummary => {
       const agent = ctx.agents.get(session.id)
@@ -1778,12 +1821,17 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
         ...projections === undefined ? {} : { projections },
       }
     }
-    const items = ctx.sessions.list().map(summarizeAttached)
+    // `ctx.sessions` is a process-global registry with legitimate unscoped
+    // consumers, so the filter belongs here rather than in the store: an
+    // attached session belonging to another principal must not be summarized.
+    const items = ctx.sessions.list()
+      .filter(session => sameOwner(owner, session.header.owner))
+      .map(summarizeAttached)
     signal?.throwIfAborted()
     const attached = new Set(items.map(item => item.sessionId))
     const persistence = ctx.get('sessionPersistence')
     if (persistence !== undefined) {
-      const cold = (await persistence.list(signal))
+      const cold = (await persistence.list(owner, signal))
         .filter(meta => !attached.has(meta.id) && meta.cwd !== undefined)
       signal?.throwIfAborted()
       for (let offset = 0; offset < cold.length; offset += COLD_SUMMARY_BATCH_SIZE) {
@@ -1802,8 +1850,12 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
               coldBlankProbeMaxBytes,
               signal,
             )
+            // Re-read after the await: the session may have attached meanwhile,
+            // and the re-read is unscoped, so it is re-checked here too.
             const attachedSession = ctx.sessions.get(meta.id)
-            if (attachedSession !== undefined) return summarizeAttached(attachedSession)
+            if (attachedSession !== undefined && sameOwner(owner, attachedSession.header.owner)) {
+              return summarizeAttached(attachedSession)
+            }
             return {
               ...summary,
               ...projections === undefined ? {} : { projections },
@@ -1902,10 +1954,11 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
 
   /** Resolve a session's agent, apply one goal mutation, and acknowledge with the new CAS ref. */
   async function mutateGoal(
+    owner: SessionOwner,
     request: RpcRequest<{ sessionId: SessionId }>,
     mutation: (goals: NonNullable<ReturnType<typeof ctx.get<'goals'>>>, agent: Agent) => CoreGoalRef,
   ): Promise<RpcResponse<{ ref: GoalRef }>> {
-    const found = await agentFor(request.payload.sessionId)
+    const found = await agentFor(owner, request.payload.sessionId)
     if ('error' in found) return err(request, found.error)
     const goals = goalServiceFor(found.agent)
     if ('error' in goals) return err(request, goals.error)
@@ -1940,9 +1993,9 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
    * its input is an affordance, and the method stays callable regardless.
    */
   async function turnAgentFor<T>(
-    request: RpcRequest<unknown>, sessionId: SessionId,
+    owner: SessionOwner, request: RpcRequest<unknown>, sessionId: SessionId,
   ): Promise<{ agent: Agent } | { refused: RpcResponse<T> }> {
-    const found = await agentFor(sessionId)
+    const found = await agentFor(owner, sessionId)
     if ('error' in found) return { refused: err(request, found.error) }
     const agent = found.agent
     const selection = selectionFor(agent).current
@@ -2195,11 +2248,14 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
       // sessions merge in from the persistence store so history survives restarts.
       // Logs without a cwd are not served; every session records its project
       // at create time.
-      async list(request) {
-        return ok(request, { items: await listVisibleSessionSummaries() })
+      async list(request, call) {
+        const owner = callerOwner(ctx, call)
+        return ok(request, { items: await listVisibleSessionSummaries(owner) })
       },
 
-      async search(request, signal) {
+      async search(request, call) {
+        const owner = callerOwner(ctx, call)
+        const signal = call?.signal
         const cancelled = () => err<{ items: SessionSearchItem[]; hasMore: boolean }>(request, {
           code: 'cancelled',
           message: 'session search was aborted',
@@ -2215,7 +2271,7 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
           })
         }
         try {
-          const visible = await listVisibleSessionSummaries(signal)
+          const visible = await listVisibleSessionSummaries(owner, signal)
           if (isAborted(signal)) return cancelled()
           if (visible.length === 0) return ok(request, { items: [], hasMore: false })
           const visibleIds = new Set(visible.map(item => item.sessionId))
@@ -2237,7 +2293,7 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
             const requestedPageLimit = providerPageLimit
             let page
             try {
-              page = await sessionQuery.searchSessions({
+              page = await sessionQuery.searchSessions(owner, {
                 query: request.payload.query,
                 eventFilters: [
                   { kind: 'type', values: ['user/message', 'assistant/message'] },
@@ -2330,7 +2386,8 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
         }
       },
 
-      async create(request) {
+      async create(request, call) {
+        const owner = callerOwner(ctx, call)
         const sessionId = request.payload.sessionId ?? `session-${randomUUID()}` as SessionId
         let workspace: Workspace | undefined
         if (request.payload.workspaceId !== undefined) {
@@ -2346,7 +2403,7 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
         const cwd = workspace?.path ?? request.payload.cwd ?? defaults.cwd
         const requestedPreset = request.payload.agentPreset
         try {
-          await ensureSession(sessionId, cwd, request.payload.sessionId !== undefined, requestedPreset)
+          await ensureSession(owner, sessionId, cwd, request.payload.sessionId !== undefined, requestedPreset)
         } catch (error: unknown) {
           if (error instanceof AgentPresetConflict) {
             return err(request, {
@@ -2405,10 +2462,11 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
         return ok(request, { sessionId, ...createdPreset === undefined ? {} : { agentPreset: createdPreset } })
       },
 
-      async history(request) {
+      async history(request, call) {
+        const owner = callerOwner(ctx, call)
         const { sessionId, beforeSeq, maxMessages } = request.payload
         try {
-          const source = await historySourceFor(sessionId)
+          const source = await historySourceFor(owner, sessionId)
           // Both awaits happen BEFORE the cut. Ensuring the recorded
           // composition's standing mount is what registers its projection
           // units, so a first cold read would otherwise serve a baseline
@@ -2435,9 +2493,10 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
         }
       },
 
-      async models(request) {
+      async models(request, call) {
+        const owner = callerOwner(ctx, call)
         const { sessionId } = request.payload
-        const found = await agentFor(sessionId)
+        const found = await agentFor(owner, sessionId)
         if ('error' in found) return err(request, found.error)
         const current = selectionFor(found.agent).current
         const { groups, failures } = await buildModelCatalog(ctx)
@@ -2445,9 +2504,10 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
         return ok(request, { current: { ...current }, routable, groups, failures })
       },
 
-      async selectModel(request) {
+      async selectModel(request, call) {
+        const owner = callerOwner(ctx, call)
         const { sessionId, provider, model, reasoningEffort } = request.payload
-        const found = await agentFor(sessionId)
+        const found = await agentFor(owner, sessionId)
         if ('error' in found) return err(request, found.error)
         return serializeImageAdmission(found.agent, async () => {
           try {
@@ -2496,9 +2556,10 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
         })
       },
 
-      async rename(request) {
+      async rename(request, call) {
+        const owner = callerOwner(ctx, call)
         const { sessionId, title } = request.payload
-        const found = await agentFor(sessionId)
+        const found = await agentFor(owner, sessionId)
         if ('error' in found) return err(request, found.error)
         const titles = ctx.get('sessionTitle')
         if (titles === undefined) {
@@ -2526,11 +2587,12 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
         }
       },
 
-      async fork(request) {
+      async fork(request, call) {
+        const owner = callerOwner(ctx, call)
         const { sessionId, atSeq } = request.payload
         let source: SessionReadState
         try {
-          source = await readSessionState(sessionId)
+          source = await readSessionState(owner, sessionId)
         } catch (error: unknown) {
           if (error instanceof SessionNotFound) {
             return err(request, { code: 'session-not-found', message: error.message, details: { sessionId } })
@@ -2570,7 +2632,7 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
         while (cut < events.length && events[cut]?.type !== 'turn/start') cut++
         let workspace: Workspace | undefined
         try {
-          workspace = await forkWorkspace(source)
+          workspace = await forkWorkspace(owner, source)
         } catch (error: unknown) {
           return err(request, {
             code: 'internal',
@@ -2592,6 +2654,11 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
             meta: {
               ...source.header.cwd === undefined ? {} : { cwd: source.header.cwd },
               parentSession: source.id,
+              // The fork inherits the source's scope, not the caller's. The
+              // caller has already been proved to own the source, so the two
+              // agree here — but stamping the source keeps that true if the
+              // authorization above ever moves.
+              owner: source.header.owner,
               seedLength: cut,
               ...forkComposition.agentPreset === undefined
                 ? {}
@@ -2624,7 +2691,8 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
         return ok(request, { sessionId: childId })
       },
 
-      async prompt(request) {
+      async prompt(request, call) {
+        const owner = callerOwner(ctx, call)
         const { sessionId, mode, content, clientTimeZone } = request.payload
         const canonicalTimeZone = clientTimeZone === undefined
           ? undefined
@@ -2636,7 +2704,7 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
             details: { value: clientTimeZone },
           })
         }
-        const resolved = await turnAgentFor<{ accepted: true }>(request, sessionId)
+        const resolved = await turnAgentFor<{ accepted: true }>(owner, request, sessionId)
         if ('refused' in resolved) return resolved.refused
         const agent = resolved.agent
         // Request identity and optional browser zone ride the exact durable user message.
@@ -2682,11 +2750,12 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
         return hasImage ? serializeImageAdmission(agent, admit) : admit()
       },
 
-      async attachment(request) {
+      async attachment(request, call) {
+        const owner = callerOwner(ctx, call)
         const { sessionId, attachmentId } = request.payload
         let state: SessionReadState
         try {
-          state = await readSessionState(sessionId)
+          state = await readSessionState(owner, sessionId)
         } catch (error: unknown) {
           if (error instanceof SessionNotFound) {
             return err(request, {
@@ -2731,7 +2800,8 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
         }
       },
 
-      updateQueue(request) {
+      updateQueue(request, call) {
+        const owner = callerOwner(ctx, call)
         const { sessionId, itemId, action } = request.payload
         if (action.kind === 'edit' && action.content.some(block => block.type !== 'text')) {
           return Promise.resolve(err(request, {
@@ -2740,7 +2810,11 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
             details: { reason: 'QUEUE_EDIT_NON_TEXT' },
           }))
         }
-        const agent = ctx.agents.get(sessionId)
+        // Another principal's live agent is reported as if nothing were
+        // queued: this acts on an attached agent and never reaches the
+        // coordinator, so the check cannot be inherited from there.
+        const live = ctx.agents.get(sessionId)
+        const agent = live !== undefined && sameOwner(owner, live.session.header.owner) ? live : undefined
         if (agent !== undefined && hasSubagentOwner(agent.session, agent)) {
           return Promise.resolve(err(request, subagentOwnershipError(sessionId)))
         }
@@ -2781,9 +2855,13 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
         return Promise.resolve(ok(request, { accepted: true as const }))
       },
 
-      cancel(request) {
+      cancel(request, call) {
+        const owner = callerOwner(ctx, call)
         const { sessionId } = request.payload
-        const agent = ctx.agents.get(sessionId)
+        const live = ctx.agents.get(sessionId)
+        // Byte-identical to a genuinely unattached session, so cancelling is
+        // not an oracle for whether someone else is running that id.
+        const agent = live !== undefined && sameOwner(owner, live.session.header.owner) ? live : undefined
         if (agent === undefined) {
           return Promise.resolve(err(request, {
             code: 'session-not-found',
@@ -2800,9 +2878,11 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
     },
 
     subagents: {
-      async list(request, signal) {
+      async list(request, call) {
+        const owner = callerOwner(ctx, call)
+        const signal = call?.signal
         try {
-          const entries = await ctx.subagents.listChildren(request.payload.parentSessionId, signal)
+          const entries = await ctx.subagents.listChildren(owner, request.payload.parentSessionId, signal)
           return ok(request, {
             entries: entries.map(entry => entry.kind === 'child'
               ? {
@@ -2831,11 +2911,13 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
         }
       },
 
-      async history(request, signal) {
+      async history(request, call) {
+        const owner = callerOwner(ctx, call)
+        const signal = call?.signal
         const {
           parentSessionId, childSessionId, mode, beforeSeq, maxMessages,
         } = request.payload
-        const verified = await catalogChild(ctx, {
+        const verified = await catalogChild(ctx, owner, {
           parentSessionId, childSessionId, mode,
         }, signal)
         if (verified.error !== undefined) return err(request, verified.error)
@@ -2854,7 +2936,7 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
             : undefined
         } else {
           try {
-            const inspected = await inspectServable(childSessionId)
+            const inspected = await inspectServable(owner, childSessionId)
             header = inspected.meta
             events = inspected.events
             projections = beforeSeq === undefined
@@ -2900,7 +2982,9 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
         return ok(request, { ...page, ...projections === undefined ? {} : { projections } })
       },
 
-      async prompt(request, signal) {
+      async prompt(request, call) {
+        const owner = callerOwner(ctx, call)
+        const signal = call?.signal
         const { parentSessionId, childSessionId, content, clientTimeZone } = request.payload
         const canonicalTimeZone = clientTimeZone === undefined
           ? undefined
@@ -2920,7 +3004,7 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
             details: { parentSessionId },
           })
         }
-        const verified = await catalogChild(ctx, {
+        const verified = await catalogChild(ctx, owner, {
           parentSessionId, childSessionId, mode: 'continuable',
         }, signal)
         if (verified.error !== undefined) return err(request, verified.error)
@@ -2943,8 +3027,19 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
       // the core primitive alone authorizes the durable address against the
       // live Activation, which is what keeps a live child interruptible while
       // its parent Agent is offline. Absent targets are accepted no-ops there.
-      interrupt(request) {
+      interrupt(request, call) {
+        const owner = callerOwner(ctx, call)
         const { parentSessionId, childSessionId } = request.payload
+        // The durable parent authority this acts under must belong to the
+        // caller; the registry only checks that the child belongs to the parent.
+        const parent = ctx.sessions.get(parentSessionId)
+        if (parent !== undefined && !sameOwner(owner, parent.header.owner)) {
+          return Promise.resolve(err(request, {
+            code: 'subagent-unauthorized',
+            message: 'subagent does not belong to this parent',
+            details: { childSessionId },
+          }))
+        }
         try {
           ctx.subagents.interrupt(childSessionId, { kind: 'user', parentSessionId })
         } catch (error: unknown) {
@@ -3068,8 +3163,17 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
         return ok(request, { workspace: workspaceView(workspace) })
       },
 
-      async archiveSession(request) {
+      async archiveSession(request, call) {
+        const owner = callerOwner(ctx, call)
         const { sessionId } = request.payload
+        const attached = ctx.sessions.get(sessionId)
+        if (attached !== undefined && !sameOwner(owner, attached.header.owner)) {
+          return err(request, {
+            code: 'session-not-found',
+            message: `session "${sessionId}" not found`,
+            details: { sessionId },
+          })
+        }
         try {
           await ctx.workspaceRegistry.archiveSession(sessionId)
         } catch (error: unknown) {
@@ -3186,36 +3290,42 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
       // resume, the command.* precedent) and acknowledges with the new CAS
       // ref; the committed goal/change event carries the whole value to every
       // client through the projection frames.
-      async create(request) {
+      async create(request, call) {
+        const owner = callerOwner(ctx, call)
         const { objective, maxGoalRounds } = request.payload
-        return mutateGoal(request, (goals, agent) => goals.create(agent, {
+        return mutateGoal(owner, request, (goals, agent) => goals.create(agent, {
           objective,
           ...(maxGoalRounds !== undefined ? { maxGoalRounds } : {}),
         }))
       },
 
-      async edit(request) {
+      async edit(request, call) {
+        const owner = callerOwner(ctx, call)
         const { ref, objective, maxGoalRounds } = request.payload
-        return mutateGoal(request, (goals, agent) => goals.edit(agent, ref, {
+        return mutateGoal(owner, request, (goals, agent) => goals.edit(agent, ref, {
           ...(objective !== undefined ? { objective } : {}),
           ...(maxGoalRounds !== undefined ? { maxGoalRounds } : {}),
         }))
       },
 
-      async pause(request) {
-        return mutateGoal(request, (goals, agent) => goals.pause(agent, request.payload.ref))
+      async pause(request, call) {
+        const owner = callerOwner(ctx, call)
+        return mutateGoal(owner, request, (goals, agent) => goals.pause(agent, request.payload.ref))
       },
 
-      async resume(request) {
-        return mutateGoal(request, (goals, agent) => goals.resume(agent, request.payload.ref))
+      async resume(request, call) {
+        const owner = callerOwner(ctx, call)
+        return mutateGoal(owner, request, (goals, agent) => goals.resume(agent, request.payload.ref))
       },
 
-      async complete(request) {
-        return mutateGoal(request, (goals, agent) => goals.complete(agent, request.payload.ref))
+      async complete(request, call) {
+        const owner = callerOwner(ctx, call)
+        return mutateGoal(owner, request, (goals, agent) => goals.complete(agent, request.payload.ref))
       },
 
-      async clear(request) {
-        const found = await agentFor(request.payload.sessionId)
+      async clear(request, call) {
+        const owner = callerOwner(ctx, call)
+        const found = await agentFor(owner, request.payload.sessionId)
         if ('error' in found) return err(request, found.error)
         const goals = goalServiceFor(found.agent)
         if ('error' in goals) return err(request, goals.error)
@@ -3253,7 +3363,8 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
       // Recomposing is limited to a blank session because a started
       // conversation's history was produced under its preset's tools; the
       // agent and the session survive, only the composition is swapped.
-      async select(request) {
+      async select(request, call) {
+        const owner = callerOwner(ctx, call)
         const { sessionId, agentPreset } = request.payload
         const presets = ctx.get('agentPresets')
         if (presets === undefined) {
@@ -3263,7 +3374,7 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
             details: { agentPreset, available: [] },
           })
         }
-        const found = await agentFor(sessionId)
+        const found = await agentFor(owner, sessionId)
         if ('error' in found) return err(request, found.error)
         const { agent } = found
         const swap = async (): Promise<RpcResponse<{ agentPreset: string }>> => {
@@ -3625,8 +3736,9 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
     },
 
     cloud: {
-      async staged(request) {
-        const found = await agentFor(request.payload.sessionId)
+      async staged(request, call) {
+        const owner = callerOwner(ctx, call)
+        const found = await agentFor(owner, request.payload.sessionId)
         if ('error' in found) return err(request, found.error)
         const cloudWorkspace = cloudWorkspaceOf(found.agent)
         // A session with no staging seam has nothing staged, which is an
@@ -3644,9 +3756,11 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
         }
       },
 
-      async list(request, signal) {
+      async list(request, call) {
+        const owner = callerOwner(ctx, call)
+        const signal = call?.signal
         if (signal !== undefined && isAborted(signal)) return err(request, { code: 'cancelled', message: 'cloud listing was aborted', details: {} })
-        const found = await agentFor(request.payload.sessionId)
+        const found = await agentFor(owner, request.payload.sessionId)
         if ('error' in found) return err(request, found.error)
         const cloudWorkspace = cloudWorkspaceFor(found.agent)
         if ('error' in cloudWorkspace) return err(request, cloudWorkspace.error)
@@ -3673,9 +3787,11 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
         }
       },
 
-      async download(request, signal) {
+      async download(request, call) {
+        const owner = callerOwner(ctx, call)
+        const signal = call?.signal
         if (signal !== undefined && isAborted(signal)) return err(request, { code: 'cancelled', message: 'cloud download was aborted', details: {} })
-        const found = await agentFor(request.payload.sessionId)
+        const found = await agentFor(owner, request.payload.sessionId)
         if ('error' in found) return err(request, found.error)
         const cloudWorkspace = cloudWorkspaceFor(found.agent)
         if ('error' in cloudWorkspace) return err(request, cloudWorkspace.error)
@@ -3693,9 +3809,11 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
         }
       },
 
-      async stageSignedUrl(request, signal) {
+      async stageSignedUrl(request, call) {
+        const owner = callerOwner(ctx, call)
+        const signal = call?.signal
         if (signal !== undefined && isAborted(signal)) return err(request, { code: 'cancelled', message: 'Knowledge Base staging was aborted', details: {} })
-        const found = await agentFor(request.payload.sessionId)
+        const found = await agentFor(owner, request.payload.sessionId)
         if ('error' in found) return err(request, found.error)
         const cloudWorkspace = cloudWorkspaceFor(found.agent)
         if ('error' in cloudWorkspace) return err(request, cloudWorkspace.error)
@@ -3928,7 +4046,9 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
     },
 
     downloads: {
-      async sessionLog(request, signal) {
+      async sessionLog(request, call) {
+        const owner = callerOwner(ctx, call)
+        const signal = call.signal
         // Clean error path first: missing services answer 500 and a missing
         // root artifact 404 before any zip byte is produced. The root content
         // read here is reused as the first zip entry, so nothing is read twice.
@@ -3954,7 +4074,7 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
         let root: SessionRawArtifact | undefined
         try {
           await flushLiveSessionLog(deps, request.sessionId, signal)
-          root = await deps.sessionPersistence.readRaw(request.sessionId, signal)
+          root = await deps.sessionPersistence.readRaw(owner, request.sessionId, signal)
           signal.throwIfAborted()
         } catch {
           signal.throwIfAborted()
@@ -3968,6 +4088,7 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
         return new Response(
           streamSessionLogZip(
             ready,
+            owner,
             root,
             request.sessionId,
             request.includeDescendants === true,

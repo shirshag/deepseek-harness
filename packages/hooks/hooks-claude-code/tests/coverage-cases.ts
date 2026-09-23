@@ -17,6 +17,7 @@ import SubagentRuntime, { SubagentRunId } from '@gyaani/dsh-subagent'
 import * as HooksClaude from '@gyaani/dsh-hooks-claude-code'
 import { MockAdapter, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 
+
 const testToolSignal = new AbortController().signal
 
 /** Targeted branch coverage for the CC bridge: option arms, warn paths, no-agent
@@ -81,7 +82,7 @@ export function defineCoverageCases(group: CoverageGroup): void {
         await waitForIdle(ctx, agent)
         return {
           payload: JSON.parse(readFileSync(cap, 'utf8')) as { transcript_path: string },
-          expected: ctx.get('sessionPersistence')?.locate(agent.session.header)?.path,
+          expected: ctx.get('sessionPersistence')?.locate(agent.session.header.owner, agent.session.header)?.path,
         }
       }
 

@@ -71,6 +71,7 @@
     "@gyaani/dsh-llm": "workspace:^",
     "@gyaani/dsh-message-feedback": "workspace:^",
     "@gyaani/dsh-session": "workspace:^",
+    "@gyaani/dsh-session-owner": "workspace:^",
     "@gyaani/dsh-session-persistence": "workspace:^",
     "@gyaani/dsh-settings": "workspace:^",
     "@gyaani/dsh-typert-registry": "workspace:^"
@@ -88,6 +89,7 @@
     "@gyaani/dsh-llm": "workspace:^",
     "@gyaani/dsh-message-feedback": "workspace:^",
     "@gyaani/dsh-session": "workspace:^",
+    "@gyaani/dsh-session-owner": "workspace:^",
     "@gyaani/dsh-session-persistence": "workspace:^",
     "@gyaani/dsh-settings": "workspace:^",
     "@gyaani/dsh-typert-registry": "workspace:^",

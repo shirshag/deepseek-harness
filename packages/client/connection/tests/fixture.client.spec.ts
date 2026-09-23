@@ -65,7 +65,7 @@ describe('createFixtureApi', () => {
   it('searches current message text with literal unicode61-style token phrases', async () => {
     const api = createFixtureApi()
     const signal = new AbortController().signal
-    const phrase = await api.sessions.search(req({ query: 'FIXTURE 历史消息' }), signal)
+    const phrase = await api.sessions.search(req({ query: 'FIXTURE 历史消息' }), { signal })
     expect(phrase.result).toMatchObject({
       ok: true,
       value: {
@@ -80,7 +80,7 @@ describe('createFixtureApi', () => {
       'fx-alpha',
       `${'leading context '.repeat(20)}late café token${' trailing context'.repeat(20)}`,
     )
-    const late = await api.sessions.search(req({ query: 'LATE CAFE TOKEN' }), signal)
+    const late = await api.sessions.search(req({ query: 'LATE CAFE TOKEN' }), { signal })
     if (!late.result.ok) throw new Error('late search failed')
     const lateSnippet = late.result.value.items[0]?.snippet ?? ''
     expect(lateSnippet).toContain('late café token')
@@ -89,21 +89,21 @@ describe('createFixtureApi', () => {
     expect(Array.from(lateSnippet).length).toBeLessThanOrEqual(120)
 
     timing().appendUser('fx-alpha', 'Greek final sigma: ος')
-    const finalSigma = await api.sessions.search(req({ query: 'ΟΣ' }), signal)
+    const finalSigma = await api.sessions.search(req({ query: 'ΟΣ' }), { signal })
     if (!finalSigma.result.ok) throw new Error('final sigma search failed')
     expect(finalSigma.result.value.items[0]?.snippet).toContain('ος')
 
-    const substring = await api.sessions.search(req({ query: 'ixtur' }), signal)
+    const substring = await api.sessions.search(req({ query: 'ixtur' }), { signal })
     expect(substring.result).toEqual({
       ok: true,
       value: { items: [], hasMore: false },
     })
-    const punctuationOnly = await api.sessions.search(req({ query: '*' }), signal)
+    const punctuationOnly = await api.sessions.search(req({ query: '*' }), { signal })
     expect(punctuationOnly.result).toEqual({
       ok: true,
       value: { items: [], hasMore: false },
     })
-    const reasoningOnly = await api.sessions.search(req({ query: '思考过程' }), signal)
+    const reasoningOnly = await api.sessions.search(req({ query: '思考过程' }), { signal })
     expect(reasoningOnly.result).toEqual({
       ok: true,
       value: { items: [], hasMore: false },
@@ -111,7 +111,7 @@ describe('createFixtureApi', () => {
 
     const aborted = new AbortController()
     aborted.abort()
-    await expect(api.sessions.search(req({ query: 'fixture' }), aborted.signal))
+    await expect(api.sessions.search(req({ query: 'fixture' }), { signal: aborted.signal }))
       .resolves.toMatchObject({ result: { ok: false, error: { code: 'cancelled' } } })
   })
 

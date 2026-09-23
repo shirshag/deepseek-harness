@@ -1,8 +1,8 @@
 import { createUserMessage, createMessage } from '@gyaani/dsh-llm'
 import { describe, expect, it, vi } from 'vitest'
 import { Context, type Fiber } from '@gyaani/cordis'
-import SessionStore, { SESSION_FORMAT_VERSION, SessionId } from '@gyaani/dsh-session'
-import type { SessionEvent, SessionHeader, SessionId as SessionIdType } from '@gyaani/dsh-session'
+import SessionStore, { OwnerClientId, OwnerOrgId, OwnerUserId, SESSION_FORMAT_VERSION, SessionId } from '@gyaani/dsh-session'
+import type { SessionEvent, SessionHeader, SessionId as SessionIdType, SessionOwner } from '@gyaani/dsh-session'
 import SessionPersistence, { SessionPersistenceCorruptionError, SessionPersistenceRevision } from '@gyaani/dsh-session-persistence'
 import SessionQueryEngine, {
   SESSION_QUERY_DEFAULT_PERSISTED_INSPECT_CONCURRENCY,
@@ -11,9 +11,22 @@ import SessionQueryEngine, {
 } from '@gyaani/dsh-session-query'
 import { SessionTitleProviderId } from '@gyaani/dsh-session-title'
 import { TestSessionQueryEngine } from './test-service.ts'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
+
+/**
+ * The principal this suite reads and writes as. The doubles below stand in for a
+ * storage backend, which sits BELOW the coordinator's authorization point, so
+ * they accept an owner and ignore it: the scope check belongs to the coordinator
+ * and a double that re-implemented it would only be testing itself.
+ */
+const TEST_OWNER: SessionOwner = {
+  clientId: OwnerClientId('query-client'),
+  organizationId: OwnerOrgId('query-org'),
+  userId: OwnerUserId('query-user'),
+}
 
 function header(id: string, createdAt = 1, extra: Partial<SessionHeader> = {}): SessionHeader {
-  return { version: SESSION_FORMAT_VERSION, id: SessionId(id), createdAt, ...extra }
+  return { version: SESSION_FORMAT_VERSION, id: SessionId(id), createdAt, owner: TEST_OWNER, ...extra }
 }
 
 function eventLog(text = 'hello'): SessionEvent[] {
@@ -60,7 +73,7 @@ class TestPersistence extends SessionPersistence {
     this.inspectSignals = []
   }
 
-  locate(_meta: SessionHeader): undefined {
+  locate(_owner: SessionOwner, _meta: SessionHeader): undefined {
     return undefined
   }
 
@@ -76,11 +89,12 @@ class TestPersistence extends SessionPersistence {
     return Promise.resolve()
   }
 
-  load(id: SessionIdType): Promise<{ meta: SessionHeader; events: SessionEvent[] }> {
-    return this.inspect(id)
+  load(_owner: SessionOwner, id: SessionIdType): Promise<{ meta: SessionHeader; events: SessionEvent[] }> {
+    return this.inspect(_owner, id)
   }
 
   inspect(
+    _owner: SessionOwner,
     id: SessionIdType,
     signal?: AbortSignal,
   ): Promise<{ meta: SessionHeader; events: SessionEvent[] }> {
@@ -98,12 +112,12 @@ class TestPersistence extends SessionPersistence {
     return Promise.resolve(result)
   }
 
-  async readFrom(id: SessionIdType, fromSeq: number, signal?: AbortSignal): Promise<{ meta: SessionHeader; events: SessionEvent[] }> {
-    const whole = await this.inspect(id, signal)
+  async readFrom(_owner: SessionOwner, id: SessionIdType, fromSeq: number, signal?: AbortSignal): Promise<{ meta: SessionHeader; events: SessionEvent[] }> {
+    const whole = await this.inspect(_owner, id, signal)
     return { meta: whole.meta, events: whole.events.filter(event => event.seq >= fromSeq) }
   }
 
-  list(signal?: AbortSignal): Promise<SessionHeader[]> {
+  list(_owner: SessionOwner, signal?: AbortSignal): Promise<SessionHeader[]> {
     TestPersistence.listCalls += 1
     TestPersistence.listSignals.push(signal)
     if (TestPersistence.listOverride !== undefined) return TestPersistence.listOverride(signal)
@@ -114,7 +128,7 @@ class TestPersistence extends SessionPersistence {
   }
 
 
-  async listSnapshots() {
+  async listSnapshots(_owner: SessionOwner) {
     return [...TestPersistence.entries.values()].map(entry => ({
       header: structuredClone(entry.meta),
       revision: SessionPersistenceRevision(`events:${entry.events.length}`),
@@ -125,6 +139,7 @@ class TestPersistence extends SessionPersistence {
 async function liveContext(config: ConstructorParameters<typeof TestSessionQueryEngine>[1] = {}): Promise<Context> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
   await ctx.plugin(TestSessionQueryEngine, config)
   return ctx
 }
@@ -141,11 +156,11 @@ function rejectUnknown<T>(reason: unknown): Promise<T> {
 const cancellableSessionListings = [
   {
     name: 'listSessions',
-    run: (ctx: Context, signal: AbortSignal) => ctx.sessionQuery.listSessions(signal),
+    run: (ctx: Context, signal: AbortSignal) => ctx.sessionQuery.listSessions(TEST_OWNER, signal),
   },
   {
     name: 'filterSessions',
-    run: (ctx: Context, signal: AbortSignal) => ctx.sessionQuery.filterSessions([], signal),
+    run: (ctx: Context, signal: AbortSignal) => ctx.sessionQuery.filterSessions(TEST_OWNER, [], signal),
   },
 ] as const
 
@@ -163,17 +178,17 @@ const cancellableExactReads: readonly CancellableExactRead[] = [
   {
     name: 'traceSession',
     inspects: false,
-    run: (ctx, sessionId, signal) => ctx.sessionQuery.traceSession(sessionId, signal),
+    run: (ctx, sessionId, signal) => ctx.sessionQuery.traceSession(TEST_OWNER, sessionId, signal),
   },
   {
     name: 'traceEvent',
     inspects: true,
-    run: (ctx, sessionId, signal) => ctx.sessionQuery.traceEvent({ sessionId, seq: 0 }, signal),
+    run: (ctx, sessionId, signal) => ctx.sessionQuery.traceEvent(TEST_OWNER, { sessionId, seq: 0 }, signal),
   },
   {
     name: 'readEvent',
     inspects: true,
-    run: (ctx, sessionId, signal) => ctx.sessionQuery.readEvent({ sessionId, seq: 0 }, signal),
+    run: (ctx, sessionId, signal) => ctx.sessionQuery.readEvent(TEST_OWNER, { sessionId, seq: 0 }, signal),
   },
 ] as const
 
@@ -432,11 +447,11 @@ describe('session-query exact reads', () => {
     const ctx = await liveContext()
     await ctx.plugin(TestPersistence)
 
-    const snapshot = await ctx.sessionQuery.readSession(valid.id)
+    const snapshot = await ctx.sessionQuery.readSession(TEST_OWNER, valid.id)
     expect(snapshot).toEqual({ session: valid, events: validEvents })
     Object.assign(snapshot.events[0]!, { time: 999 })
     expect(TestPersistence.entries.get(valid.id)?.events[0]?.time).toBe(10)
-    await expect(ctx.sessionQuery.readSession(corrupt.id)).rejects.toThrow('seed event at index 0 has seq 1')
+    await expect(ctx.sessionQuery.readSession(TEST_OWNER, corrupt.id)).rejects.toThrow('seed event at index 0 has seq 1')
   })
 
   it('prefers a live owner that attaches while its persisted prefix is inspected', async () => {
@@ -451,7 +466,7 @@ describe('session-query exact reads', () => {
       })
     }
 
-    await expect(ctx.sessionQuery.filterEvents(shared.id, []))
+    await expect(ctx.sessionQuery.filterEvents(TEST_OWNER, shared.id, []))
       .resolves.toMatchObject([{ sessionId: shared.id, text: 'live' }])
   })
 
@@ -498,13 +513,13 @@ describe('session-query exact reads', () => {
     })
     await ctx.plugin(TestPersistence)
 
-    await expect(ctx.sessionQuery.readTitle(persistedHeader.id)).resolves.toMatchObject({
+    await expect(ctx.sessionQuery.readTitle(TEST_OWNER, persistedHeader.id)).resolves.toMatchObject({
       title: 'Persisted title', eventSeq: 0, updatedAt: 20,
     })
-    await expect(ctx.sessionQuery.readTitle(shared.id)).resolves.toMatchObject({
+    await expect(ctx.sessionQuery.readTitle(TEST_OWNER, shared.id)).resolves.toMatchObject({
       title: 'Live title', eventSeq: 0,
     })
-    expect(Object.keys((await ctx.sessionQuery.listSessions())[0]!)).toEqual(['header', 'live', 'persisted'])
+    expect(Object.keys((await ctx.sessionQuery.listSessions(TEST_OWNER))[0]!)).toEqual(['header', 'live', 'persisted'])
   })
 
   it('batches unique persisted title observations through one cancellable corpus scan', async () => {
@@ -529,7 +544,7 @@ describe('session-query exact reads', () => {
     const signal = new AbortController().signal
     const missing = SessionId('batch-title-missing')
 
-    const results = await ctx.sessionQuery.readTitleSnapshots(
+    const results = await ctx.sessionQuery.readTitleSnapshots(TEST_OWNER, 
       [second.id, first.id, second.id, missing],
       signal,
     )
@@ -567,7 +582,7 @@ describe('session-query exact reads', () => {
       return structuredClone(entry)
     }
 
-    const results = await ctx.sessionQuery.readTitleSnapshots(entries.map(entry => entry.meta.id))
+    const results = await ctx.sessionQuery.readTitleSnapshots(TEST_OWNER, entries.map(entry => entry.meta.id))
 
     expect(maximum).toBe(SESSION_QUERY_DEFAULT_PERSISTED_INSPECT_CONCURRENCY)
     expect(TestPersistence.listCalls).toBe(1)
@@ -616,7 +631,7 @@ describe('session-query exact reads', () => {
     }
     const ids = entries.map(entry => entry.meta.id)
 
-    const pending = ctx.sessionQuery.readTitleSnapshots(ids)
+    const pending = ctx.sessionQuery.readTitleSnapshots(TEST_OWNER, ids)
     await vi.waitFor(() => { expect(TestPersistence.inspectCalls).toHaveLength(4) })
     release(ids[0]!)
     await vi.waitFor(() => { expect(TestPersistence.inspectCalls).toHaveLength(5) })
@@ -648,7 +663,7 @@ describe('session-query exact reads', () => {
       signal?.addEventListener('abort', () => { reject(reason) }, { once: true })
     })
 
-    const pending = ctx.sessionQuery.readTitleSnapshots([persisted.id], controller.signal)
+    const pending = ctx.sessionQuery.readTitleSnapshots(TEST_OWNER, [persisted.id], controller.signal)
     await inspectStarted
     controller.abort(reason)
 
@@ -679,7 +694,7 @@ describe('session-query exact reads', () => {
       })
     })
 
-    const pending = ctx.sessionQuery.readTitleSnapshots(
+    const pending = ctx.sessionQuery.readTitleSnapshots(TEST_OWNER, 
       entries.map(entry => entry.meta.id),
       controller.signal,
     )
@@ -719,7 +734,7 @@ describe('session-query exact reads', () => {
       signal?.addEventListener('abort', () => { reject(reason) }, { once: true })
     })
 
-    const pending = ctx.sessionQuery.readTitleSnapshots([persisted.id], controller.signal)
+    const pending = ctx.sessionQuery.readTitleSnapshots(TEST_OWNER, [persisted.id], controller.signal)
     await listStarted
     controller.abort(reason)
 
@@ -764,7 +779,7 @@ describe('session-query exact reads', () => {
       return Promise.resolve(structuredClone(entry))
     }
 
-    const results = await ctx.sessionQuery.readTitleSnapshots([
+    const results = await ctx.sessionQuery.readTitleSnapshots(TEST_OWNER, [
       attached.id,
       failed.id,
       malformed.id,
@@ -792,16 +807,16 @@ describe('session-query exact reads', () => {
     const live = liveOnly.sessions.create(SessionId('batch-title-live'))
     const missing = SessionId('batch-title-no-persistence')
 
-    await expect(liveOnly.sessionQuery.readTitleSnapshots([live.id, live.id])).resolves.toEqual([{
+    await expect(liveOnly.sessionQuery.readTitleSnapshots(TEST_OWNER, [live.id, live.id])).resolves.toEqual([{
       sessionId: live.id,
       status: 'fulfilled',
       value: { session: live.header },
     }])
-    await expect(liveOnly.sessionQuery.readTitleSnapshots([live.id, missing])).resolves.toMatchObject([
+    await expect(liveOnly.sessionQuery.readTitleSnapshots(TEST_OWNER, [live.id, missing])).resolves.toMatchObject([
       { sessionId: live.id, status: 'fulfilled' },
       { sessionId: missing, status: 'rejected' },
     ])
-    await expect(liveOnly.sessionQuery.readTitleSnapshot(missing))
+    await expect(liveOnly.sessionQuery.readTitleSnapshot(TEST_OWNER, missing))
       .rejects.toThrow(expectCode('SESSION_QUERY_SESSION_NOT_FOUND'))
 
     const persisted = header('batch-title-persisted', 1)
@@ -815,7 +830,7 @@ describe('session-query exact reads', () => {
       TestPersistence.afterList = undefined
     }
 
-    await expect(mixed.sessionQuery.readTitleSnapshots([
+    await expect(mixed.sessionQuery.readTitleSnapshots(TEST_OWNER, [
       mixedLive.id,
       persisted.id,
       late.id,
@@ -831,7 +846,7 @@ describe('session-query exact reads', () => {
     const survivingLive = failedList.sessions.create(SessionId('batch-title-list-live'))
     await failedList.plugin(TestPersistence)
 
-    await expect(failedList.sessionQuery.readTitleSnapshots([survivingLive.id, missing]))
+    await expect(failedList.sessionQuery.readTitleSnapshots(TEST_OWNER, [survivingLive.id, missing]))
       .resolves.toMatchObject([
         { sessionId: survivingLive.id, status: 'fulfilled' },
         {
@@ -848,7 +863,7 @@ describe('session-query exact reads', () => {
     ctx.sessions.create(SessionId('z'), { meta: { createdAt: 2 } })
     ctx.sessions.create(SessionId('a'), { meta: { createdAt: 2 } })
 
-    const records = await ctx.sessionQuery.listSessions()
+    const records = await ctx.sessionQuery.listSessions(TEST_OWNER)
     expect(records.map(record => record.header.id)).toEqual([SessionId('a'), SessionId('z'), older.id])
     expect(records.every(record => record.live && !record.persisted)).toBe(true)
     Object.assign(records[2]!.header, { createdAt: 99 })
@@ -870,7 +885,7 @@ describe('session-query exact reads', () => {
     const persistence = await ctx.plugin(TestPersistence)
 
     const ids = [durable.id]
-    const filtered = ctx.sessionQuery.filterSessions([{ kind: 'id', values: ids }])
+    const filtered = ctx.sessionQuery.filterSessions(TEST_OWNER, [{ kind: 'id', values: ids }])
     ids[0] = live.id
     await expect(filtered).resolves.toEqual([{
       header: durable,
@@ -879,12 +894,12 @@ describe('session-query exact reads', () => {
     }])
 
     const surfaces: SessionEventSurface[] = ['current']
-    const events = ctx.sessionQuery.filterEvents(live.id, [{ kind: 'surface', values: surfaces }])
+    const events = ctx.sessionQuery.filterEvents(TEST_OWNER, live.id, [{ kind: 'surface', values: surfaces }])
     surfaces[0] = 'shadowed'
     await expect(events).resolves.toMatchObject([{ sessionId: live.id, surface: 'current', text: 'live' }])
-    await expect(ctx.sessionQuery.filterSessions([{ kind: 'future' } as never]))
+    await expect(ctx.sessionQuery.filterSessions(TEST_OWNER, [{ kind: 'future' } as never]))
       .rejects.toThrow(expectCode('SESSION_QUERY_INVALID_FILTER'))
-    await expect(ctx.sessionQuery.filterEvents(live.id, [{ kind: 'future' } as never]))
+    await expect(ctx.sessionQuery.filterEvents(TEST_OWNER, live.id, [{ kind: 'future' } as never]))
       .rejects.toThrow(expectCode('SESSION_QUERY_INVALID_FILTER'))
     await persistence.dispose()
   })
@@ -922,7 +937,7 @@ describe('session-query exact reads', () => {
       { surfaceOp: { op: 'replace', start: first.seq, end: first.seq }, sourceEventSeqs: [first.seq] },
     )
 
-    expect((await ctx.sessionQuery.listEvents(session.id)).slice(2).map(record => record.surface))
+    expect((await ctx.sessionQuery.listEvents(TEST_OWNER, session.id)).slice(2).map(record => record.surface))
       .toEqual(['shadowed', 'log-only', 'current'])
   })
 
@@ -978,7 +993,7 @@ describe('session-query exact reads', () => {
       { surfaceOp: 'append' },
     )
 
-    const snapshot = await ctx.sessionQuery.readSurface(session.id)
+    const snapshot = await ctx.sessionQuery.readSurface(TEST_OWNER, session.id)
     expect(snapshot.session).toEqual(session.header)
     expect(snapshot.capturedThroughSeq).toBe(5)
     expect(snapshot.events.map(event => [event.seq, event.type])).toEqual([
@@ -998,7 +1013,7 @@ describe('session-query exact reads', () => {
   it('returns an empty current surface with a null capture boundary', async () => {
     const ctx = await liveContext()
     const session = ctx.sessions.create(SessionId('empty-surface'))
-    await expect(ctx.sessionQuery.readSurface(session.id)).resolves.toMatchObject({
+    await expect(ctx.sessionQuery.readSurface(TEST_OWNER, session.id)).resolves.toMatchObject({
       capturedThroughSeq: null,
       events: [],
     })
@@ -1018,7 +1033,7 @@ describe('session-query exact reads', () => {
       )
     }
 
-    const result = await ctx.sessionQuery.readEvent({ sessionId: session.id, seq: 2, before: 1, after: 1 })
+    const result = await ctx.sessionQuery.readEvent(TEST_OWNER, { sessionId: session.id, seq: 2, before: 1, after: 1 })
     expect([result.startSeq, result.endSeq, result.target.seq]).toEqual([1, 3, 2])
     expect(result.session).toEqual(session.header)
     Object.assign(result.session, { createdAt: -1 })
@@ -1029,14 +1044,14 @@ describe('session-query exact reads', () => {
     expect(session.header.createdAt).not.toBe(-1)
     expect(session.events[1]?.type === 'user/message' && session.events[1].data.content).toHaveLength(1)
 
-    await expect(ctx.sessionQuery.readEvent({ sessionId: session.id, seq: 9 }))
+    await expect(ctx.sessionQuery.readEvent(TEST_OWNER, { sessionId: session.id, seq: 9 }))
       .rejects.toThrow(expectCode('SESSION_QUERY_EVENT_NOT_FOUND'))
     for (const request of [
       { sessionId: session.id, seq: 0, before: -1 },
       { sessionId: session.id, seq: 0, before: 2 },
       { sessionId: session.id, seq: 0, after: 0.5 },
     ]) {
-      await expect(ctx.sessionQuery.readEvent(request)).rejects.toThrow(expectCode('SESSION_QUERY_INVALID_WINDOW'))
+      await expect(ctx.sessionQuery.readEvent(TEST_OWNER, request)).rejects.toThrow(expectCode('SESSION_QUERY_INVALID_WINDOW'))
     }
   })
 
@@ -1059,28 +1074,28 @@ describe('session-query exact reads', () => {
     )
     const persistence = await ctx.plugin(TestPersistence)
 
-    expect((await ctx.sessionQuery.listSessions()).map(record => [record.header.id, record.live, record.persisted]))
+    expect((await ctx.sessionQuery.listSessions(TEST_OWNER)).map(record => [record.header.id, record.live, record.persisted]))
       .toEqual([[shared.id, true, true], [durable.id, false, true]])
-    const liveRead = await ctx.sessionQuery.readEvent({ sessionId: shared.id, seq: 1 })
+    const liveRead = await ctx.sessionQuery.readEvent(TEST_OWNER, { sessionId: shared.id, seq: 1 })
     expect(liveRead.target.type === 'user/message' && liveRead.target.data.content[0])
       .toMatchObject({ text: 'live' })
-    await expect(ctx.sessionQuery.readSurface(shared.id)).resolves.toMatchObject({
+    await expect(ctx.sessionQuery.readSurface(TEST_OWNER, shared.id)).resolves.toMatchObject({
       events: [{ data: { content: [{ text: 'live' }] } }],
     })
-    await expect(ctx.sessionQuery.readEvent({ sessionId: durable.id, seq: 0 }))
+    await expect(ctx.sessionQuery.readEvent(TEST_OWNER, { sessionId: durable.id, seq: 0 }))
       .resolves.toMatchObject({ session: durable })
-    await expect(ctx.sessionQuery.readSurface(durable.id)).resolves.toMatchObject({
+    await expect(ctx.sessionQuery.readSurface(TEST_OWNER, durable.id)).resolves.toMatchObject({
       session: durable,
       events: [{ data: { content: [{ text: 'durable' }] } }],
     })
 
     const sharedEntry = TestPersistence.entries.get(shared.id)!
     sharedEntry.meta = { ...sharedEntry.meta, cwd: '/conflict' }
-    await expect(ctx.sessionQuery.listSessions()).rejects.toThrow(expectCode('SESSION_QUERY_SOURCE_CONFLICT'))
+    await expect(ctx.sessionQuery.listSessions(TEST_OWNER)).rejects.toThrow(expectCode('SESSION_QUERY_SOURCE_CONFLICT'))
     sharedEntry.meta = { ...sharedEntry.meta, cwd: '/same', delegationDepth: 1 }
-    await expect(ctx.sessionQuery.listSessions()).rejects.toThrow(expectCode('SESSION_QUERY_SOURCE_CONFLICT'))
+    await expect(ctx.sessionQuery.listSessions(TEST_OWNER)).rejects.toThrow(expectCode('SESSION_QUERY_SOURCE_CONFLICT'))
     await persistence.dispose()
-    await expect(ctx.sessionQuery.listSessions()).resolves.toEqual([
+    await expect(ctx.sessionQuery.listSessions(TEST_OWNER)).resolves.toEqual([
       { header: shared, live: true, persisted: false },
     ])
   })
@@ -1102,15 +1117,15 @@ describe('session-query exact reads', () => {
     TestPersistence.inspectFailure = new Error('inspect unavailable')
     const signal = new AbortController().signal
 
-    await expect(ctx.sessionQuery.listEvents(live.id)).resolves.toHaveLength(2)
-    await expect(ctx.sessionQuery.traceEvent({ sessionId: live.id, seq: 1 }, signal))
+    await expect(ctx.sessionQuery.listEvents(TEST_OWNER, live.id)).resolves.toHaveLength(2)
+    await expect(ctx.sessionQuery.traceEvent(TEST_OWNER, { sessionId: live.id, seq: 1 }, signal))
       .resolves.toMatchObject({ session: { id: live.id }, target: { seq: 1 } })
-    await expect(ctx.sessionQuery.readEvent({ sessionId: live.id, seq: 1 }, signal))
+    await expect(ctx.sessionQuery.readEvent(TEST_OWNER, { sessionId: live.id, seq: 1 }, signal))
       .resolves.toMatchObject({ target: { seq: 1 } })
     expect(TestPersistence.listSignals).toEqual([])
     expect(TestPersistence.inspectSignals).toEqual([])
-    await expect(ctx.sessionQuery.listSessions()).rejects.toThrow(expectCode('SESSION_QUERY_PERSISTENCE_FAILED'))
-    await expect(ctx.sessionQuery.listEvents(SessionId('durable'))).rejects.toThrow(expectCode('SESSION_QUERY_PERSISTENCE_FAILED'))
+    await expect(ctx.sessionQuery.listSessions(TEST_OWNER)).rejects.toThrow(expectCode('SESSION_QUERY_PERSISTENCE_FAILED'))
+    await expect(ctx.sessionQuery.listEvents(TEST_OWNER, SessionId('durable'))).rejects.toThrow(expectCode('SESSION_QUERY_PERSISTENCE_FAILED'))
   })
 
   it('wraps persisted corruption as SESSION_QUERY_CORRUPT_SESSION with its cause preserved', async () => {
@@ -1124,7 +1139,7 @@ describe('session-query exact reads', () => {
     )
     TestPersistence.inspectFailure = corruption
 
-    await expect(ctx.sessionQuery.readSession(durable.id)).rejects.toMatchObject({
+    await expect(ctx.sessionQuery.readSession(TEST_OWNER, durable.id)).rejects.toMatchObject({
       code: 'SESSION_QUERY_CORRUPT_SESSION',
       message: `stored session "${durable.id}" is corrupt: stored prefix failed validation`,
       cause: corruption,
@@ -1135,14 +1150,14 @@ describe('session-query exact reads', () => {
     const durable = header('durable')
     TestPersistence.reset([{ meta: durable, events: eventLog() }])
     const ctx = await liveContext()
-    await expect(ctx.sessionQuery.listEvents(SessionId('absent')))
+    await expect(ctx.sessionQuery.listEvents(TEST_OWNER, SessionId('absent')))
       .rejects.toThrow(expectCode('SESSION_QUERY_SESSION_NOT_FOUND'))
     await ctx.plugin(TestPersistence)
-    await expect(ctx.sessionQuery.listEvents(SessionId('absent')))
+    await expect(ctx.sessionQuery.listEvents(TEST_OWNER, SessionId('absent')))
       .rejects.toThrow(expectCode('SESSION_QUERY_SESSION_NOT_FOUND'))
 
     TestPersistence.inspectFailure = 'raw failure'
-    await expect(ctx.sessionQuery.listEvents(durable.id))
+    await expect(ctx.sessionQuery.listEvents(TEST_OWNER, durable.id))
       .rejects.toThrow(expectCode('SESSION_QUERY_PERSISTENCE_FAILED'))
     TestPersistence.inspectFailure = undefined
     const durableEntry = TestPersistence.entries.get(durable.id)!
@@ -1151,7 +1166,7 @@ describe('session-query exact reads', () => {
       const listedEntry = TestPersistence.entries.get(durable.id)!
       listedEntry.meta = { ...listedEntry.meta, cwd: '/changed-during-read' }
     }
-    await expect(ctx.sessionQuery.listEvents(durable.id))
+    await expect(ctx.sessionQuery.listEvents(TEST_OWNER, durable.id))
       .rejects.toThrow(expectCode('SESSION_QUERY_SOURCE_CONFLICT'))
   })
 
@@ -1170,12 +1185,13 @@ describe('session-query exact reads', () => {
       }],
     }])
     const persistence = await ctx.plugin(TestPersistence)
-    await expect(ctx.sessionQuery.listEvents(persisted.id))
+    await expect(ctx.sessionQuery.listEvents(TEST_OWNER, persisted.id))
       .rejects.toThrow(expectCode('SESSION_QUERY_INVALID_SURFACE'))
     await persistence.dispose()
 
     const direct = new Context()
     await direct.plugin(SessionStore)
+    await direct.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
     expect(new TestSessionQueryEngine(direct)).toBeInstanceOf(SessionQueryEngine)
     for (const config of [
       { readWindowMax: -1 },
@@ -1184,6 +1200,7 @@ describe('session-query exact reads', () => {
     ]) {
       const invalid = new Context()
       await invalid.plugin(SessionStore)
+      await invalid.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
       expect(() => new TestSessionQueryEngine(invalid, config))
         .toThrow(expectCode('SESSION_QUERY_INVALID_CONFIG'))
     }
@@ -1192,6 +1209,7 @@ describe('session-query exact reads', () => {
   it('leaves the optional persistence dependency optional', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
     const fiber = await ctx.plugin(TestSessionQueryEngine)
     expect(ctx.sessionQuery).toBeInstanceOf(TestSessionQueryEngine)
     await fiber.dispose()
@@ -1202,6 +1220,7 @@ describe('session-query exact reads', () => {
     TestPersistence.reset()
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
     const query = await ctx.plugin(TestSessionQueryEngine)
     const persistence = await ctx.plugin(TestPersistence)
     const optional = (ctx.sessionQuery as unknown as {

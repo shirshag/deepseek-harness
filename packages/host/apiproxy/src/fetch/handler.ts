@@ -11,7 +11,8 @@ import type { z } from 'zod'
 import type { ApiProxy, MuxFrame, HostFrame } from '../api/index.ts'
 import { sessionLogQuerySchema } from '../api/downloads.schema.ts'
 import type { RequestPayload, ResponseValue, RpcMethodMap } from '../api/rpc-map.ts'
-import type { ClientRequest, RpcError, RpcRequest, RpcResponse, ServerRequest, ServerResponse } from '../api/rpc.ts'
+import type { ClientRequest, RpcCallContext, RpcError, RpcRequest, RpcResponse, ServerRequest, ServerResponse } from '../api/rpc.ts'
+import type { WorkbenchPrincipal } from '@gyaani/dsh-workbench-identity/types'
 import { RpcId } from '../api/rpc.ts'
 import type { Wire } from '../api/rpc.schema.ts'
 import { clientRequestSchema, clientResponseSchema } from '../api/rpc.schema.ts'
@@ -79,61 +80,63 @@ import { cloudDownloadRequestSchema, cloudListRequestSchema, cloudStageSignedUrl
  * payload type — a schema pasted onto the wrong row is a type error, not a runtime surprise.
  * Schemas anchor to the Wire<> widening (the repo-wide exactOptionalPropertyTypes accommodation
  * documented on Wire); the dispatch point carries the one Wire→exact cast.
- * Every invoke receives the carrier Request's signal; routes whose contract
- * declares a signal parameter forward it, and the rest ignore it.
+ * Every invoke receives the call context; routes whose contract declares a
+ * signal parameter forward `call.signal`, and the rest ignore it. The context
+ * also carries the verified principal, so a route that becomes owner-scoped
+ * reads it from the same parameter rather than from a payload field.
  */
 type UnaryRoutes = {
   [K in keyof RpcMethodMap]: {
     schema: z.ZodType<Wire<RequestPayload<K>>>
-    invoke(api: ApiProxy, request: RpcRequest<RequestPayload<K>>, signal: AbortSignal): Promise<RpcResponse<ResponseValue<K>>>
+    invoke(api: ApiProxy, request: RpcRequest<RequestPayload<K>>, call: RpcCallContext): Promise<RpcResponse<ResponseValue<K>>>
   }
 }
 
 const UNARY_ROUTES: UnaryRoutes = {
-  'session.list': { schema: sessionListRequestSchema, invoke: (api, r) => api.sessions.list(r) },
-  'session.search': { schema: sessionSearchRequestSchema, invoke: (api, r, signal) => api.sessions.search(r, signal) },
-  'session.create': { schema: sessionCreateRequestSchema, invoke: (api, r) => api.sessions.create(r) },
-  'session.history': { schema: sessionHistoryRequestSchema, invoke: (api, r) => api.sessions.history(r) },
-  'session.models': { schema: sessionModelsRequestSchema, invoke: (api, r) => api.sessions.models(r) },
-  'session.selectModel': { schema: sessionSelectModelRequestSchema, invoke: (api, r) => api.sessions.selectModel(r) },
-  'session.rename': { schema: sessionRenameRequestSchema, invoke: (api, r) => api.sessions.rename(r) },
-  'session.fork': { schema: sessionForkRequestSchema, invoke: (api, r) => api.sessions.fork(r) },
-  'session.prompt': { schema: sessionPromptRequestSchema, invoke: (api, r) => api.sessions.prompt(r) },
-  'session.attachment': { schema: sessionAttachmentRequestSchema, invoke: (api, r) => api.sessions.attachment(r) },
-  'session.updateQueue': { schema: sessionUpdateQueueRequestSchema, invoke: (api, r) => api.sessions.updateQueue(r) },
-  'session.cancel': { schema: sessionCancelRequestSchema, invoke: (api, r) => api.sessions.cancel(r) },
-  'subagent.list': { schema: subagentListRequestSchema, invoke: (api, r, signal) => api.subagents.list(r, signal) },
-  'subagent.history': { schema: subagentHistoryRequestSchema, invoke: (api, r, signal) => api.subagents.history(r, signal) },
-  'subagent.prompt': { schema: subagentPromptRequestSchema, invoke: (api, r, signal) => api.subagents.prompt(r, signal) },
-  'subagent.interrupt': { schema: subagentInterruptRequestSchema, invoke: (api, r) => api.subagents.interrupt(r) },
+  'session.list': { schema: sessionListRequestSchema, invoke: (api, r, call) => api.sessions.list(r, call) },
+  'session.search': { schema: sessionSearchRequestSchema, invoke: (api, r, call) => api.sessions.search(r, call) },
+  'session.create': { schema: sessionCreateRequestSchema, invoke: (api, r, call) => api.sessions.create(r, call) },
+  'session.history': { schema: sessionHistoryRequestSchema, invoke: (api, r, call) => api.sessions.history(r, call) },
+  'session.models': { schema: sessionModelsRequestSchema, invoke: (api, r, call) => api.sessions.models(r, call) },
+  'session.selectModel': { schema: sessionSelectModelRequestSchema, invoke: (api, r, call) => api.sessions.selectModel(r, call) },
+  'session.rename': { schema: sessionRenameRequestSchema, invoke: (api, r, call) => api.sessions.rename(r, call) },
+  'session.fork': { schema: sessionForkRequestSchema, invoke: (api, r, call) => api.sessions.fork(r, call) },
+  'session.prompt': { schema: sessionPromptRequestSchema, invoke: (api, r, call) => api.sessions.prompt(r, call) },
+  'session.attachment': { schema: sessionAttachmentRequestSchema, invoke: (api, r, call) => api.sessions.attachment(r, call) },
+  'session.updateQueue': { schema: sessionUpdateQueueRequestSchema, invoke: (api, r, call) => api.sessions.updateQueue(r, call) },
+  'session.cancel': { schema: sessionCancelRequestSchema, invoke: (api, r, call) => api.sessions.cancel(r, call) },
+  'subagent.list': { schema: subagentListRequestSchema, invoke: (api, r, call) => api.subagents.list(r, call) },
+  'subagent.history': { schema: subagentHistoryRequestSchema, invoke: (api, r, call) => api.subagents.history(r, call) },
+  'subagent.prompt': { schema: subagentPromptRequestSchema, invoke: (api, r, call) => api.subagents.prompt(r, call) },
+  'subagent.interrupt': { schema: subagentInterruptRequestSchema, invoke: (api, r, call) => api.subagents.interrupt(r, call) },
   'host.describe': { schema: hostDescribeRequestSchema, invoke: (api, r) => api.host.describe(r) },
-  'host.pickDirectory': { schema: hostPickDirectoryRequestSchema, invoke: (api, r, signal) => api.host.pickDirectory(r, signal) },
-  'host.listDirectory': { schema: hostListDirectoryRequestSchema, invoke: (api, r, signal) => api.host.listDirectory(r, signal) },
+  'host.pickDirectory': { schema: hostPickDirectoryRequestSchema, invoke: (api, r, call) => api.host.pickDirectory(r, call.signal) },
+  'host.listDirectory': { schema: hostListDirectoryRequestSchema, invoke: (api, r, call) => api.host.listDirectory(r, call.signal) },
   'host.createDirectory': { schema: hostCreateDirectoryRequestSchema, invoke: (api, r) => api.host.createDirectory(r) },
-  'host.openPath': { schema: hostOpenPathRequestSchema, invoke: (api, r, signal) => api.host.openPath(r, signal) },
-  'host.readFile': { schema: hostReadFileRequestSchema, invoke: (api, r, signal) => api.host.readFile(r, signal) },
-  'workspace.list': { schema: workspaceListRequestSchema, invoke: (api, r) => api.workspace.list(r) },
-  'workspace.create': { schema: workspaceCreateRequestSchema, invoke: (api, r) => api.workspace.create(r) },
-  'workspace.rename': { schema: workspaceRenameRequestSchema, invoke: (api, r) => api.workspace.rename(r) },
-  'workspace.delete': { schema: workspaceDeleteRequestSchema, invoke: (api, r) => api.workspace.delete(r) },
-  'workspace.insertBefore': { schema: workspaceInsertBeforeRequestSchema, invoke: (api, r) => api.workspace.insertBefore(r) },
-  'workspace.insertSessionBefore': { schema: workspaceInsertSessionBeforeRequestSchema, invoke: (api, r) => api.workspace.insertSessionBefore(r) },
-  'workspace.archiveSession': { schema: workspaceArchiveSessionRequestSchema, invoke: (api, r) => api.workspace.archiveSession(r) },
+  'host.openPath': { schema: hostOpenPathRequestSchema, invoke: (api, r, call) => api.host.openPath(r, call.signal) },
+  'host.readFile': { schema: hostReadFileRequestSchema, invoke: (api, r, call) => api.host.readFile(r, call.signal) },
+  'workspace.list': { schema: workspaceListRequestSchema, invoke: (api, r, call) => api.workspace.list(r, call) },
+  'workspace.create': { schema: workspaceCreateRequestSchema, invoke: (api, r, call) => api.workspace.create(r, call) },
+  'workspace.rename': { schema: workspaceRenameRequestSchema, invoke: (api, r, call) => api.workspace.rename(r, call) },
+  'workspace.delete': { schema: workspaceDeleteRequestSchema, invoke: (api, r, call) => api.workspace.delete(r, call) },
+  'workspace.insertBefore': { schema: workspaceInsertBeforeRequestSchema, invoke: (api, r, call) => api.workspace.insertBefore(r, call) },
+  'workspace.insertSessionBefore': { schema: workspaceInsertSessionBeforeRequestSchema, invoke: (api, r, call) => api.workspace.insertSessionBefore(r, call) },
+  'workspace.archiveSession': { schema: workspaceArchiveSessionRequestSchema, invoke: (api, r, call) => api.workspace.archiveSession(r, call) },
   'skill.list': { schema: skillListRequestSchema, invoke: (api, r) => api.skills.list(r) },
   'agentPreset.list': { schema: agentPresetListRequestSchema, invoke: (api, r) => api.agentPresets.list(r) },
-  'agentPreset.select': { schema: agentPresetSelectRequestSchema, invoke: (api, r) => api.agentPresets.select(r) },
+  'agentPreset.select': { schema: agentPresetSelectRequestSchema, invoke: (api, r, call) => api.agentPresets.select(r, call) },
   'agentPreset.read': { schema: agentPresetReadRequestSchema, invoke: (api, r) => api.agentPresets.read(r) },
   'agentPreset.copy': { schema: agentPresetCopyRequestSchema, invoke: (api, r) => api.agentPresets.copy(r) },
-  'agentPreset.openDocument': { schema: agentPresetOpenDocumentRequestSchema, invoke: (api, r, signal) => api.agentPresets.openDocument(r, signal) },
+  'agentPreset.openDocument': { schema: agentPresetOpenDocumentRequestSchema, invoke: (api, r, call) => api.agentPresets.openDocument(r, call.signal) },
   'agentPreset.remove': { schema: agentPresetRemoveRequestSchema, invoke: (api, r) => api.agentPresets.remove(r) },
-  'goal.create': { schema: goalCreateRequestSchema, invoke: (api, r) => api.goals.create(r) },
-  'goal.edit': { schema: goalEditRequestSchema, invoke: (api, r) => api.goals.edit(r) },
-  'goal.pause': { schema: goalPauseRequestSchema, invoke: (api, r) => api.goals.pause(r) },
-  'goal.resume': { schema: goalResumeRequestSchema, invoke: (api, r) => api.goals.resume(r) },
-  'goal.complete': { schema: goalCompleteRequestSchema, invoke: (api, r) => api.goals.complete(r) },
-  'goal.clear': { schema: goalClearRequestSchema, invoke: (api, r) => api.goals.clear(r) },
+  'goal.create': { schema: goalCreateRequestSchema, invoke: (api, r, call) => api.goals.create(r, call) },
+  'goal.edit': { schema: goalEditRequestSchema, invoke: (api, r, call) => api.goals.edit(r, call) },
+  'goal.pause': { schema: goalPauseRequestSchema, invoke: (api, r, call) => api.goals.pause(r, call) },
+  'goal.resume': { schema: goalResumeRequestSchema, invoke: (api, r, call) => api.goals.resume(r, call) },
+  'goal.complete': { schema: goalCompleteRequestSchema, invoke: (api, r, call) => api.goals.complete(r, call) },
+  'goal.clear': { schema: goalClearRequestSchema, invoke: (api, r, call) => api.goals.clear(r, call) },
   'settings.describe': { schema: settingsDescribeRequestSchema, invoke: (api, r) => api.settings.describe(r) },
-  'settings.openDocument': { schema: settingsOpenDocumentRequestSchema, invoke: (api, r, signal) => api.settings.openDocument(r, signal) },
+  'settings.openDocument': { schema: settingsOpenDocumentRequestSchema, invoke: (api, r, call) => api.settings.openDocument(r, call.signal) },
   'settings.update': { schema: settingsUpdateRequestSchema, invoke: (api, r) => api.settings.update(r) },
   'settings.replace': { schema: settingsReplaceRequestSchema, invoke: (api, r) => api.settings.replace(r) },
   'settings.mutate': { schema: settingsMutateRequestSchema, invoke: (api, r) => api.settings.mutate(r) },
@@ -144,11 +147,11 @@ const UNARY_ROUTES: UnaryRoutes = {
   'credentials.unset': { schema: credentialsUnsetRequestSchema, invoke: (api, r) => api.credentials.unset(r) },
   'llm.providers': { schema: llmProvidersRequestSchema, invoke: (api, r) => api.llm.providers(r) },
   'llm.models': { schema: llmModelsRequestSchema, invoke: (api, r) => api.llm.models(r) },
-  'llm.discoverModels': { schema: llmDiscoverModelsRequestSchema, invoke: (api, r, signal) => api.llm.discoverModels(r, signal) },
-  'cloud.list': { schema: cloudListRequestSchema, invoke: (api, r, signal) => api.cloud.list(r, signal) },
-  'cloud.download': { schema: cloudDownloadRequestSchema, invoke: (api, r, signal) => api.cloud.download(r, signal) },
-  'cloud.staged': { schema: cloudStagedRequestSchema, invoke: (api, r) => api.cloud.staged(r) },
-  'cloud.stageSignedUrl': { schema: cloudStageSignedUrlRequestSchema, invoke: (api, r, signal) => api.cloud.stageSignedUrl(r, signal) },
+  'llm.discoverModels': { schema: llmDiscoverModelsRequestSchema, invoke: (api, r, call) => api.llm.discoverModels(r, call.signal) },
+  'cloud.list': { schema: cloudListRequestSchema, invoke: (api, r, call) => api.cloud.list(r, call) },
+  'cloud.download': { schema: cloudDownloadRequestSchema, invoke: (api, r, call) => api.cloud.download(r, call) },
+  'cloud.staged': { schema: cloudStagedRequestSchema, invoke: (api, r, call) => api.cloud.staged(r, call) },
+  'cloud.stageSignedUrl': { schema: cloudStageSignedUrlRequestSchema, invoke: (api, r, call) => api.cloud.stageSignedUrl(r, call) },
 }
 
 /** Route lookup that narrows an arbitrary path segment to a map key (single cast point for the string→key refinement). */
@@ -185,7 +188,7 @@ function fullResponse(narrow: RpcResponse<unknown>): Response {
 // schema/invoke pairing; a union parameter degrades the row to an uninvokable intersection.
 // oxlint-disable-next-line typescript/no-unnecessary-type-parameters
 async function handleUnary<K extends keyof RpcMethodMap>(
-  api: ApiProxy, method: K, message: ClientRequest, signal: AbortSignal,
+  api: ApiProxy, method: K, message: ClientRequest, call: RpcCallContext,
 ): Promise<Response> {
   const route = UNARY_ROUTES[method]
   const payload = route.schema.safeParse(message.payload)
@@ -193,7 +196,7 @@ async function handleUnary<K extends keyof RpcMethodMap>(
     return errorResponse(message.rpcId, { code: 'bad-request', message: `invalid payload for ${method}`, details: { issues: payload.error.issues } })
   }
   try {
-    return fullResponse(await route.invoke(api, { rpcId: message.rpcId, payload: payload.data }, signal))
+    return fullResponse(await route.invoke(api, { rpcId: message.rpcId, payload: payload.data }, call))
   } catch (error: unknown) {
     // The impl never throws business errors; reaching here means the implementation itself crashed — 500, carrier layer.
     return new Response(`handler failure: ${String(error)}`, { status: 500 })
@@ -246,10 +249,17 @@ function sseResponse(frames: AsyncIterable<RpcRequest<MuxFrame | HostFrame>>): R
 
 /**
  * Wraps an ApiProxy into a pure fetch function (isomorphic point: feed the returned fetch straight to InProcessApiClient).
+ *
+ * The principal is a constructor parameter, not something read from the
+ * request: authentication happens in the carrier that composes this handler,
+ * which builds one handler per verified call. Nothing here parses an
+ * `authorization` header, so no route can be reached with an unverified
+ * identity and no header value can travel further than the carrier.
  * @param api - the host-side ApiProxy implementation.
+ * @param principal - caller this carrier already verified, when it mounts an identity provider.
  * @returns an object holding `fetch(Request)`; paths outside /api/ return 404.
  */
-export function toFetchHandler(api: ApiProxy): { fetch: typeof fetch } {
+export function toFetchHandler(api: ApiProxy, principal?: WorkbenchPrincipal): { fetch: typeof fetch } {
   return {
     // Signature matches global fetch: the isomorphic point hands this function to InProcessApiClient as its transport aspect,
     // Clients call in (url, init) form — normalize to Request before handling.
@@ -273,7 +283,7 @@ export function toFetchHandler(api: ApiProxy): { fetch: typeof fetch } {
         if (!parsed.success) {
           return new Response('missing or invalid sessionId query parameter', { status: 400 })
         }
-        const response = await api.downloads.sessionLog(parsed.data, req.signal)
+        const response = await api.downloads.sessionLog(parsed.data, { signal: req.signal, ...principal === undefined ? {} : { principal } })
         if (req.method === 'GET') return response
         await response.body?.cancel()
         return new Response(null, { status: response.status, headers: response.headers })
@@ -323,7 +333,10 @@ export function toFetchHandler(api: ApiProxy): { fetch: typeof fetch } {
       if (message.method !== method) {
         return errorResponse(message.rpcId, { code: 'bad-request', message: `method "${message.method}" does not match path "${method}"`, details: { issues: [] } })
       }
-      return handleUnary(api, method, message, req.signal)
+      return handleUnary(api, method, message, {
+        signal: req.signal,
+        ...principal === undefined ? {} : { principal },
+      })
     },
   }
 }

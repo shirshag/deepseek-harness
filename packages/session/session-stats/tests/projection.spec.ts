@@ -19,10 +19,12 @@ import SessionProjectionRegistry from '@gyaani/dsh-session-projection'
 import * as SessionStatsPlugin from '@gyaani/dsh-session-stats'
 import { sessionStatsProjectionDefinition } from '@gyaani/dsh-session-stats/src/projection.ts'
 import type { SessionStatsProjection } from '@gyaani/dsh-session-stats/types'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 async function harness(withStatsPlugin: boolean): Promise<{ ctx: Context; session: Session }> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   await ctx.plugin(SessionProjectionRegistry)
   if (withStatsPlugin) await ctx.plugin(SessionStatsPlugin)
   return { ctx, session: ctx.sessions.create(SessionId('counted')) }

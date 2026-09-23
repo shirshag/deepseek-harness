@@ -4,10 +4,12 @@ import { createScope, scopeOf } from '@gyaani/dsh-scope'
 import type { Scope, ScopeKey } from '@gyaani/dsh-scope'
 import SessionStore from '@gyaani/dsh-session'
 import type { Session } from '@gyaani/dsh-session'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 async function mount(): Promise<Context> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   return ctx
 }
 

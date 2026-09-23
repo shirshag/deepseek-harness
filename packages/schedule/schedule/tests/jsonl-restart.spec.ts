@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@gyaani/cordis'
 import AgentLoop from '@gyaani/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@gyaani/dsh-agent-loop-testkit'
+import { TESTKIT_SESSION_OWNER as TEST_OWNER, mountAgentLoopTestDependencies } from '@gyaani/dsh-agent-loop-testkit'
 import { LlmAdapter, type GenerateOptions, type StreamChunk } from '@gyaani/dsh-llm'
 import SessionStore, { SessionId } from '@gyaani/dsh-session'
 import JsonlSessionPersistence from '@gyaani/dsh-session-persistence-jsonl'
@@ -16,6 +16,7 @@ import {
   createAfterScheduleRecord,
   foldScheduleEvents,
 } from '../src/domain.ts'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 const roots: string[] = []
 const contexts: Context[] = []
@@ -43,6 +44,7 @@ async function mountPersistence(root: string): Promise<Context> {
   const ctx = new Context()
   contexts.push(ctx)
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
   await ctx.plugin(JsonlSessionPersistence, { root, compression: 'none' })
   return ctx
 }
@@ -105,7 +107,7 @@ describe('Schedule production JSONL restart', () => {
     await dispatched
     await handle.agent.whenIdle()
     await expect(restarted.sessions.flush(handle.agent.session)).resolves.toBe(true)
-    const dispatchedStored = await restarted.sessionPersistence.inspect(sessionId)
+    const dispatchedStored = await restarted.sessionPersistence.inspect(TEST_OWNER, sessionId)
     expect(foldScheduleEvents(dispatchedStored.events, dispatchedStored.meta.seedLength ?? 0).active)
       .toEqual([])
     const dispatches = dispatchedStored.events.filter(event =>
@@ -129,7 +131,7 @@ describe('Schedule production JSONL restart', () => {
     expect(replayAdapter.requests).toEqual([])
     expect(replayHandle.agent.session.events.filter(event =>
       event.type === 'schedule/change' && event.data.operation === 'dispatch')).toHaveLength(1)
-    const replayedStored = await replayed.sessionPersistence.inspect(sessionId)
+    const replayedStored = await replayed.sessionPersistence.inspect(TEST_OWNER, sessionId)
     expect(replayedStored.events.filter(event =>
       event.type === 'schedule/change' && event.data.operation === 'dispatch')).toHaveLength(1)
     await replayHandle.dispose()

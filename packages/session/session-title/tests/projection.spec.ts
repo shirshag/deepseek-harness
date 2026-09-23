@@ -15,12 +15,14 @@ import SessionStore, { SessionId } from '@gyaani/dsh-session'
 import type { Session } from '@gyaani/dsh-session'
 import SessionProjectionRegistry from '@gyaani/dsh-session-projection'
 import SessionTitleService from '@gyaani/dsh-session-title'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 const CONFIG = { fallbackMaxWords: 8, fallbackMaxBytes: 64, maxTitleBytes: 256 }
 
 async function harness(withTitleService: boolean): Promise<{ ctx: Context; session: Session }> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   await ctx.plugin(SessionProjectionRegistry)
   if (withTitleService) await ctx.plugin(SessionTitleService, CONFIG)
   return { ctx, session: ctx.sessions.create(SessionId('titled')) }

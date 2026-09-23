@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { Context, Service } from '@gyaani/cordis'
-import type { SessionHeader, SessionId } from '@gyaani/dsh-session'
+import type { SessionHeader, SessionId, SessionOwner } from '@gyaani/dsh-session'
 import type {} from '@gyaani/dsh-session-persistence'
 import type { DomainGlobal, KvTable } from '@gyaani/dsh-storage-domain'
 import { WorkspaceEntity } from './entity.ts'
@@ -126,11 +126,11 @@ export class WorkspaceRegistry extends Service {
     await this.recoverPendingMutation()
     this.validateStoredState(this.state)
     if (!this.state.initialized) {
-      const headers = await this.ctx.sessionPersistence.list()
+      const headers = await this.ctx.sessionPersistence.list(this.owner())
       await this.replaceHeaderIndex(headers)
       await this.bootstrap(headers)
     } else if (this.table.size > 0) {
-      await this.replaceHeaderIndex(await this.ctx.sessionPersistence.list())
+      await this.replaceHeaderIndex(await this.ctx.sessionPersistence.list(this.owner()))
     }
 
     await this.indexLiveSessions()
@@ -263,7 +263,7 @@ export class WorkspaceRegistry extends Service {
   private async sessionKnown(id: SessionId): Promise<boolean> {
     if (this.ctx.get('sessions')?.get(id) !== undefined) return true
     if (this.headers.has(id)) return true
-    await this.indexHeaders(await this.ctx.sessionPersistence.list())
+    await this.indexHeaders(await this.ctx.sessionPersistence.list(this.owner()))
     return this.headers.has(id)
   }
 
@@ -405,6 +405,25 @@ export class WorkspaceRegistry extends Service {
    * order/table divergence still reaches {@link validateStoredState} and
    * fails loud; this path never guesses which operation created a row from its shape alone.
    */
+  /**
+   * The scope this registry indexes.
+   *
+   * A workspace groups sessions, so its index is only meaningful within one
+   * owner: indexing every session would let a member of one scope see another's
+   * grouping. The deployment's configured owner is that scope — a registry that
+   * has to span users is a different design, not a wider read here.
+   */
+  private owner(): SessionOwner {
+    const resolver = this.ctx.get('sessionOwner')
+    if (resolver === undefined) {
+      throw new Error(
+        'workspace: indexing sessions needs a sessionOwner provider '
+        + '(compose @gyaani/dsh-session-owner-fixed)',
+      )
+    }
+    return resolver.current()
+  }
+
   private async recoverPendingMutation(): Promise<void> {
     const state = this.requireState()
     const pending = state.pendingMutation
@@ -621,7 +640,7 @@ export class WorkspaceRegistry extends Service {
     const cached = this.headers.get(id)
     if (cached !== undefined) return cached
 
-    const headers = await this.ctx.sessionPersistence.list()
+    const headers = await this.ctx.sessionPersistence.list(this.owner())
     await this.indexHeaders(headers)
     const header = this.headers.get(id)
     if (header === undefined) {

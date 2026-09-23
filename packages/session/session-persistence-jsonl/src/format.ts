@@ -11,7 +11,7 @@
 import { join } from 'node:path'
 import { decodeStorageRecord, packChunkRuns, SESSION_FORMAT_VERSION } from '@gyaani/dsh-session'
 import type { SessionEvent, SessionHeader, SessionId, StorageRecord } from '@gyaani/dsh-session'
-import { SessionFormatUnsupportedError, sessionFormatVersionRefusal } from '@gyaani/dsh-session-persistence'
+import { SessionFormatUnsupportedError, sessionFormatVersionRefusal, sessionHeaderFrom } from '@gyaani/dsh-session-persistence'
 
 /** Physical encoding selected for JSONL session artifacts. */
 export type JsonlCompression = 'zstd' | 'none'
@@ -35,6 +35,10 @@ export interface HeaderLine {
   version: number
   id: SessionId
   createdAt: number
+  /** Who the session belongs to; written flat so the line stays one level deep. */
+  ownerClientId: string
+  ownerOrgId: string
+  ownerUserId: string
   cwd?: string
   parentSession?: SessionId
   seedLength?: number
@@ -54,6 +58,9 @@ export function toHeaderLine(header: SessionHeader): HeaderLine {
     version: header.version,
     id: header.id,
     createdAt: header.createdAt,
+    ownerClientId: header.owner.clientId,
+    ownerOrgId: header.owner.organizationId,
+    ownerUserId: header.owner.userId,
     ...header.cwd !== undefined ? { cwd: header.cwd } : {},
     ...header.parentSession !== undefined ? { parentSession: header.parentSession } : {},
     ...header.seedLength !== undefined ? { seedLength: header.seedLength } : {},
@@ -72,17 +79,20 @@ export function fromHeaderLine(line: HeaderLine): SessionHeader {
   if (Object.hasOwn(line, 'sandboxMode') || Object.hasOwn(line, 'approvalPolicy')) {
     throw new Error('session header uses retired policy baseline fields')
   }
-  return {
+  return sessionHeaderFrom({
     version: line.version,
     id: line.id,
     createdAt: line.createdAt,
-    ...line.cwd !== undefined ? { cwd: line.cwd } : {},
-    ...line.parentSession !== undefined ? { parentSession: line.parentSession } : {},
-    ...line.seedLength !== undefined ? { seedLength: line.seedLength } : {},
-    ...line.origin !== undefined ? { origin: line.origin } : {},
+    ownerClientId: line.ownerClientId,
+    ownerOrgId: line.ownerOrgId,
+    ownerUserId: line.ownerUserId,
+    cwd: line.cwd ?? null,
+    parentSession: line.parentSession ?? null,
+    seedLength: line.seedLength ?? null,
+    origin: line.origin ?? null,
     delegationDepth: line.delegationDepth,
-    ...line.agentPreset !== undefined ? { agentPreset: line.agentPreset } : {},
-  }
+    agentPreset: line.agentPreset ?? null,
+  })
 }
 
 /** Type guard: a parsed first line is a well-formed session header. */
@@ -92,6 +102,9 @@ function isHeaderLine(value: unknown): value is HeaderLine {
     && (value as { type?: unknown }).type === 'session'
     && typeof (value as { version?: unknown }).version === 'number'
     && typeof (value as { id?: unknown }).id === 'string'
+    && typeof (value as { ownerClientId?: unknown }).ownerClientId === 'string'
+    && typeof (value as { ownerOrgId?: unknown }).ownerOrgId === 'string'
+    && typeof (value as { ownerUserId?: unknown }).ownerUserId === 'string'
     && typeof (value as { createdAt?: unknown }).createdAt === 'number'
     && Number.isSafeInteger((value as { createdAt: number }).createdAt)
     && (value as { createdAt: number }).createdAt >= 0

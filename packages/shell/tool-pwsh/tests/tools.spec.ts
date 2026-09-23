@@ -22,7 +22,7 @@ import LocalJobRegistry from '@gyaani/dsh-jobs-local'
 import * as ToolTasks from '@gyaani/dsh-tool-jobs'
 import AgentRegistry from '@gyaani/dsh-agent'
 import type { Agent } from '@gyaani/dsh-agent'
-import { SessionId } from '@gyaani/dsh-session'
+import { SESSION_FORMAT_VERSION, SessionId } from '@gyaani/dsh-session'
 import ApprovalService from '@gyaani/dsh-user-approval'
 import type { ApprovalOutcome } from '@gyaani/dsh-user-approval'
 import { ShellExecutor } from '@gyaani/dsh-shell'
@@ -237,7 +237,7 @@ function sandboxAgent(
     ...ctx === undefined ? {} : { ctx: ctx.plugin(() => {}).ctx },
     session: {
       id,
-      header: { version: 0, id, createdAt: 0 },
+      header: { version: SESSION_FORMAT_VERSION, id, createdAt: 0 },
       events,
       append: (type: string, data: Record<string, unknown>) => {
         const event = { type, data }
@@ -261,7 +261,7 @@ function registerFakeAgent(ctx: Context, sessionId: string): Agent {
   const agent = {
     id,
     ctx: scopeFiber.ctx,
-    session: { id, header: { version: 0, id, createdAt: 0 }, events: [] },
+    session: { id, header: { version: SESSION_FORMAT_VERSION, id, createdAt: 0 }, events: [] },
   } as unknown as Agent
   ctx.agents.register(agent)
   return agent

@@ -8,6 +8,7 @@ import GoalService from '@gyaani/dsh-goal'
 import type { GoalRef } from '@gyaani/dsh-goal'
 import SessionStore, { Session, SessionId } from '@gyaani/dsh-session'
 import * as commandGoal from '@gyaani/dsh-command-goal'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 interface Harness {
   readonly ctx: Context
@@ -44,6 +45,7 @@ function stubAgent(ctx: Context, id: string): { agent: Agent; session: Session }
 async function harness(): Promise<Harness> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   await ctx.plugin(CommandRuntime)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(GoalService)

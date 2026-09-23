@@ -19,6 +19,12 @@ function access(initial: WorkbenchAccessState) {
       can: () => false,
       requestProtected: async () => new Response(),
       signOut: () => {},
+      // The gate renders from the snapshot alone; the wire members are here
+      // to satisfy the contract, and a stub that served a bearer would let a
+      // gate regression reach the wire unnoticed.
+      callerBearer: async () => undefined,
+      activeOrgId: () => undefined,
+      whenSettled: async () => {},
     } satisfies WorkbenchAccessService,
     set(next: WorkbenchAccessState) {
       state = next

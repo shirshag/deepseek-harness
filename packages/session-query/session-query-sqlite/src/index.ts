@@ -8,7 +8,11 @@ import { createHash, randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { Context, Service, type Fiber } from '@gyaani/cordis'
 import z from '@gyaani/schemastery'
-import type { Session, SessionEvent, SessionHeader, SessionId } from '@gyaani/dsh-session'
+import type {
+  OwnerClientId, OwnerOrgId, OwnerUserId,
+  Session, SessionEvent, SessionHeader, SessionId, SessionOwner,
+} from '@gyaani/dsh-session'
+import type {} from '@gyaani/dsh-session-owner'
 import type SessionPersistence from '@gyaani/dsh-session-persistence'
 import type {
   SessionPersistenceRevision,
@@ -164,6 +168,9 @@ interface SessionHeaderRow {
   session_id: string
   version: number
   created_at: number
+  owner_client_id: string
+  owner_org_id: string
+  owner_user_id: string
   cwd: string | null
   parent_session: string | null
   seed_length: number | null
@@ -254,6 +261,7 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
   }
 
   override async searchSessions(
+    owner: SessionOwner,
     request: SessionSearchRequest,
     exec?: SessionSearchExecContext,
   ): Promise<SessionSearchPage<SessionSearchHit>> {
@@ -269,7 +277,7 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
       const offset = normalized.cursor === undefined
         ? 0
         : decodeCursor(normalized.cursor, this._instance, 'sessions', fingerprint, generation)
-      const rows = this._querySessions(normalized, offset, persistenceBinding)
+      const rows = this._querySessions(owner, normalized, offset, persistenceBinding)
       return page(rows, normalized.limit, row => this._sessionHit(row), cursorOffset => encodeCursor({
         version: 1,
         instance: this._instance,
@@ -282,6 +290,7 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
   }
 
   override async searchEvents(
+    owner: SessionOwner,
     request: SessionEventSearchRequest,
     exec?: SessionSearchExecContext,
   ): Promise<SessionEventSearchPage> {
@@ -292,12 +301,12 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
       await this._ensureReady(signal)
       const persistenceBinding = await this._reconcile(signal)
       assertNotAborted(signal)
-      const target = this._targetObservation(normalized.sessionId, persistenceBinding)
+      const target = this._targetObservation(owner, normalized.sessionId, persistenceBinding)
       const fingerprint = requestFingerprint(normalized)
       const offset = normalized.cursor === undefined
         ? 0
         : decodeCursor(normalized.cursor, this._instance, 'events', fingerprint, target.generation)
-      const rows = this._queryEvents(normalized, offset, persistenceBinding)
+      const rows = this._queryEvents(owner, normalized, offset, persistenceBinding)
       return {
         session: target.header,
         ...page(rows, normalized.limit, row => this._eventHit(row), cursorOffset => encodeCursor({
@@ -494,7 +503,8 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
         try {
           const canReuseIndexed = this._lastPersistenceIdentity === undefined
             || this._lastPersistenceIdentity === persistenceBinding.identity
-          const before = await persistence.listSnapshots(signal)
+          const indexOwner = this._indexOwner()
+          const before = await persistence.listSnapshots(indexOwner, signal)
           assertNotAborted(signal)
           persisted = materializePersistenceSnapshots(before)
           for (const entry of persisted.values()) {
@@ -505,13 +515,13 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
             // the returned observation live-preferred.
             if (initiallyLive.has(entry.header.id) || this.ctx.sessions.get(entry.header.id) !== undefined) continue
             assertNotAborted(signal)
-            const loaded = await persistence.inspect(entry.header.id, signal)
+            const loaded = await persistence.inspect(indexOwner, entry.header.id, signal)
             assertNotAborted(signal)
             assertSessionHeadersCompatible(entry.header, loaded.meta)
             entry.loaded = observeSession(loaded.meta, loaded.events)
           }
           assertNotAborted(signal)
-          const afterSnapshots = await persistence.listSnapshots(signal)
+          const afterSnapshots = await persistence.listSnapshots(indexOwner, signal)
           assertNotAborted(signal)
           const after = materializePersistenceSnapshots(afterSnapshots)
           if (!samePersistenceSnapshots(persisted, after)) continue
@@ -574,8 +584,9 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
     const db = this._requireDb()
     db.prepare(`
       INSERT INTO persisted_sessions
-        (id, version, created_at, cwd, parent_session, seed_length, delegation_depth, agent_preset, revision, generation)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        (id, version, created_at, owner_client_id, owner_org_id, owner_user_id,
+         cwd, parent_session, seed_length, delegation_depth, agent_preset, revision, generation)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       ...headerBindings(entry.header),
       revision,
@@ -604,8 +615,9 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
     const db = this._requireDb()
     db.prepare(`
       INSERT INTO temp.live_sessions
-        (id, version, created_at, cwd, parent_session, seed_length, delegation_depth, agent_preset, fingerprint, persisted, generation)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        (id, version, created_at, owner_client_id, owner_org_id, owner_user_id,
+         cwd, parent_session, seed_length, delegation_depth, agent_preset, fingerprint, persisted, generation)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       ...headerBindings(entry.header),
       entry.fingerprint,
@@ -630,7 +642,29 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
     }
   }
 
+  /**
+   * The owner this index reads the corpus as.
+   *
+   * The index is one local table per host, not per principal, so it is built
+   * under a single scope and every query filters the rows by the asking
+   * owner's three columns. In a deployment whose sessions belong to signed-in
+   * users, that scope matches nothing, so search reports no results rather
+   * than another user's transcripts -- this engine is `openAt: never` in base,
+   * and a per-principal index (or a Postgres port) is the real answer.
+   */
+  private _indexOwner(): SessionOwner {
+    const resolver = this.ctx.get('sessionOwner')
+    if (resolver === undefined) {
+      throw new Error(
+        'session-query-sqlite: indexing the session corpus needs a sessionOwner provider '
+        + '(compose @gyaani/dsh-session-owner-fixed)',
+      )
+    }
+    return resolver.current()
+  }
+
   private _querySessions(
+    owner: SessionOwner,
     request: NormalizedSessionRequest,
     offset: number,
     persistenceBinding: PersistenceBinding,
@@ -641,7 +675,7 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
     assertFts5OuterPredicateCount(sessionWhere.predicateCount + eventWhere.predicateCount)
     const where = [sessionWhere.sql, eventWhere.sql].filter(Boolean).join(' AND ')
     const bindings = [
-      ...selectedDocumentsParams(request.query, persistenceBinding.service !== undefined),
+      ...selectedDocumentsParams(request.query, persistenceBinding.service !== undefined, owner),
       ...sessionWhere.params,
       ...eventWhere.params,
       request.limit + 1,
@@ -670,6 +704,7 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
   }
 
   private _queryEvents(
+    owner: SessionOwner,
     request: NormalizedEventRequest,
     offset: number,
     persistenceBinding: PersistenceBinding,
@@ -679,7 +714,7 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
     assertFts5OuterPredicateCount(1 + eventWhere.predicateCount)
     const where = ['session_id = ?', eventWhere.sql].filter(Boolean).join(' AND ')
     const bindings = [
-      ...selectedDocumentsParams(request.query, persistenceBinding.service !== undefined),
+      ...selectedDocumentsParams(request.query, persistenceBinding.service !== undefined, owner),
       request.sessionId,
       ...eventWhere.params,
       request.limit + 1,
@@ -696,26 +731,31 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
   }
 
   private _targetObservation(
+    owner: SessionOwner,
     sessionId: SessionId,
     persistenceBinding: PersistenceBinding,
   ): { header: SessionHeader; generation: string } {
     const db = this._requireDb()
     const live = db.prepare(
       `SELECT
-        id AS session_id, version, created_at, cwd, parent_session, seed_length, delegation_depth, agent_preset, generation
+        id AS session_id, version, created_at,
+        owner_client_id, owner_org_id, owner_user_id,
+        cwd, parent_session, seed_length, delegation_depth, agent_preset, generation
       FROM temp.live_sessions
-      WHERE id = ?`,
-    ).get(sessionId) as (SessionHeaderRow & { generation: number }) | undefined
+      WHERE id = ? AND owner_client_id = ? AND owner_org_id = ? AND owner_user_id = ?`,
+    ).get(sessionId, owner.clientId, owner.organizationId, owner.userId) as (SessionHeaderRow & { generation: number }) | undefined
     if (live !== undefined) {
       return { header: rowHeader(live), generation: `live:${live.generation}` }
     }
     if (persistenceBinding.service !== undefined) {
       const persisted = db.prepare(
         `SELECT
-          id AS session_id, version, created_at, cwd, parent_session, seed_length, delegation_depth, agent_preset, generation
+          id AS session_id, version, created_at,
+          owner_client_id, owner_org_id, owner_user_id,
+          cwd, parent_session, seed_length, delegation_depth, agent_preset, generation
         FROM persisted_sessions
-        WHERE id = ?`,
-      ).get(sessionId) as (SessionHeaderRow & { generation: number }) | undefined
+        WHERE id = ? AND owner_client_id = ? AND owner_org_id = ? AND owner_user_id = ?`,
+      ).get(sessionId, owner.clientId, owner.organizationId, owner.userId) as (SessionHeaderRow & { generation: number }) | undefined
       if (persisted !== undefined) {
         return {
           header: rowHeader(persisted),
@@ -771,6 +811,9 @@ function headerBindings(header: SessionHeader): (string | number | null)[] {
     header.id,
     header.version,
     header.createdAt,
+    header.owner.clientId,
+    header.owner.organizationId,
+    header.owner.userId,
     header.cwd ?? null,
     header.parentSession ?? null,
     header.seedLength ?? null,
@@ -786,6 +829,9 @@ function selectedDocumentsSql(): { sql: string } {
         pd.session_id AS session_id,
         ps.version AS version,
         ps.created_at AS created_at,
+        ps.owner_client_id AS owner_client_id,
+        ps.owner_org_id AS owner_org_id,
+        ps.owner_user_id AS owner_user_id,
         ps.cwd AS cwd,
         ps.parent_session AS parent_session,
         ps.seed_length AS seed_length,
@@ -803,12 +849,16 @@ function selectedDocumentsSql(): { sql: string } {
       JOIN persisted_sessions AS ps ON ps.id = pd.session_id
       WHERE persisted_docs MATCH ?
         AND ? = 1
+        AND ps.owner_client_id = ? AND ps.owner_org_id = ? AND ps.owner_user_id = ?
         AND NOT EXISTS (SELECT 1 FROM temp.live_sessions AS ls WHERE ls.id = pd.session_id)
       UNION ALL
       SELECT
         ld.session_id AS session_id,
         ls.version AS version,
         ls.created_at AS created_at,
+        ls.owner_client_id AS owner_client_id,
+        ls.owner_org_id AS owner_org_id,
+        ls.owner_user_id AS owner_user_id,
         ls.cwd AS cwd,
         ls.parent_session AS parent_session,
         ls.seed_length AS seed_length,
@@ -825,6 +875,7 @@ function selectedDocumentsSql(): { sql: string } {
       FROM temp.live_docs AS ld
       JOIN temp.live_sessions AS ls ON ls.id = ld.session_id
       WHERE live_docs MATCH ?
+        AND ls.owner_client_id = ? AND ls.owner_org_id = ? AND ls.owner_user_id = ?
     ), matched AS (
       SELECT *,
         (
@@ -836,18 +887,28 @@ function selectedDocumentsSql(): { sql: string } {
   }
 }
 
-function selectedDocumentsParams(query: string, persistenceVisible: boolean): Array<string | number> {
+function selectedDocumentsParams(
+  query: string,
+  persistenceVisible: boolean,
+  owner: SessionOwner,
+): Array<string | number> {
   const expression = quoteFtsData(query)
   const visible = persistenceVisible ? 1 : 0
+  // Bound in the order the two candidate branches read them; the owner triple
+  // repeats because each branch carries its own equality predicate, and the
+  // index is per host, not per principal.
+  const scope = [owner.clientId, owner.organizationId, owner.userId]
   return [
     FTS_HIGHLIGHT_START,
     FTS_HIGHLIGHT_END,
     expression,
     visible,
+    ...scope,
     visible,
     FTS_HIGHLIGHT_START,
     FTS_HIGHLIGHT_END,
     expression,
+    ...scope,
     FTS_HIGHLIGHT_START,
     Buffer.byteLength(FTS_HIGHLIGHT_START, 'utf8'),
   ]
@@ -930,6 +991,11 @@ function rowHeader(row: SessionHeaderRow): SessionHeader {
     version: row.version,
     id: row.session_id as SessionId,
     createdAt: row.created_at,
+    owner: {
+      clientId: row.owner_client_id as OwnerClientId,
+      organizationId: row.owner_org_id as OwnerOrgId,
+      userId: row.owner_user_id as OwnerUserId,
+    },
     ...row.cwd === null ? {} : { cwd: row.cwd },
     ...row.parent_session === null ? {} : { parentSession: row.parent_session as SessionId },
     ...row.seed_length === null ? {} : { seedLength: row.seed_length },

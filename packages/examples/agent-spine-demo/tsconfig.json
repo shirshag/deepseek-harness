@@ -85,6 +85,12 @@
     },
     {
       "path": "../../jobs/tool-jobs"
+    },
+    {
+      "path": "../../session/session-owner-fixed"
+    },
+    {
+      "path": "../../session/session-owner"
     }
   ]
 }

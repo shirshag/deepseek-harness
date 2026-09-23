@@ -8,7 +8,7 @@ import { SessionId, type SessionEvent } from '@gyaani/dsh-session'
 import JsonlSessionPersistence from '@gyaani/dsh-session-persistence-jsonl'
 import type { Agent } from '@gyaani/dsh-agent'
 import AgentLoop from '@gyaani/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@gyaani/dsh-agent-loop-testkit'
+import { TESTKIT_SESSION_OWNER as TEST_OWNER, mountAgentLoopTestDependencies } from '@gyaani/dsh-agent-loop-testkit'
 import LocalJobRegistry from '@gyaani/dsh-jobs-local'
 import * as ToolTasks from '@gyaani/dsh-tool-jobs'
 import { LocalBashExecutor } from '@gyaani/dsh-bash-local'
@@ -111,7 +111,7 @@ describe('bash tool through the agent loop', () => {
       agentOptions: { provider: 'mock', model: 'mock' },
     })
     const agent = handle.agent
-    const location = ctx.sessionPersistence.locate(agent.session.header)
+    const location = ctx.sessionPersistence.locate(TEST_OWNER, agent.session.header)
     expect(location?.kind).toBe('jsonl')
 
     agent.followup(createUserMessage({ content: [{ type: 'text', text: 'inspect the current session' }], source: { kind: 'user' } }))

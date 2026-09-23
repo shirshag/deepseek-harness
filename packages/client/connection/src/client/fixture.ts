@@ -2179,8 +2179,8 @@ function createFixtureWorld(options: FixtureOptions): FixtureWorld {
   const api: ApiProxy = {
     sessions: {
       list: request => ok(request, { items: [...sessions].sort((a, b) => b.updatedAt - a.updatedAt) }),
-      search: (request, signal) => {
-        if (signal.aborted) {
+      search: (request, call) => {
+        if (call.signal.aborted) {
           return err(request, {
             code: 'cancelled',
             message: 'fixture session search was aborted',
@@ -3132,7 +3132,7 @@ export class FixtureApiClient extends AbstractApiClient {
   ): Promise<RpcResponse<unknown>> {
     switch (method) {
       case 'session.list': return this.api.sessions.list(request)
-      case 'session.search': return this.api.sessions.search(request, signal)
+      case 'session.search': return this.api.sessions.search(request, { signal })
       case 'session.create': return this.api.sessions.create(request)
       case 'session.history': return this.api.sessions.history(request)
       case 'session.models': return this.api.sessions.models(request)
@@ -3145,7 +3145,7 @@ export class FixtureApiClient extends AbstractApiClient {
       case 'session.cancel': return this.api.sessions.cancel(request)
       case 'subagent.list': return this.api.subagents.list(request)
       case 'subagent.history': return this.api.subagents.history(request)
-      case 'subagent.prompt': return this.api.subagents.prompt(request, signal)
+      case 'subagent.prompt': return this.api.subagents.prompt(request, { signal })
       case 'subagent.interrupt': return this.api.subagents.interrupt(request)
       case 'host.describe': return this.api.host.describe(request)
       case 'host.pickDirectory': return this.api.host.pickDirectory(request, new AbortController().signal)
@@ -3186,10 +3186,10 @@ export class FixtureApiClient extends AbstractApiClient {
       case 'llm.providers': return this.api.llm.providers(request)
       case 'llm.models': return this.api.llm.models(request)
       case 'llm.discoverModels': return this.api.llm.discoverModels(request, signal)
-      case 'cloud.list': return this.api.cloud.list(request, signal)
-      case 'cloud.download': return this.api.cloud.download(request, signal)
-      case 'cloud.staged': return this.api.cloud.staged(request)
-      case 'cloud.stageSignedUrl': return this.api.cloud.stageSignedUrl(request, signal)
+      case 'cloud.list': return this.api.cloud.list(request, { signal })
+      case 'cloud.download': return this.api.cloud.download(request, { signal })
+      case 'cloud.staged': return this.api.cloud.staged(request, { signal })
+      case 'cloud.stageSignedUrl': return this.api.cloud.stageSignedUrl(request, { signal })
     }
   }
 

@@ -10,14 +10,16 @@ import {
   adoptSessionEvent,
   interruptedTurnClosers,
   KNOWN_SESSION_EVENT_TYPES,
+  isDetachedOwner,
   SESSION_FORMAT_VERSION,
   SessionPreparation,
   snapshotJsonValue,
+  sameOwner,
   snapshotSessionEvent,
 } from '@gyaani/dsh-session'
-import type { Session, SessionEvent, SessionId, SessionHeader } from '@gyaani/dsh-session'
+import type { Session, SessionEvent, SessionId, SessionHeader, SessionOwner } from '@gyaani/dsh-session'
 import { MAX_TIMER_DELAY_MS } from '@gyaani/dsh-timeout'
-import type { SessionInspection, SessionLocation } from './index.ts'
+import type { SessionInspection, SessionLocation, SessionPersistenceSnapshot } from './index.ts'
 import type { SessionPersistenceRevision } from './revision.ts'
 import { observeQueuedAbort, SessionPreparations } from './preparations.ts'
 import type { SessionPreparationReservation } from './preparations.ts'
@@ -52,6 +54,27 @@ export class SessionPersistenceCorruptionError extends Error {
  * remains readable at {@link location} when the backend keeps one artifact
  * per session.
  */
+/**
+ * A stored session was addressed by a principal that does not own it.
+ *
+ * Thrown loudly here and in every service layer, because a scope violation is
+ * a real event an operator must be able to see. The wire is the one place it
+ * is flattened: the RPC layer maps it to the same `session-not-found` response
+ * a genuinely absent id produces, byte for byte, so that probing ids cannot be
+ * used to learn which sessions exist.
+ */
+export class SessionOwnerMismatchError extends Error {
+  /**
+   * @param id - the session that was addressed. Carries no owner values: a
+   *   diagnostic must not report whose session it is to someone who may not
+   *   read it.
+   */
+  constructor(readonly sessionId: SessionId) {
+    super(`session "${sessionId}" is not accessible to this owner`)
+    this.name = 'SessionOwnerMismatchError'
+  }
+}
+
 export class SessionFormatUnsupportedError extends Error {
   /**
    * @param message - stable reason the log cannot be interpreted, already
@@ -193,10 +216,18 @@ export interface PersistenceBackend<TornMarker = unknown> {
   commitRepair(meta: SessionHeader, tornMarker: TornMarker | undefined, closers: readonly SessionEvent[]): Promise<void>
 
   /**
-   * List all stored (materialized) sessions' metadata.
+   * List every stored (materialized) session's metadata, unscoped. A physical
+   * primitive below the authorization point: the coordinator's `list` is what
+   * narrows the result to one owner.
    * @param signal - optional cancellation for backend listing work.
    */
-  list(signal?: AbortSignal): Promise<SessionHeader[]>
+  listStored(signal?: AbortSignal): Promise<SessionHeader[]>
+
+  /**
+   * List every stored session's metadata with its change token, unscoped.
+   * @param signal - optional cancellation for backend listing work.
+   */
+  listStoredSnapshots(signal?: AbortSignal): Promise<SessionPersistenceSnapshot[]>
 
   /**
    * Optional side-effect-free artifact locator, used to point refusal
@@ -204,7 +235,7 @@ export interface PersistenceBackend<TornMarker = unknown> {
    * Backends without one artifact per session omit it or return `undefined`.
    * @param meta - the header whose artifact is requested.
    */
-  locate?(meta: SessionHeader): SessionLocation | undefined
+  locateStored?(meta: SessionHeader): SessionLocation | undefined
 
   /**
    * Optional lifecycle teardown (e.g. close a database handle). Awaited by the
@@ -643,6 +674,16 @@ export class PersistenceCoordinator<TornMarker = unknown> {
   }
 
   private async createCore(meta: SessionHeader): Promise<void> {
+    // A detached session stages events with a placeholder owner because nobody
+    // named a principal. That is fine while it stays in memory and wrong the
+    // moment it becomes a durable row: every unowned session would land in one
+    // shared scope. Refuse here, at the boundary that would write it.
+    if (isDetachedOwner(meta.owner)) {
+      throw new Error(
+        `session "${meta.id}" carries the detached staging owner and cannot be persisted `
+        + '(it was created outside a SessionStore; create it through ctx.sessions so an owner is resolved)',
+      )
+    }
     // Do NOT clobber an existing session: the SessionId IS the identity.
     if (this.states.has(meta.id) || this.preparations.has(meta.id)) {
       throw new Error(`session "${meta.id}" already exists in this backend`)
@@ -717,7 +758,7 @@ export class PersistenceCoordinator<TornMarker = unknown> {
    * @param signal - optional cancellation for reading and repair.
    * @returns an owned preparation released after publication or rollback.
    */
-  async prepare(id: SessionId, signal?: AbortSignal): Promise<SessionPreparation> {
+  async prepare(owner: SessionOwner, id: SessionId, signal?: AbortSignal): Promise<SessionPreparation> {
     for (;;) {
       await this.waitForRetirement(id, signal)
       if (this.ctx.sessions.get(id) !== undefined) {
@@ -733,6 +774,14 @@ export class PersistenceCoordinator<TornMarker = unknown> {
       if (this.ctx.sessions.get(id) !== undefined) {
         this.preparations.release(reservation, false)
         throw new Error(`cannot prepare session "${id}" while it is live`)
+      }
+      try {
+        this.assertOwner(owner, reservation.source.session.header)
+      } catch (error: unknown) {
+        // Release before propagating: a refused caller must not leave the
+        // session reserved against the caller who does own it.
+        this.preparations.release(reservation, false)
+        throw error
       }
       return SessionPreparation.create(reservation.source.session, {
         release: () => {
@@ -753,11 +802,13 @@ export class PersistenceCoordinator<TornMarker = unknown> {
    * @param id - persisted session to load.
    * @returns prepared header and balanced events.
    */
-  async load(id: SessionId): Promise<SessionInspection> {
+  async load(owner: SessionOwner, id: SessionId): Promise<SessionInspection> {
     for (;;) {
       await this.waitForRetirement(id)
       const live = this.ctx.sessions.get(id)
-      if (live !== undefined) return this.loadLiveSnapshot(live)
+      // The attached branch returns without touching the backend, so it needs
+      // its own check: an owner fence that only guards cold reads is no fence.
+      if (live !== undefined) return this.owned(owner, await this.loadLiveSnapshot(live))
       const reservation = await this.preparations.reserve(
         id,
         () => this.serialize(id, () => this.prepareCore(id)),
@@ -767,10 +818,10 @@ export class PersistenceCoordinator<TornMarker = unknown> {
       const attached = this.ctx.sessions.get(id)
       if (attached !== undefined) {
         this.preparations.discard(reservation)
-        return this.loadLiveSnapshot(attached)
+        return this.owned(owner, await this.loadLiveSnapshot(attached))
       }
       this.preparations.discard(reservation)
-      return reservation.source.inspection
+      return this.owned(owner, reservation.source.inspection)
     }
   }
 
@@ -784,12 +835,12 @@ export class PersistenceCoordinator<TornMarker = unknown> {
    * @param signal - optional cancellation for preparation work.
    * @returns immutable prepared metadata and events; a live view may have an open turn.
    */
-  async inspect(id: SessionId, signal?: AbortSignal): Promise<SessionInspection> {
+  async inspect(owner: SessionOwner, id: SessionId, signal?: AbortSignal): Promise<SessionInspection> {
     for (;;) {
       signal?.throwIfAborted()
       if (this.retirements.has(id)) await this.waitForRetirement(id, signal)
       const live = this.ctx.sessions.get(id)
-      if (live !== undefined) return this.inspectLive(live)
+      if (live !== undefined) return this.owned(owner, this.inspectLive(live))
       try {
         const source = await this.preparations.inspect(
           id,
@@ -797,7 +848,7 @@ export class PersistenceCoordinator<TornMarker = unknown> {
           signal,
         )
         const attached = this.ctx.sessions.get(id)
-        if (attached !== undefined) return this.inspectLive(attached)
+        if (attached !== undefined) return this.owned(owner, this.inspectLive(attached))
         const current = await this.serialize(
           id,
           () => this.isPreparedSourceCurrent(source, signal),
@@ -829,16 +880,17 @@ export class PersistenceCoordinator<TornMarker = unknown> {
    * @param signal - optional cancellation for queued and backend read work.
    * @returns stored header and the valid stored events with `seq >= fromSeq`.
    */
-  readFrom(id: SessionId, fromSeq: number, signal?: AbortSignal): Promise<{ meta: SessionHeader; events: SessionEvent[] }> {
+  readFrom(owner: SessionOwner, id: SessionId, fromSeq: number, signal?: AbortSignal): Promise<{ meta: SessionHeader; events: SessionEvent[] }> {
     if (!Number.isSafeInteger(fromSeq) || fromSeq < 0) {
       return Promise.reject(new TypeError(`readFrom fromSeq must be a non-negative safe integer, got ${String(fromSeq)}`))
     }
     const retired = Promise.resolve(this.retirements.get(id))
     const waited = signal === undefined ? retired : observeQueuedAbort(retired, signal, () => false)
-    return waited.then(() => this.serialize(id, () => this.readFromCore(id, fromSeq, signal), signal))
+    return waited.then(() => this.serialize(id, () => this.readFromCore(owner, id, fromSeq, signal), signal))
   }
 
   private async readFromCore(
+    owner: SessionOwner,
     id: SessionId,
     fromSeq: number,
     signal?: AbortSignal,
@@ -855,9 +907,11 @@ export class PersistenceCoordinator<TornMarker = unknown> {
       signal?.throwIfAborted()
       if (suffix === undefined) throw new Error(`session "${id}" not found`)
       this.assertStoredId(id, suffix.meta)
+      this.assertOwner(owner, suffix.meta)
       this.assertVersion(suffix.meta)
       if (suffix.events.some(needsLegacyPrefix)) {
         const whole = await this.readStoredPrefix(id, signal)
+        this.assertOwner(owner, whole.meta)
         return { meta: whole.meta, events: whole.events.filter(event => event.seq >= fromSeq) }
       }
       const events = snapshotStoredEvents(suffix.events, id)
@@ -865,6 +919,7 @@ export class PersistenceCoordinator<TornMarker = unknown> {
       return { meta: structuredClone(suffix.meta), events }
     }
     const whole = await this.readStoredPrefix(id, signal)
+    this.assertOwner(owner, whole.meta)
     // Sequential fallback: contiguous seqs from 0 make the suffix an index slice.
     return { meta: whole.meta, events: whole.events.slice(fromSeq) }
   }
@@ -997,7 +1052,33 @@ export class PersistenceCoordinator<TornMarker = unknown> {
       : observeQueuedAbort(retired, signal, () => false)
   }
 
-  // Listing is a direct backend read and needs no coordinator state.
+  /**
+   * List the stored sessions this owner may see.
+   *
+   * Filtering happens here rather than in each backend because this is the
+   * authorization point: a backend that forgot the predicate would return
+   * every user's sessions, and there would be nothing above it to catch that.
+   * The backend hook stays a physical primitive.
+   * @param owner - the scope to list within.
+   * @param signal - optional cancellation for backend listing work.
+   * @returns one header per materialized session owned by `owner`.
+   */
+  async list(owner: SessionOwner, signal?: AbortSignal): Promise<SessionHeader[]> {
+    const stored = await this.backend.listStored(signal)
+    return stored.filter(meta => sameOwner(owner, meta.owner))
+  }
+
+  /**
+   * List this owner's stored sessions with their change tokens.
+   * @param owner - the scope to list within.
+   * @param signal - optional cancellation for backend listing work.
+   * @returns one header and revision per materialized session owned by `owner`.
+   */
+  async listSnapshots(owner: SessionOwner, signal?: AbortSignal): Promise<SessionPersistenceSnapshot[]> {
+    const stored = await this.backend.listStoredSnapshots(signal)
+    return stored.filter(snapshot => sameOwner(owner, snapshot.header.owner))
+  }
+
 
   // --- per-id serialization + adoption helpers ---
 
@@ -1043,6 +1124,27 @@ export class PersistenceCoordinator<TornMarker = unknown> {
     }
   }
 
+  /**
+   * Refuse a stored session that belongs to a different scope.
+   *
+   * A session id is an opaque handle, not a capability: ids travel through
+   * URLs, exports, another header's `parentSession` and search indexes, so
+   * possessing one proves nothing about who may read it. The stored owner is
+   * the only authority, and this is the one place that compares it — every
+   * path that turns stored or live metadata into a returned value passes
+   * through here.
+   */
+  private assertOwner(owner: SessionOwner, meta: SessionHeader): void {
+    if (sameOwner(owner, meta.owner)) return
+    throw new SessionOwnerMismatchError(meta.id)
+  }
+
+  /** Assert ownership of an inspection before it leaves the coordinator. */
+  private owned(owner: SessionOwner, inspection: SessionInspection): SessionInspection {
+    this.assertOwner(owner, inspection.meta)
+    return inspection
+  }
+
   private assertVersion(meta: SessionHeader): void {
     if (meta.version === SESSION_FORMAT_VERSION) return
     throw this.unsupported(meta, sessionFormatVersionRefusal(meta.id, meta.version))
@@ -1067,7 +1169,7 @@ export class PersistenceCoordinator<TornMarker = unknown> {
 
   /** Build a format refusal that points at the raw artifact when the backend has one. */
   private unsupported(meta: SessionHeader, reason: string): SessionFormatUnsupportedError {
-    const location = this.backend.locate?.(meta)
+    const location = this.backend.locateStored?.(meta)
     return new SessionFormatUnsupportedError(
       location === undefined ? reason : `${reason} (raw log: ${location.path})`,
       location,

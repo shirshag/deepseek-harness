@@ -9,13 +9,15 @@
     "src/api-dispatch.ts",
     "src/api-path.ts",
     "src/api-request-trust.ts",
+    "src/caller-identity.ts",
     "src/http-bridge.ts",
     "src/index.ts",
     "src/invariant.ts",
     "src/loopback-hostname.ts",
     "src/rpc-host.ts",
     "src/rpc.ts",
-    "src/websocket-downlink.ts"
+    "src/websocket-downlink.ts",
+    "src/wire-credential.ts"
   ],
   "references": [
     {
@@ -29,6 +31,9 @@
     },
     {
       "path": "../../runtime-diagnostics/invariants"
+    },
+    {
+      "path": "../../identity/workbench-identity"
     }
   ]
 }

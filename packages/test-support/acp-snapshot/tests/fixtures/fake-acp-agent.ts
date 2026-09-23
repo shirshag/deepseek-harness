@@ -17,6 +17,7 @@
  */
 
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { SESSION_FORMAT_VERSION } from '@gyaani/dsh-session'
 import { readdirSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { dirname, join } from 'node:path'
@@ -128,7 +129,7 @@ function persistParkedTurnStart(): void {
   parkedTurnLog = join(sessionsRoot, 'ready', sessionId, 'session.jsonl')
   mkdirSync(dirname(parkedTurnLog), { recursive: true })
   writeFileSync(parkedTurnLog, [
-    JSON.stringify({ type: 'session', version: 0, id: sessionId, createdAt: 1, cwd: sessionCwd, delegationDepth: 0 }),
+    JSON.stringify({ type: 'session', version: SESSION_FORMAT_VERSION, id: sessionId, createdAt: 1, cwd: sessionCwd, delegationDepth: 0 }),
     JSON.stringify({ type: 'turn/start', seq: 0, time: 1, data: { turn: 1 } }),
     '',
   ].join('\n'))

@@ -19,9 +19,12 @@ import type { ApiProxy, MuxFrame, RpcRequest } from '@gyaani/dsh-host-apiproxy/a
 import type { RpcId } from '@gyaani/dsh-host-apiproxy/api/rpc'
 import { RpcId as mintRpcId } from '@gyaani/dsh-host-apiproxy/api/rpc'
 import { createApiProxy } from '../src/api-proxy.ts'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
+import { PROXY_OWNER_CONFIG } from './owner.ts'
 
 async function harness(): Promise<{ ctx: Context; api: ApiProxy }> {
   const ctx = new Context()
+  await ctx.plugin(FixedSessionOwner, PROXY_OWNER_CONFIG)
   await ctx.plugin(SessionStore)
   await ctx.plugin(SystemPrompt, { persona: '' })
   await ctx.plugin(UserQuestionService)
@@ -210,6 +213,7 @@ describe('approval pending registry', () => {
     // Mount the proxy on its own fiber so disposal exercises the teardown
     // effect while an ask is still pending.
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, PROXY_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     await ctx.plugin(SystemPrompt, { persona: '' })
     await ctx.plugin(UserQuestionService)

@@ -8,6 +8,7 @@ import type {
   ApiProxy, HostFrame, MuxFrame, RpcRequest, ServerRequest,
 } from '@gyaani/dsh-host-apiproxy/api'
 import { RpcId } from '@gyaani/dsh-host-apiproxy/api'
+import { SOCKET_PROTOCOL } from './wire-credential.ts'
 
 type Frame = MuxFrame | HostFrame
 
@@ -49,7 +50,16 @@ function failureFrame(error: unknown): RpcRequest<Frame> {
  * remains on HTTP.
  */
 export class WebSocketDownlinks {
-  private readonly server = new WebSocketServer({ noServer: true })
+  // A browser offers its credential as extra subprotocol tokens, so exactly
+  // one value is ever accepted and echoed: this wire's framing token. Echoing
+  // a token back would repeat the caller's own bearer in a response header,
+  // and accepting an unknown one would let a future client believe in a
+  // framing this server does not speak. A client offering nothing negotiates
+  // no subprotocol at all, which is what every pre-credential client does.
+  private readonly server = new WebSocketServer({
+    noServer: true,
+    handleProtocols: protocols => protocols.has(SOCKET_PROTOCOL) ? SOCKET_PROTOCOL : false,
+  })
   private readonly pumps = new Set<Promise<void>>()
 
   /** @param api - host API supplying the typed event streams. */
@@ -137,17 +147,36 @@ export class WebSocketDownlinks {
   }
 }
 
+/** Why an upgrade was refused, and the status line each reason sends. */
+const UPGRADE_REFUSALS = {
+  /** The request authority is not one this deployment serves. */
+  forbidden: { status: '403 Forbidden', body: 'forbidden' },
+  /** No caller identity was established for a deployment that requires one. */
+  unauthorized: { status: '401 Unauthorized', body: 'unauthorized' },
+  /** Identity could not be established right now; the client retries rather than signing out. */
+  unavailable: { status: '503 Service Unavailable', body: 'identity unavailable' },
+} as const
+
+/** Reason one upgrade is refused. */
+export type UpgradeRefusal = keyof typeof UPGRADE_REFUSALS
+
 /**
- * Reject an untrusted upgrade before protocol negotiation.
+ * Reject an upgrade before protocol negotiation.
+ *
+ * The distinct statuses matter here for the same reason they do on the unary
+ * leg: a browser must sign in again on 401 and merely retry on 503, and one
+ * status for both would turn an identity-server outage into a sign-out.
  * @param socket - Raw HTTP socket that remains owned by the caller.
+ * @param reason - which refusal to send; defaults to the authority fence's.
  */
-export function rejectWebSocketUpgrade(socket: Duplex): void {
+export function rejectWebSocketUpgrade(socket: Duplex, reason: UpgradeRefusal = 'forbidden'): void {
+  const { status, body } = UPGRADE_REFUSALS[reason]
   socket.end([
-    'HTTP/1.1 403 Forbidden',
+    `HTTP/1.1 ${status}`,
     'Connection: close',
     'Content-Type: text/plain; charset=utf-8',
-    'Content-Length: 9',
+    `Content-Length: ${String(Buffer.byteLength(body))}`,
     '',
-    'forbidden',
+    body,
   ].join('\r\n'))
 }

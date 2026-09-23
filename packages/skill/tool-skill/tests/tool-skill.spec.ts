@@ -5,13 +5,21 @@ import { tmpdir } from 'node:os'
 import { Context } from '@gyaani/cordis'
 import { createUserMessage, CallId, type Message } from '@gyaani/dsh-llm'
 import { createScope, type Scope } from '@gyaani/dsh-scope'
-import { Session, SessionId, type SessionEvent, type UserMessage } from '@gyaani/dsh-session'
+import { SESSION_FORMAT_VERSION, OwnerClientId, OwnerOrgId, OwnerUserId, type SessionOwner, Session, SessionId, type SessionEvent, type UserMessage } from '@gyaani/dsh-session'
 import SystemPrompt, { renderPrompt } from '@gyaani/dsh-system-prompt'
 import ToolRuntime, { defineContentToolFixture } from '@gyaani/dsh-tools'
 import AgentRegistry, { agentEvents, Inbox, type Agent, type PreStepDecision } from '@gyaani/dsh-agent'
 import SkillRegistry from '@gyaani/dsh-skill'
 import * as SkillFileSystem from '@gyaani/dsh-skill-filesystem'
 import * as toolSkill from '@gyaani/dsh-tool-skill'
+
+/** The principal this suite's sessions belong to. */
+const TEST_OWNER: SessionOwner = {
+  clientId: OwnerClientId('tool-skill-client'),
+  organizationId: OwnerOrgId('tool-skill-org'),
+  userId: OwnerUserId('tool-skill-user'),
+}
+
 
 const testToolSignal = new AbortController().signal
 
@@ -38,7 +46,7 @@ async function setup(home: string, config: toolSkill.Config = {}): Promise<Conte
 
 function agentForCwd(cwd: string): Agent {
   const id = SessionId(`tool-skill-${cwd}`)
-  const session = Session.create(id, [], { version: 0, id, createdAt: 0, cwd })
+  const session = Session.create(id, [], { version: SESSION_FORMAT_VERSION, id, createdAt: 0, owner: TEST_OWNER, cwd })
   return {
     ctx: new Context(),
     id,

@@ -447,13 +447,22 @@ export interface ConnectionConfig {
   trustedHosts?: string[]
   /** Maximum buffered JSON body for every `/api` request. */
   maxRequestBodyBytes?: number
+  /**
+   * Whether every `/api` call and event stream must carry a verified caller.
+   *
+   * On, there is no anonymous path and no default scope: a deployment that
+   * turns this on and mounts no identity provider fails the load rather than
+   * serving every caller as nobody. Off is the loopback and desktop stance,
+   * where the transport itself is the boundary.
+   */
+  requireAuthenticated?: boolean
 }
 
 /** Physical carrier the deployment composes its client over. */
 export type ConnectionCarrier = 'web' | 'ipc'
 ```
 
-Source: [`packages/client/connection/src/index.ts:51`](../packages/client/connection/src/index.ts)
+Source: [`packages/client/connection/src/index.ts:77`](../packages/client/connection/src/index.ts)
 
 <a id="gyaanidsh-client-hmr"></a>
 
@@ -1694,6 +1703,73 @@ export type JsonlCompression = 'zstd' | 'none'
 ```
 
 Source: [`packages/session/session-persistence-jsonl/src/index.ts:60`](../packages/session/session-persistence-jsonl/src/index.ts)
+
+<a id="gyaanidsh-session-persistence-postgres"></a>
+
+## `@gyaani/dsh-session-persistence-postgres`
+
+Requires: `sessions`
+
+```ts config-catalog
+/** Plugin configuration. */
+export interface Config {
+  /**
+   * PostgreSQL connection URL, `postgresql://role:password@host:port/database`.
+   * Never a literal in a composition file — read it from the environment. Every
+   * reserved character in the password (`@ : / ? # %`) must be percent-encoded:
+   * an un-encoded `@` re-splits the userinfo, and the connection is then
+   * attempted against a host the URL never named.
+   */
+  url: string
+  /**
+   * Schema holding this backend's tables. A bare lower-case identifier,
+   * validated at load, interpolated into every statement and never a bind
+   * parameter. Never `public`, which an application database already owns.
+   */
+  schema?: string
+  /**
+   * How the connection is encrypted and the server authenticated. `verify-full`
+   * (the default) is the only mode that survives an active network attacker;
+   * `require` encrypts without authenticating the server; `disable` sends the
+   * password in clear text and is defensible only over a loopback socket. Any
+   * `sslmode` in the URL is ignored in favour of this field.
+   */
+  tls?: TlsMode
+  /**
+   * Maximum pooled connections. Budget it against the server's
+   * `max_connections`, which an application sharing the instance also draws on.
+   */
+  maxConnections?: number
+  /** Deadline for acquiring a pooled connection. */
+  connectionTimeoutMs?: number
+  /** Idle pooled connections are closed after this long. */
+  idleTimeoutMs?: number
+  /** Server-side statement deadline, applied per transaction via `SET LOCAL`. */
+  statementTimeoutMs?: number
+  /** Deadline for the boot-time advisory lock. */
+  schemaLockTimeoutMs?: number
+  /** Maximum cold Session preparations retained for history-to-resume reuse. */
+  preparedSessionCacheSize?: number
+  /** Fixed live-event coalescing window; not a backend completion deadline. */
+  writeBatchMaxDelayMs?: number
+}
+
+/**
+ * How the backend encrypts and authenticates the server.
+ *
+ * - `verify-full` encrypts and verifies the server certificate chain against
+ *   the trust store, including the hostname. The only mode that survives an
+ *   active network attacker, and the default.
+ * - `require` encrypts without authenticating the server, so a proxy able to
+ *   answer the connection reads and rewrites every statement. It exists for
+ *   servers presenting a certificate the trust store cannot verify.
+ * - `disable` sends the password and every statement in clear text. Only
+ *   defensible over a loopback socket.
+ */
+export type TlsMode = 'verify-full' | 'require' | 'disable'
+```
+
+Source: [`packages/session/session-persistence-postgres/src/index.ts:69`](../packages/session/session-persistence-postgres/src/index.ts)
 
 <a id="gyaanidsh-session-persistence-sqlite"></a>
 
@@ -3174,6 +3250,32 @@ export type TavilyTopic = 'general' | 'news' | 'finance'
 
 Source: [`packages/web/web-search-tavily/src/index.ts:48`](../packages/web/web-search-tavily/src/index.ts)
 
+<a id="gyaanidsh-workbench-identity-admin-api"></a>
+
+## `@gyaani/dsh-workbench-identity-admin-api`
+
+```ts config-catalog
+/** Plugin config: where the identity server is, and how stale an answer may be. */
+export interface Config {
+  /** Absolute `http(s)` root of the Gyaani Admin API, without query, fragment, or userinfo. */
+  apiRoot: string
+  /**
+   * How long a verified principal may be reused. Must stay below the
+   * deployment's access-token lifetime: this bound, not the token's expiry,
+   * is what makes a revoked credential stop working.
+   */
+  cacheTtlMs?: number
+  /** How long a refusal may be reused. Short, so a fixed sign-in takes effect quickly. */
+  negativeCacheTtlMs?: number
+  /** Deadline for one verification round trip. */
+  requestTimeoutMs?: number
+  /** Maximum retained verifications; token rotation mints a fresh key each refresh. */
+  maxCacheEntries?: number
+}
+```
+
+Source: [`packages/identity/workbench-identity-admin-api/src/index.ts:35`](../packages/identity/workbench-identity-admin-api/src/index.ts)
+
 <a id="gyaanidsh-workflow-worker-thread"></a>
 
 ## `@gyaani/dsh-workflow-worker-thread`
@@ -3296,12 +3398,14 @@ Abstract service classes — a deployment loads a concrete implementation packag
 - `@gyaani/dsh-shell` — abstract `ShellExecutor` ([`packages/shell/shell/src/index.ts`](../packages/shell/shell/src/index.ts))
 - `@gyaani/dsh-spill` — abstract `SpillStore` ([`packages/spill/spill/src/index.ts`](../packages/spill/spill/src/index.ts))
 - `@gyaani/dsh-subprocess` — abstract `SubprocessRuntime` ([`packages/subprocess/subprocess/src/index.ts`](../packages/subprocess/subprocess/src/index.ts))
+- `@gyaani/dsh-workbench-identity` — abstract `WorkbenchIdentity` ([`packages/identity/workbench-identity/src/index.ts`](../packages/identity/workbench-identity/src/index.ts))
 - `@gyaani/dsh-workflow` — abstract `WorkflowEngine` ([`packages/workflow/workflow/src/index.ts`](../packages/workflow/workflow/src/index.ts))
 
 ## Library packages (no plugin entry)
 
 Imported as libraries by other packages; a `cordis.yml` cannot load them.
 
+- `@gyaani/dsh-access-envelope` ([`packages/identity/access-envelope/src/index.ts`](../packages/identity/access-envelope/src/index.ts))
 - `@gyaani/dsh-acp-snapshot` ([`packages/test-support/acp-snapshot/src/index.ts`](../packages/test-support/acp-snapshot/src/index.ts))
 - `@gyaani/dsh-agent-loop-testkit` ([`packages/test-support/agent-loop-testkit/src/index.ts`](../packages/test-support/agent-loop-testkit/src/index.ts))
 - `@gyaani/dsh-anonymous-user-id` ([`packages/identity/anonymous-user-id/src/index.ts`](../packages/identity/anonymous-user-id/src/index.ts))

@@ -6,6 +6,7 @@
  */
 
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -38,6 +39,7 @@ async function loadYaml(lines: readonly string[]): Promise<Context> {
   context.loader.builtins.include = Include
   const modules = new Map<string, unknown>([
     ['@gyaani/dsh-session', SessionStore],
+    ['@gyaani/dsh-session-owner-fixed', FixedSessionOwner],
     ['@gyaani/dsh-session-projection', SessionProjectionRegistry],
     ['@gyaani/dsh-session-stats', SessionStatsPlugin],
   ])
@@ -60,6 +62,12 @@ describe('real Loader composition', () => {
   it('loads the shipped session-stats YAML shape and serves whole-log counts', async () => {
     const loaded = await loadYaml([
       "- name: '@gyaani/dsh-session'",
+      // A real graph cannot create a session without a resolvable owner.
+      "- name: '@gyaani/dsh-session-owner-fixed'",
+      '  config:',
+      '    clientId: loader-client',
+      '    organizationId: loader-org',
+      '    userId: loader-user',
       "- name: '@gyaani/dsh-session-projection'",
       "- name: '@gyaani/dsh-session-stats'",
     ])

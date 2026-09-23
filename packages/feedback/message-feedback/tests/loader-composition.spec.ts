@@ -1,4 +1,5 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -6,7 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@gyaani/cordis'
 import Include from '@gyaani/cordis-plugin-include'
 import Loader from '@gyaani/cordis-plugin-loader'
-import SessionStore, { SessionId } from '@gyaani/dsh-session'
+import SessionStore, { OwnerClientId, OwnerOrgId, OwnerUserId, SessionId } from '@gyaani/dsh-session'
 import JsonlSessionPersistence from '@gyaani/dsh-session-persistence-jsonl'
 import Storage from '@gyaani/dsh-storage'
 import * as StorageDomain from '@gyaani/dsh-storage-domain'
@@ -14,6 +15,14 @@ import * as StorageJson from '@gyaani/dsh-storage-json'
 import { remoteMethods } from '@gyaani/dsh-typert-protocol'
 import MessageFeedbackService from '../src/index.ts'
 import { appendMessageFixture } from './helpers.ts'
+
+/** The principal this suite creates, reads and resumes as. */
+const TEST_OWNER = {
+  clientId: OwnerClientId('message-feedback-loader-client'),
+  organizationId: OwnerOrgId('message-feedback-loader-org'),
+  userId: OwnerUserId('message-feedback-loader-user'),
+}
+
 
 let root: string | undefined
 const contexts: Context[] = []
@@ -31,6 +40,7 @@ async function loadComposition(configPath: string): Promise<Context> {
   ctx.loader.builtins.include = Include
   const modules = new Map<string, unknown>([
     ['@gyaani/dsh-session', SessionStore],
+    ['@gyaani/dsh-session-owner-fixed', FixedSessionOwner],
     ['@gyaani/dsh-session-persistence-jsonl', JsonlSessionPersistence],
     ['@gyaani/dsh-storage', Storage],
     ['@gyaani/dsh-storage-json', StorageJson],
@@ -62,6 +72,12 @@ describe('message feedback through a real Loader composition', () => {
     const configPath = join(root, 'cordis.yml')
     await writeFile(configPath, [
       "- name: '@gyaani/dsh-session'",
+      // A real graph cannot create a session without a resolvable owner.
+      "- name: '@gyaani/dsh-session-owner-fixed'",
+      '  config:',
+      `    clientId: ${TEST_OWNER.clientId}`,
+      `    organizationId: ${TEST_OWNER.organizationId}`,
+      `    userId: ${TEST_OWNER.userId}`,
       "- name: '@gyaani/dsh-session-persistence-jsonl'",
       '  config:',
       `    root: ${JSON.stringify(join(root, 'sessions'))}`,
@@ -97,7 +113,7 @@ describe('message feedback through a real Loader composition', () => {
       ifVersion: null,
     })
     if (!put.ok) throw new Error(`expected put success, got ${put.error.code}`)
-    const durable = await first.sessionPersistence.readFrom(session.id, 0)
+    const durable = await first.sessionPersistence.readFrom(TEST_OWNER, session.id, 0)
     expect(durable.events.some(event =>
       event.type === 'assistant/message'
       && event.data.message.id === fixture.assistantMessageIds[0])).toBe(true)

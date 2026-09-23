@@ -3,6 +3,7 @@
  * @module workspace-context-resume-snapshot
  */
 
+import { OwnerClientId, OwnerOrgId, OwnerUserId, type SessionOwner } from '@gyaani/dsh-session'
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -21,6 +22,15 @@ import JsonlSessionPersistence from '@gyaani/dsh-session-persistence-jsonl'
 import { renderWorkspaceContext } from '@gyaani/dsh-agent-instructions'
 import { resolveConfig, workspaceBaselineIdentity } from '@gyaani/dsh-agent-instructions/src/config.ts'
 import { describe, expect, it } from 'vitest'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
+
+/** The principal this suite's sessions belong to. */
+const TEST_OWNER: SessionOwner = {
+  clientId: OwnerClientId('workspace-context-resume-client'),
+  organizationId: OwnerOrgId('workspace-context-resume-org'),
+  userId: OwnerUserId('workspace-context-resume-user'),
+}
+
 
 const fixtureDir = join(dirname(fileURLToPath(import.meta.url)), 'workspace-context-resume-snapshots/offline-edit')
 const replayFixture = join(fixtureDir, 'replay.jsonl')
@@ -47,10 +57,12 @@ async function seedVisibleBaseline(
 ): Promise<string> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
   await ctx.plugin(JsonlSessionPersistence, { root, compression: 'none' })
   const meta: SessionHeader = {
     version: SESSION_FORMAT_VERSION,
     id: sessionId,
+    owner: TEST_OWNER,
     createdAt: 1,
     cwd,
     delegationDepth: 0,
@@ -103,7 +115,7 @@ async function seedVisibleBaseline(
   try {
     await ctx.sessionPersistence.create(meta)
     await ctx.sessionPersistence.append(sessionId, events)
-    const location = ctx.sessionPersistence.locate(meta)
+    const location = ctx.sessionPersistence.locate(TEST_OWNER, meta)
     if (location === undefined) throw new Error('JSONL backend did not locate the seeded session')
     return location.path
   } finally {

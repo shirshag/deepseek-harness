@@ -10,7 +10,7 @@
  */
 
 import type { SessionId } from '@gyaani/dsh-session/types'
-import type { RpcRequest, RpcResponse } from './rpc.ts'
+import type { RpcCallContext, RpcRequest, RpcResponse } from './rpc.ts'
 
 /** One preset the deployment can compose a session's agent from. */
 export interface AgentPresetEntry {
@@ -68,7 +68,7 @@ export interface AgentPresetsApi {
    * and swapping them would leave logged tool calls the new composition cannot
    * make; the attempt answers `agent-preset-locked`.
    */
-  select(request: RpcRequest<{ sessionId: SessionId; agentPreset: string }>):
+  select(request: RpcRequest<{ sessionId: SessionId; agentPreset: string }>, call?: RpcCallContext):
   Promise<RpcResponse<{ agentPreset: string }>>
 
   /**

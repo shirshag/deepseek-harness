@@ -1,5 +1,7 @@
 /** Browser adapter for the Workbench organization lookup and password-login APIs. */
 
+import { resolveApiPath } from '@gyaani/dsh-access-envelope'
+
 /** Organization identity and optional brand image resolved before sign-in. */
 export interface Tenant {
   /** Identifier supplied to the organization lookup endpoint. */
@@ -50,20 +52,6 @@ function message(record: Record<string, unknown>, fallback: string): string {
   return typeof record.message === 'string' && record.message.length > 0 ? record.message : fallback
 }
 
-function resolveLoginPath(apiRoot: string, path: string): URL {
-  if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\')) {
-    throw new Error(`login: API path must be root-relative, received ${JSON.stringify(path)}`)
-  }
-  const root = new URL(apiRoot)
-  const prefix = root.pathname.replace(/\/$/, '')
-  const suffix = prefix.endsWith('/v1') && path.startsWith('/v1/') ? path.slice(3) : path
-  const url = new URL(`${prefix}${suffix}`, root.origin)
-  if (url.origin !== root.origin || (url.pathname !== prefix && !url.pathname.startsWith(`${prefix}/`))) {
-    throw new Error(`login: API path escapes configured root: ${JSON.stringify(path)}`)
-  }
-  return url
-}
-
 async function responseEnvelope(response: Response, fallback: string): Promise<Record<string, unknown>> {
   let value: unknown
   try {
@@ -85,7 +73,7 @@ async function responseEnvelope(response: Response, fallback: string): Promise<R
 export function createPasswordLoginApi(apiRoot: string, fetcher: Fetcher = request => globalThis.fetch(request)): LoginApi {
   return {
     async validateTenant(code) {
-      const url = resolveLoginPath(apiRoot, '/v1/organization_logo')
+      const url = resolveApiPath(apiRoot, '/v1/organization_logo', 'login')
       url.searchParams.set('organisation_code', code)
       const envelope = await responseEnvelope(await fetcher(new Request(url)), 'The Sub-tenant Code could not be verified.')
       const data = asRecord(envelope.data, 'organization logo data')
@@ -103,7 +91,7 @@ export function createPasswordLoginApi(apiRoot: string, fetcher: Fetcher = reque
       })
     },
     async signIn(request) {
-      const response = await fetcher(new Request(resolveLoginPath(apiRoot, '/v1/auth/login/password'), {
+      const response = await fetcher(new Request(resolveApiPath(apiRoot, '/v1/auth/login/password', 'login'), {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ login_name: request.email, password: request.password, org_code: request.tenantCode }),

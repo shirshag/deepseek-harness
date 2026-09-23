@@ -5,10 +5,12 @@ import SessionStore, { SessionId, type Session } from '@gyaani/dsh-session'
 import { WorkflowRunId, type WorkflowRunId as WorkflowRunIdType } from '@gyaani/dsh-workflow/types'
 import * as ToolWorkflowInvariant from '../src/invariant.ts'
 import type {} from '../src/types.ts'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 async function setup(): Promise<Context> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   await ctx.plugin(InvariantRegistry, { enabled: true })
   await ctx.plugin(ToolWorkflowInvariant)
   return ctx
@@ -177,6 +179,7 @@ describe('durable workflow-record invariants', () => {
   it('validates existing cold history while allowing an unfinished prefix', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     const valid = ctx.sessions.create(SessionId('workflow-record-cold-valid'))
     valid.append('tool-workflow/run-start', { runId: WorkflowRunId('valid'), name: 'valid' })
     valid.append('tool-workflow/agent-start', {
@@ -187,6 +190,7 @@ describe('durable workflow-record invariants', () => {
 
     const brokenCtx = new Context()
     await brokenCtx.plugin(SessionStore)
+    await brokenCtx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     const broken = brokenCtx.sessions.create(SessionId('workflow-record-cold-invalid'))
     broken.append('tool-workflow/run-start', { runId: WorkflowRunId('broken'), name: 'broken' })
     broken.append('tool-workflow/run-end', { runId: WorkflowRunId('broken'), stopReason: 'completed' })

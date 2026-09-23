@@ -7,7 +7,7 @@ import { Context } from '@gyaani/cordis'
 import Loader from '@gyaani/cordis-plugin-loader'
 import Include from '@gyaani/cordis-plugin-include'
 import { CallId } from '@gyaani/dsh-llm'
-import { Session, SessionId } from '@gyaani/dsh-session'
+import { SESSION_FORMAT_VERSION, OwnerClientId, OwnerOrgId, OwnerUserId, type SessionOwner, Session, SessionId } from '@gyaani/dsh-session'
 import AgentRegistry, { Inbox } from '@gyaani/dsh-agent'
 import type { Agent } from '@gyaani/dsh-agent'
 import TerminalSessionService from '@gyaani/dsh-terminal'
@@ -19,6 +19,14 @@ import LocalSubprocessRuntime from '@gyaani/dsh-subprocess-local'
 import SystemPrompt from '@gyaani/dsh-system-prompt'
 import ToolRuntime from '@gyaani/dsh-tools'
 import * as ToolBashPersistent from '@gyaani/dsh-tool-bash-persistent'
+
+/** The principal this suite's sessions belong to. */
+const TEST_OWNER: SessionOwner = {
+  clientId: OwnerClientId('loader-composition-client'),
+  organizationId: OwnerOrgId('loader-composition-org'),
+  userId: OwnerUserId('loader-composition-user'),
+}
+
 
 let root: string | undefined
 let context: Context | undefined
@@ -39,7 +47,7 @@ class PassthroughSandbox extends SandboxProvider {
 function agent(ctx: Context, cwd: string): Agent {
   const id = SessionId('persistent-bash-loader-agent')
   const scope = ctx.plugin(() => {})
-  const session = Session.create(id, [], { version: 0, id, createdAt: 0, cwd })
+  const session = Session.create(id, [], { version: SESSION_FORMAT_VERSION, id, createdAt: 0, owner: TEST_OWNER, cwd })
   const value: Agent = {
     id,
     options: {},

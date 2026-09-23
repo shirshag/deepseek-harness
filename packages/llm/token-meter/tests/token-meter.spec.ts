@@ -6,6 +6,7 @@ import SessionStore, { Session, SessionId, canonicalHeader } from '@gyaani/dsh-s
 import type { EpochHeader, SessionEvent } from '@gyaani/dsh-session'
 import TokenMeter from '@gyaani/dsh-token-meter'
 import type { TokenMeasurement, TokenMeterConfig } from '@gyaani/dsh-token-meter'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 function header(model: string, extras: Omit<EpochHeader, 'config'> = {}): EpochHeader {
   return canonicalHeader({ config: { provider: 'mock', model }, ...extras })
@@ -115,6 +116,7 @@ describe('TokenMeter configuration and registration', () => {
   it('registers and unregisters ctx.tokenMeter with its plugin fiber', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     const fiber = await ctx.plugin(TokenMeter)
     expect(ctx.get('tokenMeter')).toBeInstanceOf(TokenMeter)
     await fiber.dispose()
@@ -660,6 +662,7 @@ describe('malformed replay and listener lifecycle', () => {
   it('handles earlier-reader catch-up, eager observation, and service reload', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     let activeMeter: TokenMeter | undefined
     const revisions: number[] = []
     ctx.on('session/event', (session) => {

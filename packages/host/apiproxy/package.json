@@ -80,7 +80,8 @@
     "@gyaani/dsh-agent-presets": "workspace:^",
     "@gyaani/dsh-cordis-host-runner": "workspace:^",
     "@gyaani/dsh-invariants": "workspace:^",
-    "@gyaani/dsh-llm-managed": "workspace:^"
+    "@gyaani/dsh-llm-managed": "workspace:^",
+    "@gyaani/dsh-workbench-identity": "workspace:^"
   },
   "devDependencies": {
     "@gyaani/cordis": "workspace:^",
@@ -91,6 +92,7 @@
     "@gyaani/dsh-storage": "workspace:^",
     "@gyaani/dsh-storage-domain": "workspace:^",
     "@gyaani/dsh-typert-protocol": "workspace:^",
-    "@gyaani/dsh-typert-registry": "workspace:^"
+    "@gyaani/dsh-typert-registry": "workspace:^",
+    "@gyaani/dsh-workbench-identity": "workspace:^"
   }
 }

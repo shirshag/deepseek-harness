@@ -52,12 +52,14 @@ export class HostConnectionService extends Service implements HostConnectionHand
    * @param trustedHosts - deployment authorities accepted by trusted-host channels.
    * @param carrier - physical carrier selecting how event endpoints are answered.
    * @param maxRequestBodyBytes - buffered `/api` body limit the carrier enforces.
+   * @param requireAuthenticated - whether `/api` refuses a call that establishes no principal.
    */
   constructor(
     ctx: Context,
     private readonly trustedHosts: readonly string[],
     private readonly carrier: ConnectionCarrier,
     readonly maxRequestBodyBytes: number,
+    private readonly requireAuthenticated: boolean = false,
   ) {
     super(ctx, 'connection')
   }
@@ -105,6 +107,7 @@ export class HostConnectionService extends Service implements HostConnectionHand
     return this.createSharedFetchHandler(API_PATH, createApiFetchHandler(this.ctx, {
       events: this.carrier === 'ipc' ? 'stream' : 'upgrade',
       privilegedTrust: request => this.privilegedTrust(request),
+      requireAuthenticated: this.requireAuthenticated,
     }))
   }
 

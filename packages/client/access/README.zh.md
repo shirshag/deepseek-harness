@@ -12,6 +12,8 @@ Token 只从同源 `localStorage` 读取：`access_token`、`refresh_token` 和�
 
 在 `/login` 上，本插件不启动浏览器会话，而是安装一个只拒绝的服务：状态为 `unauthorized`，拒绝每条策略与每个受保护请求，因此注入 `workbenchAccess` 的入口仍能激活，而表单本身既得不到授权，也不会被重定向。完成的密码登录会将 `access_token`、`refresh_token` 和 `token_expires_at` 写入同源 `localStorage`；返回应用根路径后，本插件通过上述路径读取真实会话。查询字符串 fixture 只保留为测试支持，登录路由永远不会创建它。
 
+线路侧也读取本服务，通过三个不与 `requestProtected` 共用的成员。`callerBearer()` 会刷新陈旧令牌并返回它，但以返回 `undefined` 报告会话丢失，而不是发起跳转：它在每次 unary 调用与流打开时都会运行，其中任何一次跳转都会在用户输入到一半时把页面丢弃。`activeOrgId()` 把已选成员关系作为声明报出，由 Host 对照真实成员关系解析。`whenSettled()` 在本标签页确知自己是否持有会话后（无论哪个方向）兑现，从而让已登出的浏览器显示登录路由，而不是在其后不断重连。
+
 ## 模型体验
 
 无。此包读取浏览器会话状态并调用 Workbench HTTP 端点；它不组装或发送模型请求。

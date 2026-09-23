@@ -21,6 +21,7 @@ import SessionProjectionRegistry from '@gyaani/dsh-session-projection'
 import UserQuestionService from '@gyaani/dsh-user-questions'
 import { CommandId } from '@gyaani/dsh-commands/brand'
 import PlanModeController from '@gyaani/dsh-plan-mode'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 interface Bench {
   ctx: Context
@@ -31,6 +32,7 @@ interface Bench {
 async function harness(withPlanMode: boolean): Promise<Bench> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   await ctx.plugin(SystemPrompt, { persona: '' })
   await ctx.plugin(ToolRuntime)
   await ctx.plugin(UserQuestionService)

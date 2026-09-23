@@ -14,6 +14,7 @@ import SessionStore from '@gyaani/dsh-session'
 import type { Session, SessionEvent } from '@gyaani/dsh-session'
 import SessionProjectionRegistry from '@gyaani/dsh-session-projection'
 import type { ProjectionDefinition } from '@gyaani/dsh-session-projection'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 declare module '@gyaani/dsh-session-projection/types' {
   interface SessionProjectionMap {
@@ -52,6 +53,7 @@ const countUnit = (): ProjectionDefinition<'test/count', number> => ({
 async function harness(): Promise<{ ctx: Context; session: Session }> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   await ctx.plugin(SessionProjectionRegistry)
   return { ctx, session: ctx.sessions.create() }
 }

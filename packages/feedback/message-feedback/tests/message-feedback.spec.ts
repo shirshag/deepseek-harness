@@ -12,6 +12,7 @@ import type {
 import {
   appendMessageFixture,
   messageFixture,
+  TEST_OWNER,
   setupHarness,
   type TestHarness,
 } from './helpers.ts'
@@ -255,6 +256,9 @@ describe('MessageFeedbackService public contract', () => {
 
     const fixture = messageFixture('uninitialized-domain')
     const rawCtx = new Context()
+    // The scope resolves before the domain is consulted, so a bare context
+    // would fail on the owner instead of on the case under test.
+    rawCtx.provide('sessionOwner', { current: () => TEST_OWNER } as never)
     rawCtx.provide('sessions', { get: () => undefined } as never)
     rawCtx.provide('sessionPersistence', {
       listSnapshots: () => Promise.resolve([{ header: fixture.session.header, revision: 'test' }]),

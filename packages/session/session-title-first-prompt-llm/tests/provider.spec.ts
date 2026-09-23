@@ -5,6 +5,7 @@ import type { GenerateOptions, StreamChunk } from '@gyaani/dsh-llm'
 import SessionStore, { Session, SessionId } from '@gyaani/dsh-session'
 import SessionTitleService, { type SessionTitleProvider } from '@gyaani/dsh-session-title'
 import * as providerPlugin from '@gyaani/dsh-session-title-first-prompt-llm'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 class RecordingAdapter extends LlmAdapter {
   readonly requests: GenerateOptions[] = []
@@ -36,6 +37,7 @@ describe('first-prompt LLM title provider', () => {
     const ctx = new Context()
     await ctx.plugin(LlmRuntime)
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     await ctx.plugin(SessionTitleService, TITLE_CONFIG)
     let registered: SessionTitleProvider | undefined
     vi.spyOn(ctx.sessionTitle, 'register').mockImplementation((provider) => {
@@ -55,6 +57,7 @@ describe('first-prompt LLM title provider', () => {
     const ctx = new Context()
     await ctx.plugin(LlmRuntime)
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     await ctx.plugin(SessionTitleService, TITLE_CONFIG)
     const adapter = new RecordingAdapter()
     ctx.llm.registerAdapter(['title-route'], adapter)

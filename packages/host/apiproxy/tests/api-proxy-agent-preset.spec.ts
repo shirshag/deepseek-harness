@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import { Context } from '@gyaani/cordis'
 import AgentRegistry, { type AgentFactory } from '@gyaani/dsh-agent'
 import type { Agent } from '@gyaani/dsh-agent'
-import SessionStore, { SessionId, type Session } from '@gyaani/dsh-session'
+import SessionStore, { SESSION_FORMAT_VERSION, SessionId, type Session } from '@gyaani/dsh-session'
 import UserQuestionService from '@gyaani/dsh-user-questions'
 import { RpcId, type RpcRequest } from '../src/api/rpc.ts'
 import type { HostFrame } from '../src/api/events.ts'
@@ -22,6 +22,8 @@ import type {} from '@gyaani/dsh-agent-presets/types'
 import { GoalId } from '@gyaani/dsh-goal'
 import { createApiProxy } from '../src/api-proxy.ts'
 import { describe, expect, it } from 'vitest'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
+import { PROXY_OWNER, PROXY_OWNER_CONFIG } from './owner.ts'
 
 let nextRpc = 0
 function request<P>(payload: P): RpcRequest<P> {
@@ -108,6 +110,7 @@ async function harness(
 ) {
   const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'dsh-apiproxy-preset-')))
   const ctx = new Context()
+  await ctx.plugin(FixedSessionOwner, PROXY_OWNER_CONFIG)
   await ctx.plugin(SessionStore)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(UserQuestionService)
@@ -776,7 +779,10 @@ describe('session.history presenter scope', () => {
     // and every turn after it ran under the newer composition. Reading the
     // header would render that history through the older preset's layer,
     // where the tools it is made of have no presenter at all.
-    const meta = { id: SessionId('p4'), createdAt: 1, cwd: '/tmp/p4', agentPreset: 'standard' }
+    const meta = {
+      version: SESSION_FORMAT_VERSION, id: SessionId('p4'), createdAt: 1,
+      cwd: '/tmp/p4', owner: PROXY_OWNER, agentPreset: 'standard',
+    }
     const { api } = await harness(['standard', 'minimal'], {
       list: () => Promise.resolve([meta]),
       inspect: () => Promise.resolve({
@@ -794,7 +800,10 @@ describe('session.history presenter scope', () => {
 
   it('serves a COLD transcript whose standing mount is no longer usable', async () => {
     // A genuinely cold session: persistence knows it, no live agent exists.
-    const meta = { id: SessionId('p3'), createdAt: 1, cwd: '/tmp/p3', agentPreset: 'standard' }
+    const meta = {
+      version: SESSION_FORMAT_VERSION, id: SessionId('p3'), createdAt: 1,
+      cwd: '/tmp/p3', owner: PROXY_OWNER, agentPreset: 'standard',
+    }
     const { api } = await harness(['standard'], {
       list: () => Promise.resolve([meta]),
       inspect: () => Promise.resolve({ meta, events: [] }),

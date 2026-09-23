@@ -1924,6 +1924,16 @@
       "doc": "docs/subsystems/feedback.md",
       "symbol": "MessageFeedbackDeleteResult",
       "source": "packages/feedback/message-feedback/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/identity.md",
+      "symbol": "WorkbenchCredential",
+      "source": "packages/identity/workbench-identity/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/identity.md",
+      "symbol": "WorkbenchIdentityResult",
+      "source": "packages/identity/workbench-identity/src/types.ts"
     }
   ]
 }

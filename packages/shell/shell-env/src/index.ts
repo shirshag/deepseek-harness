@@ -210,7 +210,7 @@ export function apply(ctx: Context, config: Config = {}): void {
     resolve(execution) {
       const agent = execution.agent
       if (agent === undefined) return {}
-      const location = ctx.get('sessionPersistence')?.locate(agent.session.header)
+      const location = ctx.get('sessionPersistence')?.locate(agent.session.header.owner, agent.session.header)
       return location?.kind === 'jsonl' ? { [DSH_SESSION_JSONL_KEY]: location.path } : {}
     },
   })

@@ -6,6 +6,7 @@ import * as LlmDeepSeek from '@gyaani/dsh-llm-deepseek'
 import SessionStore, { SessionId } from '@gyaani/dsh-session'
 import SessionTitleService from '@gyaani/dsh-session-title'
 import * as FirstMessageTitleProvider from '@gyaani/dsh-session-title-first-prompt-llm'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 const contexts: Context[] = []
 
@@ -20,6 +21,7 @@ describe.skipIf(!process.env.DEEPSEEK_API_KEY)('first-prompt title provider with
     await ctx.plugin(LlmRuntime)
     await ctx.plugin(LlmDeepSeek, { thinking: 'disabled' })
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     await ctx.plugin(SessionTitleService, {
       fallbackMaxWords: 5,
       fallbackMaxBytes: 40,

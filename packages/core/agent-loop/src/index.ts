@@ -22,7 +22,8 @@ import type {
 import { errorChain } from '@gyaani/dsh-llm'
 import { installSettingsSection, settingsNamespace } from '@gyaani/dsh-settings'
 import { SessionId, SessionPreparation } from '@gyaani/dsh-session'
-import type { Session, SessionHeader } from '@gyaani/dsh-session'
+import type { Session, SessionHeader, SessionOwner } from '@gyaani/dsh-session'
+import type {} from '@gyaani/dsh-session-owner'
 import type {} from '@gyaani/dsh-system-prompt'
 import type {} from '@gyaani/dsh-tools'
 import type { SessionPersistence } from '@gyaani/dsh-session-persistence'
@@ -403,6 +404,25 @@ export class AgentLoop extends Service implements AgentFactory {
     }
   }
 
+  /**
+   * The owner a configured agent identity acts as.
+   *
+   * A configured agent is host-owned: it is declared in the composition, not
+   * requested by a signed-in caller, so the scope it reads and resumes within
+   * is the deployment's own. Read through `ctx.get` because a composition with
+   * no persistence never reaches this path at all.
+   */
+  private sessionOwner(): SessionOwner {
+    const resolver = this.ctx.get('sessionOwner')
+    if (resolver === undefined) {
+      throw new Error(
+        'agent loop: resuming a configured agent needs a sessionOwner provider '
+        + '(compose @gyaani/dsh-session-owner-fixed)',
+      )
+    }
+    return resolver.current()
+  }
+
   /** Restore a materialized exact config identity on remount, or create it on first use. */
   private async restoreOrCreateConfigured(
     ownerCtx: Context,
@@ -421,7 +441,7 @@ export class AgentLoop extends Service implements AgentFactory {
       // A load is the per-id serialization barrier for eager write-behind and
       // lifecycle retirement. Only a genuinely absent artifact falls back to
       // first creation; corruption and backend failures stay loud.
-      const exists = (await persistence.list()).some(header => header.id === sessionId)
+      const exists = (await persistence.list(this.sessionOwner())).some(header => header.id === sessionId)
       if (exists) throw error
     }
     this.create(sessionId, agentOptions, meta)
@@ -682,7 +702,7 @@ export class AgentLoop extends Service implements AgentFactory {
       try {
         try {
           preparation = await raceAbortCall(
-            () => persistence.prepare(id, fused),
+            () => persistence.prepare(this.sessionOwner(), id, fused),
             fused,
             id,
             (abandoned) => { abandoned[Symbol.dispose]() },

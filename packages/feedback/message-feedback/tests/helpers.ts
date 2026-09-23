@@ -5,11 +5,15 @@ import { Context } from '@gyaani/cordis'
 import { createAssistantMessage, createUserMessage } from '@gyaani/dsh-llm'
 import type { MessageId } from '@gyaani/dsh-llm/brand'
 import SessionStore, {
+  OwnerClientId,
+  OwnerOrgId,
+  OwnerUserId,
   SESSION_FORMAT_VERSION,
   Session,
   SessionId,
   type SessionEvent,
   type SessionHeader,
+  type SessionOwner,
 } from '@gyaani/dsh-session'
 import SessionPersistence, {
   SessionPersistenceRevision,
@@ -21,6 +25,15 @@ import Storage from '@gyaani/dsh-storage'
 import * as StorageDomain from '@gyaani/dsh-storage-domain'
 import * as StorageJson from '@gyaani/dsh-storage-json'
 import MessageFeedbackService from '../src/index.ts'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
+
+/** The principal this suite creates, reads and resumes as. */
+export const TEST_OWNER = {
+  clientId: OwnerClientId('message-feedback-client'),
+  organizationId: OwnerOrgId('message-feedback-org'),
+  userId: OwnerUserId('message-feedback-user'),
+}
+
 
 export interface MessageFixture {
   readonly session: Session
@@ -101,6 +114,7 @@ export function messageFixture(
     version: SESSION_FORMAT_VERSION,
     id,
     createdAt: options.createdAt ?? 1_700_000_000_000,
+    owner: TEST_OWNER,
     ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
   }
   const session = Session.create(id, [], header)
@@ -121,15 +135,15 @@ class TestPersistence extends SessionPersistence {
   onReadFrom: (() => void | Promise<void>) | undefined
   onListSnapshots: (() => void | Promise<void>) | undefined
 
-  locate(_meta: SessionHeader): SessionLocation | undefined { return undefined }
+  locate(_owner: SessionOwner, _meta: SessionHeader): SessionLocation | undefined { return undefined }
   create(_meta: SessionHeader): Promise<void> { return Promise.resolve() }
   append(_id: SessionId, _events: readonly SessionEvent[]): Promise<void> { return Promise.resolve() }
 
-  load(id: SessionId): Promise<SessionInspection> {
-    return this.readFrom(id, 0)
+  load(_owner: SessionOwner, id: SessionId): Promise<SessionInspection> {
+    return this.readFrom(_owner, id, 0)
   }
 
-  inspect(id: SessionId): Promise<SessionInspection> {
+  inspect(_owner: SessionOwner, id: SessionId): Promise<SessionInspection> {
     this.inspectCalls += 1
     if (this.inspectFailure !== undefined) return Promise.reject(this.inspectFailure)
     const explicit = this.logical.get(id)
@@ -143,6 +157,7 @@ class TestPersistence extends SessionPersistence {
   }
 
   async readFrom(
+    _owner: SessionOwner,
     id: SessionId,
     fromSeq: number,
   ): Promise<{ meta: SessionHeader; events: SessionEvent[] }> {
@@ -154,11 +169,11 @@ class TestPersistence extends SessionPersistence {
       : { meta: stored.meta, events: stored.events.filter(event => event.seq >= fromSeq) }
   }
 
-  list(): Promise<SessionHeader[]> {
+  list(_owner: SessionOwner): Promise<SessionHeader[]> {
     return Promise.resolve([...this.durable.values()].map(value => value.meta))
   }
 
-  async listSnapshots(): Promise<SessionPersistenceSnapshot[]> {
+  async listSnapshots(_owner: SessionOwner): Promise<SessionPersistenceSnapshot[]> {
     await this.onListSnapshots?.()
     return [...this.durable.values()].map((value, index) => ({
       header: value.meta,
@@ -190,6 +205,7 @@ export async function setupHarness(maxNoteBytes = 64): Promise<TestHarness> {
   let disposeFeedback: (() => Promise<void>) | undefined
   try {
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
     await ctx.plugin(TestPersistence)
     await ctx.plugin(Storage)
     await ctx.plugin(StorageJson, { root })

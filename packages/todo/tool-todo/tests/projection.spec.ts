@@ -22,6 +22,7 @@ import type { RpcRequest } from '@gyaani/dsh-host-apiproxy/api/rpc'
 import { RpcId } from '@gyaani/dsh-host-apiproxy/api/rpc'
 import { createApiProxy } from '@gyaani/dsh-host-apiproxy'
 import * as ToolTodo from '@gyaani/dsh-tool-todo'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 let nextRpc = 1
 function request<P>(payload: P): RpcRequest<P> {
@@ -37,6 +38,7 @@ interface Bench {
 async function harness(withTodoTool: boolean): Promise<Bench> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   await ctx.plugin(SystemPrompt, { persona: '' })
   await ctx.plugin(ToolRuntime)
   await ctx.plugin(UserQuestionService)

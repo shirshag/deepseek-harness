@@ -10,9 +10,17 @@ import { join, resolve, sep } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { Context } from '@gyaani/cordis'
 import type { Agent } from '@gyaani/dsh-agent'
-import { Session, SessionId } from '@gyaani/dsh-session'
+import { SESSION_FORMAT_VERSION, OwnerClientId, OwnerOrgId, OwnerUserId, type SessionOwner, Session, SessionId } from '@gyaani/dsh-session'
 import SandboxPolicyService, { SANDBOX_MODES, effectiveSandboxMode, setSandboxMode } from '@gyaani/dsh-sandbox-policy'
 import SystemPrompt, { renderContextSnapshot, renderPrompt } from '@gyaani/dsh-system-prompt'
+
+/** The principal this suite's sessions belong to. */
+const TEST_OWNER: SessionOwner = {
+  clientId: OwnerClientId('policy-client'),
+  organizationId: OwnerOrgId('policy-org'),
+  userId: OwnerUserId('policy-user'),
+}
+
 
 async function mounted(config: { mode?: 'read-only' | 'workspace-write' | 'danger-full-access'; workspaceRoot?: string } = {}) {
   const ctx = new Context()
@@ -23,8 +31,9 @@ async function mounted(config: { mode?: 'read-only' | 'workspace-write' | 'dange
 function session(id: string, cwd?: string): Session {
   const sessionId = SessionId(id)
   return Session.create(sessionId, undefined, {
-    version: 0,
+    version: SESSION_FORMAT_VERSION,
     id: sessionId,
+    owner: TEST_OWNER,
     createdAt: 0,
     ...cwd === undefined ? {} : { cwd },
   })

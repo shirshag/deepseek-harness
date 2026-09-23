@@ -6,7 +6,7 @@ import { Context } from '@gyaani/cordis'
 import type { Agent } from '@gyaani/dsh-agent'
 import { assembleContextFor } from '@gyaani/dsh-agent'
 import AgentLoop from '@gyaani/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@gyaani/dsh-agent-loop-testkit'
+import { TESTKIT_SESSION_OWNER as TEST_OWNER, mountAgentLoopTestDependencies } from '@gyaani/dsh-agent-loop-testkit'
 import { CallId, LlmAdapter } from '@gyaani/dsh-llm'
 import type { GenerateOptions, StreamChunk } from '@gyaani/dsh-llm'
 import { SessionId } from '@gyaani/dsh-session'
@@ -553,7 +553,7 @@ describe('dsh-tool-subagent-report result independence', () => {
     // continuation service's, carried under its own `subagent-settled` source.
     // Nothing turns the child's final answer into a report it did not send.
     expect(reports(parent)).toEqual([])
-    expect(userTexts((await ctx.sessionPersistence.load(started.childId)).events)).toEqual(['child task'])
+    expect(userTexts((await ctx.sessionPersistence.load(TEST_OWNER, started.childId)).events)).toEqual(['child task'])
     expect(ctx.get('jobs')).toBeUndefined()
   })
 })

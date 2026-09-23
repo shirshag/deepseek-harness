@@ -5,6 +5,7 @@
  */
 
 import { homedir } from 'node:os'
+import { SESSION_FORMAT_VERSION } from '@gyaani/dsh-session'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@gyaani/cordis'
@@ -28,7 +29,7 @@ function execution(sessionId?: string): ToolExecution {
     arguments: { command: 'true' },
     ...(sessionId === undefined
       ? {}
-      : { agent: { session: { header: { version: 0, id: sessionId, createdAt: 0 } } } as Agent }),
+      : { agent: { session: { header: { version: SESSION_FORMAT_VERSION, id: sessionId, createdAt: 0 } } } as Agent }),
   }
 }
 

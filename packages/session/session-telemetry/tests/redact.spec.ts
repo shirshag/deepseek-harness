@@ -13,6 +13,7 @@ import {
   type SessionTelemetrySink,
   type SessionTelemetryRecord,
 } from '../src/index.ts'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 const FIXTURE_SECRET = 'sk-fixture1234567890'
 
@@ -28,6 +29,7 @@ async function setup() {
   const backend = new CollectingBackend()
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   const fiber = await ctx.plugin({
     name: 'fake-telemetry',
     inject: ['sessions'],

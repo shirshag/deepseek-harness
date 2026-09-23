@@ -3,10 +3,12 @@ import { Context } from '@gyaani/cordis'
 import SessionStore, { Session, SessionId } from '@gyaani/dsh-session'
 import * as HookInvariant from '@gyaani/dsh-hook-protocol/invariant'
 import InvariantRegistry from '@gyaani/dsh-invariants'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 async function setup(): Promise<Context> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
   await ctx.plugin(InvariantRegistry)
   await ctx.plugin(HookInvariant)
   return ctx
@@ -48,6 +50,7 @@ describe('hook-protocol invariants', () => {
   it('rebuilds pending hook invocations from an existing session', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     const session = ctx.sessions.create()
     session.append('turn/start', { turn: 1 })
     session.append('hook/invoked', invoked())
@@ -85,6 +88,7 @@ describe('hook-protocol invariants', () => {
   it('rejects an unenclosed hook event when replaying an existing session', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: 'test-client', organizationId: 'test-org', userId: 'test-user' })
     const session = ctx.sessions.create()
     startTurn(session)
     session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })

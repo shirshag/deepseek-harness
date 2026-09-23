@@ -17,7 +17,8 @@ import {
   SESSION_PERSISTENCE_SQLITE_APPLICATION_ID,
   type EventRow,
 } from '../src/schema.ts'
-import { runPersistenceContract, meta, oneTurnLog, appendLog } from '../../session-persistence/tests/contract.ts'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
+import { CONTRACT_OWNER, CONTRACT_OWNER_CONFIG, runPersistenceContract, meta, oneTurnLog, appendLog } from '../../session-persistence/tests/contract.ts'
 import { runCoordinatorContract, type CoordinatorFixture } from '../../session-persistence/tests/coordinator-contract.ts'
 
 const dirs: string[] = []
@@ -43,6 +44,7 @@ async function freshDbPath(): Promise<string> {
 /** A context with the session store + SQLite backend, plus a teardown. */
 async function backend(path = ':memory:'): Promise<{ ctx: Context; dispose: () => Promise<void> }> {
   const ctx = new Context()
+  await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
   await ctx.plugin(SessionStore)
   const fiber = await ctx.plugin(SqliteSessionPersistence, { path })
   return { ctx, dispose: () => fiber.dispose() }
@@ -51,6 +53,7 @@ async function backend(path = ':memory:'): Promise<{ ctx: Context; dispose: () =
 // Run the same backend-agnostic contract as JSONL to pin identical semantics.
 runPersistenceContract('sqlite', async () => {
   const ctx = new Context()
+  await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
   await ctx.plugin(SessionStore)
   const fiber = await ctx.plugin(SqliteSessionPersistence, { path: ':memory:' })
   return {
@@ -166,6 +169,9 @@ describe('rowToMeta', () => {
       id: 'with-origin',
       version: 0,
       created_at: 1,
+      owner_client_id: CONTRACT_OWNER.clientId,
+      owner_org_id: CONTRACT_OWNER.organizationId,
+      owner_user_id: CONTRACT_OWNER.userId,
       cwd: null,
       parent_session: null,
       seed_length: null,
@@ -182,6 +188,9 @@ describe('rowToMeta', () => {
       id: 'fractional',
       version: 0,
       created_at: 1.5,
+      owner_client_id: CONTRACT_OWNER.clientId,
+      owner_org_id: CONTRACT_OWNER.organizationId,
+      owner_user_id: CONTRACT_OWNER.userId,
       cwd: null,
       parent_session: null,
       seed_length: null,
@@ -200,6 +209,9 @@ describe('rowToMeta', () => {
       id: 'composed',
       version: 0,
       created_at: 1,
+      owner_client_id: CONTRACT_OWNER.clientId,
+      owner_org_id: CONTRACT_OWNER.organizationId,
+      owner_user_id: CONTRACT_OWNER.userId,
       cwd: null,
       parent_session: null,
       seed_length: null,
@@ -217,8 +229,8 @@ describe('SqliteSessionPersistence: durability and crash semantics', () => {
     const path = await freshDbPath()
     const m = meta('legacy-header-delta', '/legacy')
     const db = openDatabase(path, 'wal')
-    db.prepare('INSERT INTO sessions (id, version, created_at, cwd, parent_session, seed_length, delegation_depth, incarnation, revision) VALUES (?, ?, ?, ?, NULL, NULL, NULL, ?, 1)')
-      .run(m.id, m.version, m.createdAt, m.cwd ?? null, 'legacy-header-delta')
+    db.prepare('INSERT INTO sessions (id, version, created_at, owner_client_id, owner_org_id, owner_user_id, cwd, parent_session, seed_length, delegation_depth, incarnation, revision) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, 1)')
+      .run(m.id, m.version, m.createdAt, CONTRACT_OWNER.clientId, CONTRACT_OWNER.organizationId, CONTRACT_OWNER.userId, m.cwd ?? null, 'legacy-header-delta')
     const insert = db.prepare('INSERT INTO events (session_id, seq, type, time, data) VALUES (?, ?, ?, ?, ?)')
     insert.run(m.id, 0, 'turn/start', 1, JSON.stringify({ turn: 1 }))
     insert.run(m.id, 1, 'request/header-delta', 2, JSON.stringify({ config: { model: 'legacy' } }))
@@ -226,7 +238,7 @@ describe('SqliteSessionPersistence: durability and crash semantics', () => {
     db.close()
 
     const mounted = await backend(path)
-    await expect(mounted.ctx.sessionPersistence.load(m.id)).rejects.toThrow(/unsupported legacy request\/header-delta event at seq 1/)
+    await expect(mounted.ctx.sessionPersistence.load(CONTRACT_OWNER, m.id)).rejects.toThrow(/unsupported legacy request\/header-delta event at seq 1/)
     await mounted.dispose()
   })
 
@@ -234,8 +246,8 @@ describe('SqliteSessionPersistence: durability and crash semantics', () => {
     const path = await freshDbPath()
     const m = meta('legacy-header-fallback', '/legacy')
     const db = openDatabase(path, 'wal')
-    db.prepare('INSERT INTO sessions (id, version, created_at, cwd, parent_session, seed_length, delegation_depth, incarnation, revision) VALUES (?, ?, ?, ?, NULL, NULL, NULL, ?, 1)')
-      .run(m.id, m.version, m.createdAt, m.cwd ?? null, 'legacy-header-fallback')
+    db.prepare('INSERT INTO sessions (id, version, created_at, owner_client_id, owner_org_id, owner_user_id, cwd, parent_session, seed_length, delegation_depth, incarnation, revision) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, 1)')
+      .run(m.id, m.version, m.createdAt, CONTRACT_OWNER.clientId, CONTRACT_OWNER.organizationId, CONTRACT_OWNER.userId, m.cwd ?? null, 'legacy-header-fallback')
     db.prepare('INSERT INTO events (session_id, seq, type, time, data) VALUES (?, ?, ?, ?, ?)')
       .run(m.id, 0, 'request/header', 1, JSON.stringify({
         header: { config: { model: 'legacy' } },
@@ -244,14 +256,14 @@ describe('SqliteSessionPersistence: durability and crash semantics', () => {
     db.close()
 
     const mounted = await backend(path)
-    await expect(mounted.ctx.sessionPersistence.load(m.id))
+    await expect(mounted.ctx.sessionPersistence.load(CONTRACT_OWNER, m.id))
       .rejects.toThrow(/unsupported legacy request\/header reason "fallback" at seq 0/)
     await mounted.dispose()
   })
 
   it('has no independent per-session log location', async () => {
     const { ctx, dispose } = await backend()
-    expect(ctx.sessionPersistence.locate(meta('sqlite-location'))).toBeUndefined()
+    expect(ctx.sessionPersistence.locate(CONTRACT_OWNER, meta('sqlite-location'))).toBeUndefined()
     await dispose()
   })
 
@@ -261,6 +273,7 @@ describe('SqliteSessionPersistence: durability and crash semantics', () => {
     // Run 1: persist a complete turn, then a half-written second turn (no turn/end).
     const ctx1 = new Context()
     await ctx1.plugin(SessionStore)
+    await ctx1.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     const fiber1 = await ctx1.plugin(SqliteSessionPersistence, { path })
     await ctx1.sessionPersistence.create(m)
     await ctx1.sessionPersistence.append(m.id, oneTurnLog())
@@ -275,8 +288,9 @@ describe('SqliteSessionPersistence: durability and crash semantics', () => {
     // events: step/end (the step was open) then turn/end {interrupted}.
     const ctx2 = new Context()
     await ctx2.plugin(SessionStore)
+    await ctx2.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     const fiber2 = await ctx2.plugin(SqliteSessionPersistence, { path })
-    const loaded = await ctx2.sessionPersistence.load(m.id)
+    const loaded = await ctx2.sessionPersistence.load(CONTRACT_OWNER, m.id)
     expect(loaded.events.map(e => e.type)).toEqual([
       'turn/start', 'user/message', 'step/start', 'assistant/message', 'step/end', 'turn/end', // turn 1
       'turn/start', 'step/start', 'step/end', 'turn/end', // turn 2: real events + synthetic closers
@@ -291,7 +305,7 @@ describe('SqliteSessionPersistence: durability and crash semantics', () => {
       { type: 'turn/start', seq: 10, time: 9, data: { turn: 3 } },
       { type: 'turn/end', seq: 11, time: 10, data: { turn: 3, reason: { kind: 'completed' } } },
     ])
-    const reloaded = await ctx2.sessionPersistence.load(m.id)
+    const reloaded = await ctx2.sessionPersistence.load(CONTRACT_OWNER, m.id)
     expect(reloaded.events.map(e => e.seq)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
     await fiber2.dispose()
   })
@@ -310,7 +324,7 @@ describe('SqliteSessionPersistence: durability and crash semantics', () => {
     db.close()
 
     const b2 = await backend(path)
-    const loaded = await b2.ctx.sessionPersistence.load(m.id)
+    const loaded = await b2.ctx.sessionPersistence.load(CONTRACT_OWNER, m.id)
     // turn 2's real turn/start (seq 6) is preserved + a synthetic turn/end (seq 7).
     expect(loaded.events.map(e => e.seq)).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
     expect(loaded.events.at(-1)!.type).toBe('turn/end')
@@ -342,10 +356,10 @@ describe('SqliteSessionPersistence: durability and crash semantics', () => {
     // preserved and closed with a synthetic turn/end {interrupted} — NOT
     // truncated. The session was materialized, so list() reports it present.
     const b2 = await backend(path)
-    const loaded = await b2.ctx.sessionPersistence.load(m.id)
+    const loaded = await b2.ctx.sessionPersistence.load(CONTRACT_OWNER, m.id)
     expect(loaded.events.map(e => e.type)).toEqual(['turn/start', 'user/message', 'turn/end'])
     expect(loaded.events.at(-1)!.type === 'turn/end' && loaded.events.at(-1)!.data).toMatchObject({ reason: { kind: 'interrupted' } })
-    expect((await b2.ctx.sessionPersistence.list()).map(x => x.id)).toContain(m.id)
+    expect((await b2.ctx.sessionPersistence.list(CONTRACT_OWNER)).map(x => x.id)).toContain(m.id)
     await b2.dispose()
   })
 
@@ -510,20 +524,21 @@ describe('SqliteSessionPersistence: durability and crash semantics', () => {
     db.close()
 
     const b2 = await backend(path)
-    const loaded = await b2.ctx.sessionPersistence.load(m.id)
+    const loaded = await b2.ctx.sessionPersistence.load(CONTRACT_OWNER, m.id)
     expect(loaded.events).toEqual(oneTurnLog()) // torn tail discarded, committed intact (turn 1 already balanced → no closers)
     // load physically deleted the corrupt tail row, so a fresh append continues.
     await b2.ctx.sessionPersistence.append(m.id, [
       { type: 'turn/start', seq: 6, time: 8, data: { turn: 2 } },
       { type: 'turn/end', seq: 7, time: 9, data: { turn: 2, reason: { kind: 'completed' } } },
     ])
-    const reloaded = await b2.ctx.sessionPersistence.load(m.id)
+    const reloaded = await b2.ctx.sessionPersistence.load(CONTRACT_OWNER, m.id)
     expect(reloaded.events.map(e => e.seq)).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
     await b2.dispose()
   })
 
   it('append rolls back the whole batch on a mid-batch seq collision (transaction)', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const fiber = await ctx.plugin(SqliteSessionPersistence, { path: ':memory:' })
     const m = meta('rollback')
@@ -534,7 +549,7 @@ describe('SqliteSessionPersistence: durability and crash semantics', () => {
     // the stored log unchanged (the UNIQUE (session_id, seq) constraint fires
     // inside the transaction → ROLLBACK).
     await expect(ctx.sessionPersistence.append(m.id, oneTurnLog())).rejects.toThrow()
-    const loaded = await ctx.sessionPersistence.load(m.id)
+    const loaded = await ctx.sessionPersistence.load(CONTRACT_OWNER, m.id)
     expect(loaded.events).toEqual(oneTurnLog()) // unchanged
     await fiber.dispose()
   })
@@ -544,6 +559,7 @@ describe('SqliteSessionPersistence: durability and crash semantics', () => {
     const m = meta('persist', '/proj')
     const ctx1 = new Context()
     await ctx1.plugin(SessionStore)
+    await ctx1.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     const fiber1 = await ctx1.plugin(SqliteSessionPersistence, { path })
     await ctx1.sessionPersistence.create(m)
     await ctx1.sessionPersistence.append(m.id, oneTurnLog())
@@ -551,9 +567,10 @@ describe('SqliteSessionPersistence: durability and crash semantics', () => {
 
     const ctx2 = new Context()
     await ctx2.plugin(SessionStore)
+    await ctx2.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     const fiber2 = await ctx2.plugin(SqliteSessionPersistence, { path })
-    expect((await ctx2.sessionPersistence.list()).map(x => x.id)).toContain(m.id)
-    const loaded = await ctx2.sessionPersistence.load(m.id)
+    expect((await ctx2.sessionPersistence.list(CONTRACT_OWNER)).map(x => x.id)).toContain(m.id)
+    const loaded = await ctx2.sessionPersistence.load(CONTRACT_OWNER, m.id)
     expect(loaded.meta).toMatchObject({ id: m.id, cwd: '/proj' })
     expect(loaded.events).toEqual(oneTurnLog())
     await fiber2.dispose()
@@ -566,7 +583,7 @@ describe('SqliteSessionPersistence: durability and crash semantics', () => {
     const a = await backend(pathA)
     await a.ctx.sessionPersistence.create(m)
     await a.ctx.sessionPersistence.append(m.id, oneTurnLog())
-    const revisionA = (await a.ctx.sessionPersistence.listSnapshots())[0]?.revision
+    const revisionA = (await a.ctx.sessionPersistence.listSnapshots(CONTRACT_OWNER))[0]?.revision
     await a.dispose()
 
     const probeA = openDatabase(pathA, 'wal')
@@ -578,13 +595,13 @@ describe('SqliteSessionPersistence: durability and crash semantics', () => {
     const aliasA = `${pathA}.alias`
     await symlink(pathA, aliasA)
     const reopenedA = await backend(aliasA)
-    expect((await reopenedA.ctx.sessionPersistence.listSnapshots())[0]?.revision).toBe(revisionA)
+    expect((await reopenedA.ctx.sessionPersistence.listSnapshots(CONTRACT_OWNER))[0]?.revision).toBe(revisionA)
     await reopenedA.dispose()
 
     const b = await backend(pathB)
     await b.ctx.sessionPersistence.create(m)
     await b.ctx.sessionPersistence.append(m.id, oneTurnLog())
-    const revisionB = (await b.ctx.sessionPersistence.listSnapshots())[0]?.revision
+    const revisionB = (await b.ctx.sessionPersistence.listSnapshots(CONTRACT_OWNER))[0]?.revision
     const probeB = openDatabase(pathB, 'wal')
     const storeIdB = (probeB.prepare(
       'SELECT store_id FROM persistence_state WHERE singleton = 1',
@@ -616,7 +633,7 @@ describe('SqliteSessionPersistence: durability and crash semantics', () => {
     const first = await backend(path)
     await first.ctx.sessionPersistence.create(m)
     await first.ctx.sessionPersistence.append(m.id, oneTurnLog())
-    const before = (await first.ctx.sessionPersistence.listSnapshots())[0]?.revision
+    const before = (await first.ctx.sessionPersistence.listSnapshots(CONTRACT_OWNER))[0]?.revision
     await first.dispose()
 
     const cleanup = openDatabase(path, 'wal')
@@ -626,7 +643,7 @@ describe('SqliteSessionPersistence: durability and crash semantics', () => {
     const second = await backend(path)
     await second.ctx.sessionPersistence.create(m)
     await second.ctx.sessionPersistence.append(m.id, oneTurnLog())
-    const after = (await second.ctx.sessionPersistence.listSnapshots())[0]?.revision
+    const after = (await second.ctx.sessionPersistence.listSnapshots(CONTRACT_OWNER))[0]?.revision
     expect(after).not.toBe(before)
     expect(String(before)).toMatch(/:revision:1$/)
     expect(String(after)).toMatch(/:revision:1$/)
@@ -641,7 +658,7 @@ describe('SqliteSessionPersistence: durability and crash semantics', () => {
     internals.ready = readiness.promise
     const reason = new Error('SQLite snapshot readiness cancelled')
     const controller = new AbortController()
-    const pending = b.ctx.sessionPersistence.listSnapshots(controller.signal)
+    const pending = b.ctx.sessionPersistence.listSnapshots(CONTRACT_OWNER, controller.signal)
     let settled = false
     void pending.then(
       () => { settled = true },
@@ -659,7 +676,7 @@ describe('SqliteSessionPersistence: durability and crash semantics', () => {
   })
 
   it('exposes the schema version constant', () => {
-    expect(SCHEMA_VERSION).toBe(15)
+    expect(SCHEMA_VERSION).toBe(16)
   })
 
   it('keeps the revision stable for an empty repair hook', async () => {
@@ -667,9 +684,9 @@ describe('SqliteSessionPersistence: durability and crash semantics', () => {
     const m = meta('empty-repair')
     await b.ctx.sessionPersistence.create(m)
     await b.ctx.sessionPersistence.append(m.id, oneTurnLog())
-    const before = await b.ctx.sessionPersistence.listSnapshots()
+    const before = await b.ctx.sessionPersistence.listSnapshots(CONTRACT_OWNER)
     await (b.ctx.sessionPersistence as SqliteSessionPersistence).commitRepair(m, undefined, [])
-    expect(await b.ctx.sessionPersistence.listSnapshots()).toEqual(before)
+    expect(await b.ctx.sessionPersistence.listSnapshots(CONTRACT_OWNER)).toEqual(before)
     await b.dispose()
   })
 })
@@ -677,6 +694,7 @@ describe('SqliteSessionPersistence: durability and crash semantics', () => {
 describe('SqliteSessionPersistence: edge cases', () => {
   it('resolves the preparation-cache default without schema normalization', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     let persistence!: SqliteSessionPersistence
     await ctx.plugin(Object.assign((inner: Context) => {
@@ -686,12 +704,13 @@ describe('SqliteSessionPersistence: edge cases', () => {
       })
     }, { inject: ['sessions'] }))
 
-    expect(await persistence.list()).toEqual([])
+    expect(await persistence.list(CONTRACT_OWNER)).toEqual([])
     await ctx.fiber.dispose()
   })
 
   it('uses the configured preparation cache through the public service', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const fiber = await ctx.plugin(SqliteSessionPersistence, {
       path: ':memory:',
@@ -702,7 +721,7 @@ describe('SqliteSessionPersistence: edge cases', () => {
     await ctx.sessionPersistence.create(m)
     await ctx.sessionPersistence.append(m.id, oneTurnLog())
 
-    const preparation = await ctx.sessionPersistence.prepare(m.id)
+    const preparation = await ctx.sessionPersistence.prepare(CONTRACT_OWNER, m.id)
     expect(preparation.session.header).toEqual(m)
     preparation[Symbol.dispose]()
     await fiber.dispose()
@@ -715,7 +734,7 @@ describe('SqliteSessionPersistence: edge cases', () => {
     db.close()
 
     const b = await backend(path)
-    await expect(b.ctx.sessionPersistence.listSnapshots()).rejects.toThrow(/no valid store identity/)
+    await expect(b.ctx.sessionPersistence.listSnapshots(CONTRACT_OWNER)).rejects.toThrow(/no valid store identity/)
     await expect(b.dispose()).resolves.toBeUndefined()
   })
 
@@ -726,7 +745,7 @@ describe('SqliteSessionPersistence: edge cases', () => {
     await chmod(dir, 0o755)
 
     const b = await backend(path)
-    await b.ctx.sessionPersistence.list()
+    await b.ctx.sessionPersistence.list(CONTRACT_OWNER)
 
     expect((await stat(dir)).mode & 0o777).toBe(0o755)
     expect((await stat(path)).mode & 0o777).toBe(0o600)
@@ -739,6 +758,7 @@ describe('SqliteSessionPersistence: edge cases', () => {
     if (process.platform === 'win32') return
     const path = await freshDbPath()
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const fiber = await ctx.plugin(SqliteSessionPersistence, { path, journalMode: 'persist' })
     const m = meta('persist-permissions')
@@ -758,9 +778,10 @@ describe('SqliteSessionPersistence: edge cases', () => {
     await chmod(path, 0o644)
 
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const fiber = await ctx.plugin(SqliteSessionPersistence, { path, journalMode: 'delete' })
-    await ctx.sessionPersistence.list()
+    await ctx.sessionPersistence.list(CONTRACT_OWNER)
 
     expect((await stat(path)).mode & 0o777).toBe(0o644)
     await fiber.dispose()
@@ -770,7 +791,7 @@ describe('SqliteSessionPersistence: edge cases', () => {
     const path = await freshDbPath()
     const b = await backend(`${path}\0`)
 
-    await expect(b.ctx.sessionPersistence.list()).rejects.toMatchObject({ code: 'ERR_INVALID_ARG_VALUE' })
+    await expect(b.ctx.sessionPersistence.list(CONTRACT_OWNER)).rejects.toMatchObject({ code: 'ERR_INVALID_ARG_VALUE' })
     await b.dispose()
   })
 
@@ -784,7 +805,7 @@ describe('SqliteSessionPersistence: edge cases', () => {
     // A SECOND backend over the same file loads the session first, so it adopts
     // cursor 6 (the committed length) into its OWN in-memory state.
     const b2 = await backend(path)
-    await b2.ctx.sessionPersistence.load(m.id) // cursor 6 in b2
+    await b2.ctx.sessionPersistence.load(CONTRACT_OWNER, m.id) // cursor 6 in b2
     const turn2: SessionEvent[] = [
       { type: 'turn/start', seq: 6, time: 7, data: { turn: 2 } },
       { type: 'turn/end', seq: 7, time: 8, data: { turn: 2, reason: { kind: 'completed' } } },
@@ -796,7 +817,7 @@ describe('SqliteSessionPersistence: edge cases', () => {
     // mid-transaction → ROLLBACK + rethrow.
     await expect(b2.ctx.sessionPersistence.append(m.id, turn2)).rejects.toThrow(/UNIQUE/)
     // b1's turn is intact; b2's rolled-back attempt left nothing extra.
-    const loaded = await b1.ctx.sessionPersistence.load(m.id)
+    const loaded = await b1.ctx.sessionPersistence.load(CONTRACT_OWNER, m.id)
     expect(loaded.events.map(e => e.seq)).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
     await b1.dispose()
     await b2.dispose()
@@ -814,6 +835,7 @@ describe('SqliteSessionPersistence: edge cases', () => {
 
     const deletePath = await freshDbPath()
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const fiber = await ctx.plugin(SqliteSessionPersistence, { path: deletePath, journalMode: 'delete' })
     await ctx.sessionPersistence.create(meta('jm-delete'))
@@ -839,6 +861,7 @@ describe('SqliteSessionPersistence: edge cases', () => {
     // A fresh context with an UNRELATED live session reusing the id meets a
     // materialized row that is NOT a prefix of its events → reject.
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     let session!: Session
     await ctx.plugin(Object.assign((inner: Context) => {
@@ -896,6 +919,7 @@ describe('surface field round-trip', () => {
 
   it('append and load round-trips surface fields through SQLite', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const fiber = await ctx.plugin(SqliteSessionPersistence, { path: ':memory:' })
     const session = ctx.sessions.create(SessionId('roundtrip-surface'))
@@ -918,7 +942,7 @@ describe('surface field round-trip', () => {
     session.append('step/end', { turn: 1, step: 1 })
     session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
     await ctx.sessions.flush(session)
-    const loaded = await ctx.sessionPersistence.load(SessionId('roundtrip-surface'))
+    const loaded = await ctx.sessionPersistence.load(CONTRACT_OWNER, SessionId('roundtrip-surface'))
     expect(loaded.events).toHaveLength(6)
     const um = loaded.events[2]!
     expect((um as SurfaceEvent).surfaceOp).toBe('append')
@@ -931,6 +955,7 @@ describe('surface field round-trip', () => {
 
   it('persists events with surfaceOp but no sourceEventSeqs (covers null branch in surfaceBindings)', async () => {
     const ctx = new Context()
+    await ctx.plugin(FixedSessionOwner, CONTRACT_OWNER_CONFIG)
     await ctx.plugin(SessionStore)
     const fiber = await ctx.plugin(SqliteSessionPersistence, { path: ':memory:' })
     const session = ctx.sessions.create(SessionId('surface-noseq'))
@@ -941,7 +966,7 @@ describe('surface field round-trip', () => {
     }), { surfaceOp: 'append' })
     session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
     await ctx.sessions.flush(session)
-    const loaded = await ctx.sessionPersistence.load(SessionId('surface-noseq'))
+    const loaded = await ctx.sessionPersistence.load(CONTRACT_OWNER, SessionId('surface-noseq'))
     expect((loaded.events[1]! as SurfaceEvent).surfaceOp).toBe('append')
     expect((loaded.events[1]! as SurfaceEvent).sourceEventSeqs).toBeUndefined()
     await fiber.dispose()

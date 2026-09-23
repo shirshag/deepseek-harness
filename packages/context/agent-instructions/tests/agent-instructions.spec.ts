@@ -6,7 +6,7 @@ import { Context } from '@gyaani/cordis'
 import Loader from '@gyaani/cordis-plugin-loader'
 import * as workspaceContext from '@gyaani/dsh-agent-instructions'
 import LlmRuntime, { createUserMessage, CallId, type Message, type StreamChunk } from '@gyaani/dsh-llm'
-import SessionStore, { Session, SessionId, SESSION_FORMAT_VERSION, type SessionEvent, type UserMessage } from '@gyaani/dsh-session'
+import SessionStore, { OwnerClientId, OwnerOrgId, OwnerUserId, type SessionOwner, Session, SessionId, SESSION_FORMAT_VERSION, type SessionEvent, type UserMessage } from '@gyaani/dsh-session'
 import AgentRegistry, { agentEvents, Inbox, type Agent } from '@gyaani/dsh-agent'
 import AgentLoop from '@gyaani/dsh-agent-loop'
 import { FileSystem, FsTargetKey, FsVersion } from '@gyaani/dsh-fs'
@@ -42,6 +42,15 @@ import {
 import { resolveConfig } from '../src/config.ts'
 import { candidateScopeKey, renderInstructionChanges, renderWorkspaceInstructionSet, USER_GLOBAL_DIRECTORY, USER_GLOBAL_FILE } from '../src/render.ts'
 import { MockAdapter, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
+
+/** The principal this suite's sessions belong to. */
+const TEST_OWNER: SessionOwner = {
+  clientId: OwnerClientId('agent-instructions-client'),
+  organizationId: OwnerOrgId('agent-instructions-org'),
+  userId: OwnerUserId('agent-instructions-user'),
+}
+
 
 /** Per-candidate reconciliation scope key: directory paired with the file name. */
 const sk = (directory: string, candidateName: string): string => candidateScopeKey(directory, candidateName)
@@ -181,7 +190,7 @@ async function mountFileToolsAndWorkspaceContext(ctx: Context, config: workspace
 
 function stubAgent(cwd?: string, seed: SessionEvent[] = []): Agent {
   const id = SessionId('s1')
-  const session = Session.create(id, seed, cwd === undefined ? undefined : { version: SESSION_FORMAT_VERSION, id, createdAt: 0, cwd })
+  const session = Session.create(id, seed, cwd === undefined ? undefined : { version: SESSION_FORMAT_VERSION, id, createdAt: 0, owner: TEST_OWNER, cwd })
   return {
     ctx: new Context(),
     id: SessionId('a1'),
@@ -2508,6 +2517,7 @@ describe('dynamic nested workspace context injection', () => {
       ])
       await ctx.plugin(LlmRuntime)
       await ctx.plugin(SessionStore)
+      await ctx.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
       await ctx.plugin(SystemPrompt)
       await ctx.plugin(ToolRuntime)
       await ctx.plugin(AgentRegistry)

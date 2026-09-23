@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { Context } from '@gyaani/cordis'
 import { createUserMessage, CallId , createMessage, createToolResultMessage } from '@gyaani/dsh-llm'
 import SessionStore, {
+  OwnerClientId,
+  OwnerOrgId,
+  OwnerUserId,
   SESSION_FORMAT_VERSION,
   SessionId,
 } from '@gyaani/dsh-session'
-import type { SessionEvent, SessionHeader } from '@gyaani/dsh-session'
+import type { SessionEvent, SessionHeader, SessionOwner } from '@gyaani/dsh-session'
 import {
   buildSessionEventRecords,
   buildSessionEventSearchDocuments,
@@ -18,11 +21,19 @@ import {
   type SessionQueryErrorCode,
 } from '@gyaani/dsh-session-query'
 import { TestSessionQueryEngine } from './test-service.ts'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 const id = SessionId('session')
 
+/** The principal this suite searches as. */
+const TEST_OWNER: SessionOwner = {
+  clientId: OwnerClientId('helpers-client'),
+  organizationId: OwnerOrgId('helpers-org'),
+  userId: OwnerUserId('helpers-user'),
+}
+
 function header(value: string, extra: Partial<SessionHeader> = {}): SessionHeader {
-  return { version: SESSION_FORMAT_VERSION, id: SessionId(value), createdAt: 10, ...extra }
+  return { version: SESSION_FORMAT_VERSION, id: SessionId(value), createdAt: 10, owner: TEST_OWNER, ...extra }
 }
 
 function expectCode(code: SessionQueryErrorCode): Error {
@@ -274,6 +285,7 @@ describe('session-query document and filter helpers', () => {
   it('exposes the scan path on the combined query service', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
     await ctx.plugin(TestSessionQueryEngine)
     const session = ctx.sessions.create(id)
     session.append('user/message', createUserMessage({
@@ -282,7 +294,7 @@ describe('session-query document and filter helpers', () => {
     session.append('user/message', createUserMessage({
       content: [{ type: 'text', text: 'other' }], source: { kind: 'user' },
     }), { surfaceOp: 'append' })
-    await expect(ctx.sessionQuery.filterEvents(id, [{ kind: 'text', text: 'alpha beta' }]))
+    await expect(ctx.sessionQuery.filterEvents(TEST_OWNER, id, [{ kind: 'text', text: 'alpha beta' }]))
       .resolves.toMatchObject([{ seq: 0, text: 'Alpha\n beta' }])
   })
 })
@@ -290,10 +302,11 @@ describe('session-query document and filter helpers', () => {
 it('registers exact and abstract search behavior under one ctx key', async () => {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
   const fiber = await ctx.plugin(TestSessionQueryEngine)
   const session = ctx.sessions.create(id)
-  await expect(ctx.sessionQuery.searchSessions({ query: 'AI' })).resolves.toEqual({ items: [] })
-  await expect(ctx.sessionQuery.searchEvents({ sessionId: id, query: 'AI' }))
+  await expect(ctx.sessionQuery.searchSessions(TEST_OWNER, { query: 'AI' })).resolves.toEqual({ items: [] })
+  await expect(ctx.sessionQuery.searchEvents(TEST_OWNER, { sessionId: id, query: 'AI' }))
     .resolves.toEqual({ session: session.header, items: [] })
   await fiber.dispose()
   expect(ctx.sessionQuery).toBeUndefined()

@@ -889,7 +889,9 @@ export class SubagentContinuationManager {
     const persistence = this.requirePersistence()
     let loaded: Awaited<ReturnType<typeof persistence.inspect>>
     try {
-      loaded = await persistence.inspect(childId, options.signal)
+      // A child belongs to its parent's owner, so the live parent's scope is
+      // the authority for reading it.
+      loaded = await persistence.inspect(parent.session.header.owner, childId, options.signal)
     } catch (error: unknown) {
       options.signal.throwIfAborted()
       throw new SubagentError(`subagent "${childId}" is unavailable`, 'NOT_RESUMABLE', { cause: error })

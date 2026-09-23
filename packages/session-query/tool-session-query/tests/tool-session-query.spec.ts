@@ -5,11 +5,15 @@ import { createUserMessage, CallId, HarnessError , createMessage } from '@gyaani
 import { MAX_TIMER_DELAY_MS, TimeoutReason } from '@gyaani/dsh-timeout'
 import * as TimeoutPolicy from '@gyaani/dsh-tool-call-timeout-policy'
 import SessionStore, {
+  OwnerClientId,
+  OwnerOrgId,
+  OwnerUserId,
   SESSION_FORMAT_VERSION,
   SessionId,
   type Session,
   type SessionHeader,
   type SessionId as SessionIdValue,
+  type SessionOwner,
 } from '@gyaani/dsh-session'
 import SessionQueryEngine, {
   SessionQueryError,
@@ -27,6 +31,7 @@ import SessionQueryEngine, {
 import SystemPrompt from '@gyaani/dsh-system-prompt'
 import ToolRuntime, { type ToolExecutionResult } from '@gyaani/dsh-tools'
 import * as ToolSessionQuery from '@gyaani/dsh-tool-session-query'
+import FixedSessionOwner from '@gyaani/dsh-session-owner-fixed'
 
 const activeContexts: Context[] = []
 
@@ -37,11 +42,23 @@ afterEach(async () => {
   FakeQuery.reset()
 })
 
+/**
+ * The principal this suite queries as. The fake engine below is a double for the
+ * query service, which receives the owner from its caller, so it records the
+ * request and passes the scope straight through.
+ */
+const TEST_OWNER: SessionOwner = {
+  clientId: OwnerClientId('tool-query-client'),
+  organizationId: OwnerOrgId('tool-query-org'),
+  userId: OwnerUserId('tool-query-user'),
+}
+
 function header(id: string, cwd: string | undefined, createdAt = 1, parentSession?: SessionIdValue): SessionHeader {
   return {
     version: SESSION_FORMAT_VERSION,
     id: SessionId(id),
     createdAt,
+    owner: TEST_OWNER,
     ...cwd === undefined ? {} : { cwd },
     ...parentSession === undefined ? {} : { parentSession },
   }
@@ -143,6 +160,7 @@ class FakeQuery extends SessionQueryEngine {
   }
 
   override searchSessions(
+    _owner: SessionOwner,
     request: SessionSearchRequest,
     exec?: SessionSearchExecContext,
   ): Promise<SessionSearchPage<SessionSearchHit>> {
@@ -152,6 +170,7 @@ class FakeQuery extends SessionQueryEngine {
   }
 
   override searchEvents(
+    _owner: SessionOwner,
     request: SessionEventSearchRequest,
     exec?: SessionSearchExecContext,
   ): Promise<SessionEventSearchPage> {
@@ -161,10 +180,11 @@ class FakeQuery extends SessionQueryEngine {
   }
 
   override async readTitleSnapshots(
+    owner: SessionOwner,
     sessionIds: readonly SessionIdValue[],
     signal?: AbortSignal,
   ): Promise<SessionTitleObservationResult[]> {
-    const observations = await super.readTitleSnapshots(sessionIds, signal)
+    const observations = await super.readTitleSnapshots(owner, sessionIds, signal)
     return observations.map((observation): SessionTitleObservationResult => {
       const value = FakeQuery.titles.get(observation.sessionId)
       if (value instanceof Error) {
@@ -203,6 +223,7 @@ async function mount(
   const ctx = new Context()
   activeContexts.push(ctx)
   await ctx.plugin(SessionStore)
+  await ctx.plugin(FixedSessionOwner, { clientId: TEST_OWNER.clientId, organizationId: TEST_OWNER.organizationId, userId: TEST_OWNER.userId })
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
   if (enforceTimeout) await ctx.plugin(TimeoutPolicy)
@@ -744,7 +765,7 @@ describe('workspace authority and lineage redaction', () => {
     const cleanup = Promise.withResolvers<undefined>()
     let active = false
     vi.spyOn(mounted.ctx.sessionQuery, 'filterSessions')
-      .mockImplementation(async (_filters, signal) => {
+      .mockImplementation(async (_owner, _filters, signal) => {
         if (signal === undefined) throw new Error('expected parent-authorization signal')
         active = true
         const aborted = new Promise<void>((resolve) => {
@@ -937,13 +958,13 @@ describe('workspace authority and lineage redaction', () => {
     }
     if (toolName === 'session_trace') {
       vi.spyOn(mounted.ctx.sessionQuery, 'traceSession')
-        .mockImplementation((_sessionId, signal) => holdExactRead(signal))
+        .mockImplementation((_owner, _sessionId, signal) => holdExactRead(signal))
     } else if (toolName === 'session_event_trace') {
       vi.spyOn(mounted.ctx.sessionQuery, 'traceEvent')
-        .mockImplementation((_request, signal) => holdExactRead(signal))
+        .mockImplementation((_owner, _request, signal) => holdExactRead(signal))
     } else {
       vi.spyOn(mounted.ctx.sessionQuery, 'readEvent')
-        .mockImplementation((_request, signal) => holdExactRead(signal))
+        .mockImplementation((_owner, _request, signal) => holdExactRead(signal))
     }
     const args = toolName === 'session_trace'
       ? { session_id: target.id }
@@ -974,7 +995,7 @@ describe('workspace authority and lineage redaction', () => {
   it('preserves caller cancellation while a lineage trace is pending', async () => {
     const mounted = await mount()
     const target = createSession(mounted.ctx, 'cancelled-trace-target', '/work')
-    const trace = await mounted.ctx.sessionQuery.traceSession(target.id)
+    const trace = await mounted.ctx.sessionQuery.traceSession(TEST_OWNER, target.id)
     let started!: () => void
     const traceStarted = new Promise<void>((resolve) => { started = resolve })
     let finish!: (value: typeof trace) => void
@@ -1033,7 +1054,7 @@ describe('workspace authority and lineage redaction', () => {
   it('renders branching descendants in source preorder with one indented marker per pruned subtree', async () => {
     const mounted = await mount()
     const target = createSession(mounted.ctx, 'branch-target', '/work', 20)
-    const [targetRecord] = await mounted.ctx.sessionQuery.filterSessions([{
+    const [targetRecord] = await mounted.ctx.sessionQuery.filterSessions(TEST_OWNER, [{
       kind: 'id',
       values: [target.id],
     }])
@@ -1073,7 +1094,7 @@ describe('workspace authority and lineage redaction', () => {
       root: targetRecord,
     })
     const titleReads: SessionIdValue[] = []
-    vi.spyOn(mounted.ctx.sessionQuery, 'readTitleSnapshots').mockImplementation((sessionIds) => {
+    vi.spyOn(mounted.ctx.sessionQuery, 'readTitleSnapshots').mockImplementation((_owner, sessionIds) => {
       titleReads.push(...sessionIds)
       return Promise.resolve([...new Set(sessionIds)].map(sessionId => ({
         sessionId,
@@ -1110,8 +1131,8 @@ describe('workspace authority and lineage redaction', () => {
   it('renders unavailable trace records and keeps a self-id descendant authorized', async () => {
     const mounted = await mount()
     const target = createSession(mounted.ctx, 'trace-unavailable', '/work')
-    const [record] = await mounted.ctx.sessionQuery.filterSessions([{ kind: 'id', values: [target.id] }])
-    const [callerRecord] = await mounted.ctx.sessionQuery.filterSessions([{
+    const [record] = await mounted.ctx.sessionQuery.filterSessions(TEST_OWNER, [{ kind: 'id', values: [target.id] }])
+    const [callerRecord] = await mounted.ctx.sessionQuery.filterSessions(TEST_OWNER, [{
       kind: 'id',
       values: [mounted.caller.id],
     }])
@@ -1154,7 +1175,7 @@ describe('workspace authority and lineage redaction', () => {
     expect(errorCode(search)).toBe('SESSION_QUERY_TOOL_UNAUTHORIZED')
     expect(text(search)).not.toContain('secret event hit')
 
-    const lineage = await mounted.ctx.sessionQuery.traceSession(target.id)
+    const lineage = await mounted.ctx.sessionQuery.traceSession(TEST_OWNER, target.id)
     vi.spyOn(mounted.ctx.sessionQuery, 'traceSession').mockResolvedValueOnce({
       ...lineage,
       target: { ...lineage.target, header: movedHeader },
@@ -1162,7 +1183,7 @@ describe('workspace authority and lineage redaction', () => {
     expect(errorCode(await mounted.call('session_trace', { session_id: target.id })))
       .toBe('SESSION_QUERY_TOOL_UNAUTHORIZED')
 
-    const eventTrace = await mounted.ctx.sessionQuery.traceEvent({ sessionId: target.id, seq: 0 })
+    const eventTrace = await mounted.ctx.sessionQuery.traceEvent(TEST_OWNER, { sessionId: target.id, seq: 0 })
     vi.spyOn(mounted.ctx.sessionQuery, 'traceEvent').mockResolvedValueOnce({
       ...eventTrace,
       session: movedHeader,
@@ -1170,7 +1191,7 @@ describe('workspace authority and lineage redaction', () => {
     expect(errorCode(await mounted.call('session_event_trace', { session_id: target.id, seq: 0 })))
       .toBe('SESSION_QUERY_TOOL_UNAUTHORIZED')
 
-    const eventWindow = await mounted.ctx.sessionQuery.readEvent({ sessionId: target.id, seq: 0 })
+    const eventWindow = await mounted.ctx.sessionQuery.readEvent(TEST_OWNER, { sessionId: target.id, seq: 0 })
     vi.spyOn(mounted.ctx.sessionQuery, 'readEvent').mockResolvedValueOnce({
       ...eventWindow,
       session: movedHeader,
@@ -1213,7 +1234,7 @@ describe('workspace authority and lineage redaction', () => {
         source: { kind: 'plugin', plugin: 'test' },
       },
     )
-    const window = await mounted.ctx.sessionQuery.readEvent({
+    const window = await mounted.ctx.sessionQuery.readEvent(TEST_OWNER, {
       sessionId: mounted.caller.id,
       seq: secret.seq,
     })
@@ -1672,7 +1693,7 @@ describe('search paging, prior-history bounds, titles, and cancellation', () => 
     expect(JSON.stringify(result)).not.toContain('string failure')
     expect(JSON.stringify(result)).not.toContain('stackless')
     expect(readTitles).toHaveBeenCalledTimes(1)
-    expect(readTitles.mock.calls[0]?.[0]).toEqual([first.id, second.id])
+    expect(readTitles.mock.calls[0]?.[1]).toEqual([first.id, second.id])
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('string failure'))
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('Error: stackless'))
   })
@@ -1732,7 +1753,7 @@ describe('search paging, prior-history bounds, titles, and cancellation', () => 
     FakeQuery.sessionSearch = () => Promise.resolve({ items: [sessionHit(hit.id, '/work')] })
     let started!: () => void
     const batchStarted = new Promise<void>((resolve) => { started = resolve })
-    const readTitles = vi.spyOn(mounted.ctx.sessionQuery, 'readTitleSnapshots').mockImplementation((_ids, signal) => {
+    const readTitles = vi.spyOn(mounted.ctx.sessionQuery, 'readTitleSnapshots').mockImplementation((_owner, _ids, signal) => {
       started()
       return new Promise((_resolve, reject) => {
         signal?.addEventListener('abort', () => { reject(cancellation) }, { once: true })
@@ -1744,7 +1765,7 @@ describe('search paging, prior-history bounds, titles, and cancellation', () => 
     const result = await pending
     expect(result.isError).toBe(true)
     expect(text(result)).not.toContain('title unavailable')
-    expect(readTitles.mock.calls[0]?.[1]).toBe(controller.signal)
+    expect(readTitles.mock.calls[0]?.[2]).toBe(controller.signal)
   })
 
   it('does not downgrade an authorization failure returned by title observation', async () => {
@@ -1782,7 +1803,7 @@ describe('search paging, prior-history bounds, titles, and cancellation', () => 
     const cleanup = Promise.withResolvers<undefined>()
     let active = false
     const filterSessions = vi.spyOn(mounted.ctx.sessionQuery, 'filterSessions')
-      .mockImplementation(async (_filters, signal) => {
+      .mockImplementation(async (_owner, _filters, signal) => {
         if (signal === undefined) throw new Error('expected authorization signal')
         active = true
         const aborted = new Promise<void>((resolve) => {
@@ -1813,7 +1834,7 @@ describe('search paging, prior-history bounds, titles, and cancellation', () => 
 
     expect(settled).toBe(false)
     expect(active).toBe(true)
-    expect(filterSessions.mock.calls[0]?.[1]).toBe(controller.signal)
+    expect(filterSessions.mock.calls[0]?.[2]).toBe(controller.signal)
     expect(controller.signal.reason).toBe(cancellation)
     expect(FakeQuery.eventRequests).toEqual([])
 
@@ -1840,7 +1861,7 @@ describe('search paging, prior-history bounds, titles, and cancellation', () => 
     let active = false
     let deadlineSignal: AbortSignal | undefined
     const filterSessions = vi.spyOn(mounted.ctx.sessionQuery, 'filterSessions')
-      .mockImplementation(async (_filters, signal) => {
+      .mockImplementation(async (_owner, _filters, signal) => {
         if (signal === undefined) throw new Error('expected authorization signal')
         deadlineSignal = signal
         active = true
@@ -1874,7 +1895,7 @@ describe('search paging, prior-history bounds, titles, and cancellation', () => 
     expect(active).toBe(true)
     expect(deadlineSignal).toBeDefined()
     expect(deadlineSignal).not.toBe(upstream.signal)
-    expect(filterSessions.mock.calls[0]?.[1]).toBe(deadlineSignal)
+    expect(filterSessions.mock.calls[0]?.[2]).toBe(deadlineSignal)
     expect(FakeQuery.searchSignals).toEqual([deadlineSignal])
     expect(deadlineSignal?.reason).toBeInstanceOf(TimeoutReason)
     expect(deadlineSignal?.reason).toMatchObject({ code: 'TOOL_TIMEOUT', timeoutMs })
@@ -1914,7 +1935,7 @@ describe('trace and exact read rendering', () => {
   it('renders a deeply nested lineage without recursive consumer traversal', async () => {
     const mounted = await mount()
     const target = createSession(mounted.ctx, 'deep-target', '/work')
-    const [targetRecord] = await mounted.ctx.sessionQuery.filterSessions([{
+    const [targetRecord] = await mounted.ctx.sessionQuery.filterSessions(TEST_OWNER, [{
       kind: 'id',
       values: [target.id],
     }])
@@ -1937,7 +1958,7 @@ describe('trace and exact read rendering', () => {
       complete: true,
       root: targetRecord,
     })
-    vi.spyOn(mounted.ctx.sessionQuery, 'readTitleSnapshots').mockImplementation(sessionIds => Promise.resolve(
+    vi.spyOn(mounted.ctx.sessionQuery, 'readTitleSnapshots').mockImplementation((_owner, sessionIds) => Promise.resolve(
       [...new Set(sessionIds)].map(sessionId => ({
         sessionId,
         status: 'fulfilled' as const,
